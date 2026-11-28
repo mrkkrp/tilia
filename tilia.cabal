@@ -20,7 +20,9 @@ extra-source-files:
   bench/bench.record
   corpora/column-limit/*.hs
   corpora/hackage/hackage.manifest
+  corpora/hackage/hackage.manifest'
   corpora/hackage/hackage.report
+  corpora/hackage/hackage.report'
   corpora/vendored/**/*.hs
   corpora/vendored/**/*.hsig
 
