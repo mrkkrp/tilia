@@ -94,12 +94,26 @@ corpusSpec testedSettings corpus =
           Listed lists ->
             againstLists
               lists
-              (check palette dumpExample testedSettings <=< answered)
+              (check palette dumpExample defaults testedSettings <=< answered)
               examples
           -- Plain, so that what a record says does not depend on whether the
           -- run that wrote it printed to a terminal.
-          Recorded path ->
-            againstRecord path (check Plain dumpExample testedSettings) examples
+          Recorded path -> do
+            let report = replaceExtension path ".report"
+            describe (fst defaults) $
+              againstRecord
+                (path, report)
+                (check Plain dumpExample defaults unrecorded)
+                examples
+            describe (fst alternative) $
+              againstRecord
+                (path <> "'", report <> "'")
+                (check Plain dumpExample alternative [])
+                examples
+  where
+    defaults = ("the default settings", defaultSettings)
+    alternative = ("the alternative settings", alternativeSettings)
+    unrecorded = filter ((/= alternativeSettings) . snd) testedSettings
 
 -- | A corpus small enough to name its exceptions in "Tilia.Corpus".
 againstLists :: Lists -> (Example -> IO Result) -> [Example] -> Spec
@@ -117,13 +131,18 @@ againstLists listed run examples =
     declines = Set.fromList (expectDeclined listed)
 
 -- | A corpus checked against a generated record of what it does.
-againstRecord :: FilePath -> (Example -> IO Result) -> [Example] -> Spec
-againstRecord path run examples = do
+againstRecord ::
+  -- | The manifest of the record and its report.
+  (FilePath, FilePath) ->
+  -- | How to check an example.
+  (Example -> IO Result) ->
+  -- | The examples.
+  [Example] ->
+  Spec
+againstRecord (path, reportPath) run examples = do
   accept <- runIO (switchedOn "TILIA_HACKAGE_ACCEPT")
   if accept then accepted else checked
   where
-    reportPath = replaceExtension path ".report"
-
     accepted = do
       seen <- runIO (newIORef [])
       afterAll_ (record seen) $
@@ -315,23 +334,29 @@ verdict False declines (Result outcome why _) = case outcome of
         <> what
         <> ", and the corpus does not list it under expectUnreadable"
 
--- | What formatting one example, with every check, establishes, with the
--- default settings and then with each of the others.
+-- | What formatting one example, with every check, establishes, with some
+-- settings and then, where it formats with them, with each of the others.
 check ::
   -- | How to color the diffs it reports.
   Palette ->
   -- | What to do with the output, given the name of the settings.
   Dump ->
-  -- | The settings other than the defaults, each with its name.
+  -- | The settings to check it with first, with their name.
+  (String, Settings) ->
+  -- | The other settings to check it with, each with its name.
   [(String, Settings)] ->
   -- | The example.
   Example ->
   IO Result
-check palette dumpExample testedSettings example = do
+check palette dumpExample (primaryName, primary) others example = do
   source <- readUtf8 (exampleInput example)
-  expected <- traverse readUtf8 (exampleReference example)
+  expected <- join <$> traverse readUtf8 (exampleReference example)
   expectedAlternatively <-
     join <$> traverse readUtf8 (exampleAlternativeReference example)
+  let referenceFor settings
+        | settings == defaultSettings = expected
+        | settings == alternativeSettings = expectedAlternatively
+        | otherwise = Nothing
   case source of
     Nothing -> pure (Result NotUtf8 "" noDigest)
     Just text -> guarded $ do
@@ -344,18 +369,17 @@ check palette dumpExample testedSettings example = do
               (exampleOwnModules example)
               (exampleName example)
           unchecked = do
-            printed <- format (Don't #check) defaultSettings text
+            printed <- format (Don't #check) primary text
             (printed,)
               <$> either
                 (pure . Left)
-                (format (Don't #check) defaultSettings)
+                (format (Don't #check) primary)
                 printed
           alternatively result (name, settings)
             | resultOutcome result `elem` [Formatted, PartlyChecked] =
                 format (Do #check) settings text >>= dumpExample name example <&> \case
                   Right formatted
-                    | settings == alternativeSettings,
-                      Just reference <- expectedAlternatively,
+                    | Just reference <- referenceFor settings,
                       reference /= formatted ->
                         broken
                           ( "does not match the corpus's expected output\n"
@@ -375,16 +399,15 @@ check palette dumpExample testedSettings example = do
                     resultWhy = "with " <> T.pack name <> ": " <> why
                   }
       checked <-
-        format (Do #check) defaultSettings text
-          >>= dumpExample "the default settings" example
+        format (Do #check) primary text >>= dumpExample primaryName example
       passes <- case checked of
         Left NotEquivalent{} -> Just <$> unchecked
         Left NotIdempotent{} -> Just <$> unchecked
         _ -> pure Nothing
       foldM
         alternatively
-        (checkPure palette package text (join expected) checked passes)
-        testedSettings
+        (checkPure palette package text (referenceFor primary) checked passes)
+        others
 
 -- | What to do with the output, given the name of the settings.
 type Dump =

@@ -25,10 +25,10 @@ The Hackage corpus is exercised in order to ensure that every module
 formats, that its AST is preserved, and that formatting it is idempotent,
 both with the `defaultSettings` and with `alternativeSettings`, which differ
 from the defaults in every setting but the column limit. The results with
-the defaults are recorded in `corpora/hackage/hackage.manifest`, and a
-module that formats with them has to pass the same checks with the
-alternative ones. Next to it, `hackage.report` explains the failing cases.
-The manifest and the report can be updated like this:
+the defaults are recorded in `corpora/hackage/hackage.manifest`, and those
+with the alternative settings in `hackage.manifest'`. Next to them,
+`hackage.report` and `hackage.report'` explain the failing cases. The
+manifests and the reports can be updated like this:
 
 ```console
 $ TILIA_HACKAGE_ACCEPT=1 cabal test
@@ -225,8 +225,8 @@ To switch to another version of `ghc-lib-parser`:
    ```
 
 5. Record the Hackage corpus again with `TILIA_HACKAGE_ACCEPT=1 cabal test`
-   and review every change to `hackage.manifest` and `hackage.report`: a
-   module that changes its outcome or its digest is now parsed differently.
+   and review every change to its manifests and reports: a module that
+   changes its outcome or its digest is now parsed differently.
 6. The cache keeps summaries of local modules by the version of
    `ghc-lib-parser` that read them, but what it learned about dependencies
    is kept regardless of it. If the new parser reads the sources of

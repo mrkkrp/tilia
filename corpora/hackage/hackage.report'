@@ -1,0 +1,189 @@
+Hackage modules that currently do not format cleanly.
+
+5380 examples, 5323 formatted.
+
+==========================================================================
+does-not-parse (1)
+==========================================================================
+
+leksah-0.16.2.2/src/IDE/Find.hs
+    615:36: Bang pattern in expression context: !matchIndex
+    Did you mean to add a space after the '!'?
+
+==========================================================================
+partly-checked (41)
+==========================================================================
+
+Agda-2.8.0/src/full/Agda/Main.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+QuickCheck-2.18.0.0/src/Test/QuickCheck.hs
+    512 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+QuickCheck-2.18.0.0/src/Test/QuickCheck/Arbitrary.hs
+    55296 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+QuickCheck-2.18.0.0/src/Test/QuickCheck/Exception.hs
+    96 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+QuickCheck-2.18.0.0/src/Test/QuickCheck/Function.hs
+    4096 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+async-2.2.6/Control/Concurrent/Async/Internal.hs
+    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+cryptonite-0.30/Crypto/Number/Compat.hs
+    180 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+dlist-1.0/Data/DList/Internal.hs
+    512 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+fsnotify-0.4.4.0/test/FSNotify/Test/Util.hs
+    384 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+hashable-1.5.1.0/src/Data/Hashable/Class.hs
+    4608 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+hspec-core-2.11.17/vendor/async-2.2.5/Control/Concurrent/Async.hs
+    256 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+intero-0.1.40/src/GhciInfo.hs
+    72 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+intero-0.1.40/src/Main.hs
+    1536 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+lens-5.3.6/src/Control/Lens/Wrapped.hs
+    538968064 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+lens-5.3.6/src/Language/Haskell/TH/Lens.hs
+    6291456 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+microlens-0.5.0.0/src/Lens/Micro.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+microlens-0.5.0.0/src/Lens/Micro/Internal.hs
+    96 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+optics-0.4.2.1/tests/Optics/Tests/Utils.hs
+    2048 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+semigroupoids-6.0.2/src/Data/Functor/Bind/Class.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+singletons-3.0.4/src/Data/Singletons.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+stm-2.5.3.1/Control/Monad/STM.hs
+    72 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+text-2.1.4/src/Data/Text.hs
+    192 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+th-abstraction-0.7.2.0/test/Main.hs
+    4096 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Applicative/Backwards.hs
+    3072 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Applicative/Lift.hs
+    96 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/Accum.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/Except.hs
+    1536 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/Identity.hs
+    12288 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/Maybe.hs
+    1536 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/RWS/Lazy.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/RWS/Strict.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/Reader.hs
+    24576 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/State/Lazy.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/State/Strict.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/Writer/Lazy.hs
+    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Control/Monad/Trans/Writer/Strict.hs
+    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Data/Functor/Constant.hs
+    12288 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/Data/Functor/Reverse.hs
+    6144 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/legacy/pre709/Data/Functor/Identity.hs
+    256 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+transformers-0.6.3.0/legacy/pre711/Data/Functor/Product.hs
+    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+unliftio-0.2.25.1/src/UnliftIO/Directory.hs
+    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+
+==========================================================================
+declined (15)
+==========================================================================
+
+HUnit-1.6.2.0/src/Test/HUnit/Base.hs
+    will not format HUnit-1.6.2.0/src/Test/HUnit/Base.hs: the macro HasCallStack_ at line 62 stands for a context before a documented part
+
+HUnit-1.6.2.0/src/Test/HUnit/Lang.hs
+    will not format HUnit-1.6.2.0/src/Test/HUnit/Lang.hs: the macro HasCallStack_ at line 56 stands for a context before a documented part
+
+attoparsec-0.14.4/benchmarks/warp-3.0.1.1/Network/Wai/Handler/Warp/ReadInt.hs
+    will not format attoparsec-0.14.4/benchmarks/warp-3.0.1.1/Network/Wai/Handler/Warp/ReadInt.hs: CPP joins the code at line 55 to the line above it
+
+cryptonite-0.30/Crypto/Random/Entropy/Windows.hs
+    cryptonite-0.30/Crypto/Random/Entropy/Windows.hs:64:16-28: parse error on input `WINDOWS_CCONV', in the configuration taking #if defined(ARCH_X86)
+
+dhall-1.42.3/src/Dhall/DirectoryTree.hs
+    dhall-1.42.3/src/Dhall/DirectoryTree.hs:442:26-98: lexical error at character '\n', in the configuration taking #ifdef mingw32_HOST_OS
+
+dhall-1.42.3/src/Dhall/Marshal/Decode.hs
+    will not format dhall-1.42.3/src/Dhall/Marshal/Decode.hs: CPP joins the code at line 1585 to the line above it
+
+hlint-3.10/data/HLint_TypeCheck.hs
+    will not format hlint-3.10/data/HLint_TypeCheck.hs: it uses {-# LINE #-} or {-# COLUMN #-} pragmas or #line, #pragma or #! lines, and no reformatting can leave those true
+
+intero-0.1.40/src/InteractiveUI.hs
+    too many configurations to format
+
+lens-5.3.6/tests/properties.hs
+    lens-5.3.6/tests/properties.hs:118:26-28: parse error on input `KVS'
+
+shake-0.19.9/src/Development/Shake/Internal/FileInfo.hs
+    shake-0.19.9/src/Development/Shake/Internal/FileInfo.hs:149:16-23: parse error on input `CALLCONV', in the configuration taking #ifndef MIN_VERSION_unix, then #ifndef MIN_VERSION_time, then #elif defined(mingw32_HOST_OS), then #ifdef x86_64_HOST_ARCH
+
+shake-0.19.9/src/Development/Shake/Internal/History/Symlink.hs
+    shake-0.19.9/src/Development/Shake/Internal/History/Symlink.hs:31:16-23: parse error on input `CALLCONV', in the configuration taking #ifdef mingw32_HOST_OS, then #ifdef x86_64_HOST_ARCH
+
+shake-0.19.9/src/Development/Shake/Internal/Progress.hs
+    shake-0.19.9/src/Development/Shake/Internal/Progress.hs:44:16-23: parse error on input `CALLCONV', in the configuration taking #ifdef mingw32_HOST_OS, then #ifdef x86_64_HOST_ARCH
+
+shake-0.19.9/src/General/EscCodes.hs
+    shake-0.19.9/src/General/EscCodes.hs:52:16-23: parse error on input `CALLCONV', in the configuration taking #ifdef mingw32_HOST_OS, then #ifdef x86_64_HOST_ARCH
+
+shake-0.19.9/src/General/FileLock.hs
+    shake-0.19.9/src/General/FileLock.hs:28:16-23: parse error on input `CALLCONV', in the configuration taking #ifdef mingw32_HOST_OS, then #ifdef x86_64_HOST_ARCH
+
+unordered-containers-0.2.21/Data/HashMap/Internal/Array.hs
+    unordered-containers-0.2.21/Data/HashMap/Internal/Array.hs:(266,9)-(267,31): Unexpected case expression in function application:
+        case writeSmallArray# (unMArray ary) i# b s of s' -> (# s', () #), in the configuration taking #if defined(ASSERTS), then #if defined(__GLASGOW_HASKELL__)
+
