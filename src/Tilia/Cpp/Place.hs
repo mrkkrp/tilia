@@ -59,7 +59,6 @@ import Tilia.Doc
     foldChildren,
     foldRegions,
     mapChildren,
-    namesOnly,
     onlySpacing,
     printsNothing,
     referentIn,
@@ -628,20 +627,16 @@ placeAt ::
   -- | How to put it before the given code printed further in, which
   -- carries on a line above.
   (Doc -> Doc -> Doc) ->
+  -- | The document to put it in.
   Doc ->
   Doc
 placeAt present written n body continuing = among []
   where
     within ctx d = case d of
-      DReferent k x -> DReferent k (within ctx x)
-      DIndented m a x | namesOnly a -> DIndented m a (within ctx x)
-      DAligned m x -> DAligned m (within ctx x)
-      DGroup l x -> DGroup l (within ctx x)
       DVariant x y -> DVariant (within ctx x) (within ctx y)
       DLocated s x
         | spanStartLine s > n -> among ctx d
         | otherwise -> DLocated s (within ctx x)
-      DFence s x -> DFence s (within ctx x)
       DCppChoice cs bs e
         | present ctx -> d
         | otherwise -> case alternativeAt n cs of
@@ -665,7 +660,9 @@ placeAt present written n body continuing = among []
                     e
               | otherwise -> DCppChoice cs bs (among (ctx <> [(cs, k)]) e)
             Nowhere -> d
-      _ -> among ctx d
+      _
+        | Just (w, x) <- unwrap d -> wrap w (within ctx x)
+        | otherwise -> among ctx d
 
     among ctx d
       | present ctx = d
