@@ -6,7 +6,7 @@ module Tilia.Pragma
   ( Pragma (..),
     pragmaOf,
     movesPositions,
-    Defaults,
+    Defaults (..),
     defaultsOf,
     editionExtensions,
     effectiveExtensions,
