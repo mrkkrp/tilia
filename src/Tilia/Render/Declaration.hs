@@ -487,9 +487,10 @@ defaultDecl ::
   -- | The declaration.
   DefaultDecl GhcPs ->
   Doc
-defaultDecl ctx (DefaultDecl (_, open, close) className types) =
-  (txt "default" <> foldMap (\c -> space <> name ctx c) className)
-    >+> break
+defaultDecl ctx (DefaultDecl (keyword, open, close) className types) =
+  keywordAt (spanOf keyword) "default"
+    >+> foldMap (\c -> space <> name ctx c) className
+      <> break
       <> parens
         (spanOf open, spanOf close)
         (commaSep (ctxCommaStyle ctx) (fmap (align . hsType ctx) types))
@@ -506,10 +507,24 @@ annDecl ctx (HsAnnotation _ provenance e) =
       ModuleAnnProvenance -> txt "module"
 
 -- | A foreign import or export.
-foreignDecl :: Ctx -> ForeignDecl GhcPs -> Doc
+foreignDecl ::
+  -- | The context.
+  Ctx ->
+  -- | The declaration.
+  ForeignDecl GhcPs ->
+  Doc
 foreignDecl ctx = \case
-  fd@ForeignImport{fd_fi} -> foreignImport ctx fd_fi >+> foreignSig ctx fd
-  fd@ForeignExport{fd_fe} -> foreignExport ctx fd_fe >+> foreignSig ctx fd
+  fd@ForeignImport{fd_i_ext = (f, i, _), fd_fi} ->
+    keywords f "import" i (foreignImport ctx fd_fi) >+> foreignSig ctx fd
+  fd@ForeignExport{fd_e_ext = (f, e, _), fd_fe} ->
+    keywords f "export" e (foreignExport ctx fd_fe) >+> foreignSig ctx fd
+  where
+    keywords f word t rest =
+      keywordAt (spanOf f) "foreign"
+        >+> space
+          <> keywordAt (spanOf t) word
+          <> space
+          <> rest
 
 -- | The name and type that end a foreign declaration.
 foreignSig :: Ctx -> ForeignDecl GhcPs -> Doc
@@ -522,12 +537,15 @@ foreignSig ctx fd =
           >+> typeAscription ctx (spanOf (fd_name fd)) (fd_sig_ty fd)
       )
 
--- | The head of a foreign import.
-foreignImport :: Ctx -> ForeignImport GhcPs -> Doc
+-- | The head of a foreign import after its keywords.
+foreignImport ::
+  -- | The context.
+  Ctx ->
+  -- | The import.
+  ForeignImport GhcPs ->
+  Doc
 foreignImport ctx (CImport src callConv safety _ _) =
-  ( txt "foreign import"
-      <> space
-      <> at ctx callConv outputable
+  ( at ctx callConv outputable
       <> includeWhen
         (isGoodSrcSpan (getLocA safety))
         (space <> outputable safety)
@@ -540,11 +558,14 @@ foreignImport ctx (CImport src callConv safety _ _) =
           SourceText lit -> break <> stringLiteral lit
       )
 
--- | The head of a foreign export.
-foreignExport :: Ctx -> ForeignExport GhcPs -> Doc
+-- | The head of a foreign export after its keywords.
+foreignExport ::
+  -- | The context.
+  Ctx ->
+  -- | The export.
+  ForeignExport GhcPs ->
+  Doc
 foreignExport ctx (CExport src (L loc (CExportStatic _ _ callConv))) =
-  txt "foreign export"
-    <> space
-    <> at ctx (L loc callConv) outputable
+  at ctx (L loc callConv) outputable
     <> space
     <> at ctx src sourceText

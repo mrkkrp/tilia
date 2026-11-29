@@ -12,6 +12,7 @@ module Tilia.Render.Name
     showGhc,
     sourceText,
     name,
+    nameClosing,
     moduleHeadName,
     wrappedName,
     namespaceSpec,
@@ -61,8 +62,26 @@ sourceText = \case
   SourceText s -> outputable s
 
 -- | A name, with whatever the author wrapped it in.
-name :: Ctx -> LocatedN RdrName -> Doc
-name ctx l = at ctx l $ \x -> adorn ctx (spanOf l) x (getLoc l) (bareName x)
+name ::
+  -- | The context.
+  Ctx ->
+  -- | The name.
+  LocatedN RdrName ->
+  Doc
+name ctx = nameClosing ctx 0
+
+-- | 'name', with the closing bracket of a @()@, a @(# #)@ or a @[]@ that a
+-- comment breaks this many steps in from its opening one.
+nameClosing ::
+  -- | The context.
+  Ctx ->
+  -- | The steps.
+  Int ->
+  -- | The name.
+  LocatedN RdrName ->
+  Doc
+nameClosing ctx closing l =
+  at ctx l $ \x -> adorn ctx closing (spanOf l) x (getLoc l) (bareName x)
 
 -- | The name itself, with nothing around it.
 bareName :: RdrName -> Doc
@@ -76,6 +95,9 @@ bareName = \case
 adorn ::
   -- | The context.
   Ctx ->
+  -- | How many steps in from the opening bracket of a @()@, a @(# #)@ or a
+  -- @[]@ its closing one goes where a comment breaks it.
+  Int ->
   -- | Where the name was written.
   Maybe Span ->
   -- | The name.
@@ -85,24 +107,17 @@ adorn ::
   -- | The name, printed.
   Doc ->
   Doc
-adorn ctx here x = go
+adorn ctx closing here x = go
   where
     go EpAnn{anns} = case anns of
       NameAnnQuote{nann_quote, nann_quoted} ->
         (keywordAt (spanOf nann_quote) "'" <>) . go nann_quoted
       NameAnnOnly{nann_adornment = NameParensHash o c} ->
-        const
-          ( openingAt (spanOf o) "(#"
-              <> space
-              <> inside o c
-              <> space
-              <> closingAt (spanOf c) "#)"
-          )
+        const (hollow o "(#" c "#)" (\d -> space <> d <> space))
       NameAnnOnly{nann_adornment = NameParens o c} ->
-        const (inParens (spanOf o) (spanOf c) (inside o c))
+        const (hollow o "(" c ")" id)
       NameAnnOnly{nann_adornment = NameSquare o c} ->
-        const
-          (openingAt (spanOf o) "[" <> inside o c <> closingAt (spanOf c) "]")
+        const (hollow o "[" c "]" id)
       NameAnnRArrow{nann_mopen = Just o, nann_mclose} ->
         inParens (spanOf o) (spanOf nann_mclose)
       NameAnn{nann_adornment, nann_name} -> case nann_adornment of
@@ -112,10 +127,16 @@ adorn ctx here x = go
         _ -> itsOwn nann_name
       _ -> id
     itsOwn = atSpan ctx . spanOf
-    inside o c
-      | fmap endPoint (spanOf o) == fmap startPoint (spanOf c) = mempty
-      | otherwise = insideBrackets here mempty
-    inParens o c d = openingAt o "(" <> d <> closingAt c ")"
+    hollow o open c close spaced
+      | fmap endPoint (spanOf o) == fmap startPoint (spanOf c) =
+          opening <> spaced mempty <> closing'
+      | otherwise =
+          align . indent closing opening $
+            spaced (insideBrackets here mempty) <> closing'
+      where
+        opening = openingAt (spanOf o) open
+        closing' = closingAt (spanOf c) close
+    inParens o c d = openingAt o "(" >+> d <> closingAt c ")"
     spaceOutHash d
       | extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums,
         Unqual (occNameString -> '#' : _) <- x =
@@ -192,11 +213,17 @@ joinedByFunctionArrow ctx render separator before after = \case
     arrow = reserved ctx "->"
 
 -- | A multiplicity annotation on an arrow or a field.
-multiplicity :: (mult -> Doc) -> HsMultAnnOf mult GhcPs -> Doc
+multiplicity ::
+  -- | How to print the multiplicity written after a @%@.
+  (mult -> Doc) ->
+  -- | The annotation.
+  HsMultAnnOf mult GhcPs ->
+  Doc
 multiplicity render = \case
   HsUnannotated _ -> mempty
-  HsLinearAnn _ -> txt "%1"
-  HsExplicitMult _ mult -> txt "%" <> render mult
+  HsLinearAnn (EpPct1 tok _) -> keywordAt (spanOf tok) "%1"
+  HsLinearAnn EpLolly{} -> txt "%1"
+  HsExplicitMult (tok, _) mult -> keywordAt (spanOf tok) "%" <> render mult
 
 -- | The left-hand side of a definition: a name and the things it is applied
 -- to.

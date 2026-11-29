@@ -43,13 +43,21 @@ import Tilia.Span (endOf, startOf)
 import Tilia.Span.Ghc (outerBracketSpans, spanOf, spansOf)
 
 -- | A signature declaration.
-sigDecl :: Ctx -> Sig GhcPs -> Doc
+sigDecl ::
+  -- | The context.
+  Ctx ->
+  -- | The signature.
+  Sig GhcPs ->
+  Doc
 sigDecl ctx = \case
   TypeSig _ names hswc -> typeSig ctx (Do #indentTail) names (hswc_body hswc)
-  PatSynSig _ names sigType -> patSynSig ctx names sigType
-  ClassOpSig _ isDefault names sigType ->
-    includeWhen isDefault (txt "default" <> space)
-      <> typeSig ctx (Do #indentTail) names sigType
+  PatSynSig ann names sigType -> patSynSig ctx ann names sigType
+  ClassOpSig ann isDefault names sigType
+    | isDefault ->
+        keywordAt (spanOf =<< asDefault ann) "default"
+          >+> space
+            <> typeSig ctx (Do #indentTail) names sigType
+    | otherwise -> typeSig ctx (Do #indentTail) names sigType
   FixSig ((_, written), _) sig -> fixitySig ctx written sig
   InlineSig _ n prag -> inlineSig ctx n prag
   SpecSig _ n types prag ->
@@ -83,16 +91,26 @@ typeSig ctx indentTail (n : ns) sigType =
     names = n :| ns
 
 -- | @pattern P :: t@.
-patSynSig :: Ctx -> [LocatedN RdrName] -> LHsSigType GhcPs -> Doc
-patSynSig ctx names sigType
+patSynSig ::
+  -- | The context.
+  Ctx ->
+  -- | Where its keywords were written.
+  AnnSig ->
+  -- | The pattern synonyms it is about.
+  [LocatedN RdrName] ->
+  -- | The type they are given.
+  LHsSigType GhcPs ->
+  Doc
+patSynSig ctx ann names sigType
   | length names > 1 =
-      txt "pattern"
+      keyword
         >+> layoutAcross
           ctx
           names
           (variant (space <> body) (break <> body))
-  | otherwise = txt "pattern" <> space <> body
+  | otherwise = keyword >+> space <> body
   where
+    keyword = keywordAt (spanOf =<< asPattern ann) "pattern"
     body = typeSig ctx (Don't #indentTail) names sigType
 
 -- | @infixl 5 <+>@, with the precedence only where one is written.
@@ -110,16 +128,24 @@ fixitySig ctx written (FixitySig namespace names (Fixity prec direction)) =
       InfixN -> "infix"
 
 -- | An @INLINE@ or @NOINLINE@ pragma.
-inlineSig :: Ctx -> LocatedN RdrName -> InlinePragma -> Doc
+inlineSig ::
+  -- | The context.
+  Ctx ->
+  -- | The name it is about.
+  LocatedN RdrName ->
+  -- | The pragma.
+  InlinePragma ->
+  Doc
 inlineSig ctx n InlinePragma{..} =
   pragmaBrackets $
-    inlineSpec inl_inline
-      <> space
-      <> conLike
-      <> space
-      <> includeUnless (inl_act == NeverActive) (activation inl_act)
-      <> space
-      <> name ctx n
+    ( inlineSpec inl_inline
+        <> space
+        <> conLike
+        <> space
+        <> includeUnless (inl_act == NeverActive) (activation inl_act)
+    )
+      >+> space
+        <> name ctx n
   where
     conLike = case inl_rule of
       ConLike -> txt "CONLIKE"
