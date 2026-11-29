@@ -1827,9 +1827,15 @@ bracedByPosition position bracing render = case position of
   _ -> mayBraceWhenFlat bracing render
 
 -- | Let a block brace itself when the surrounding layout is flat.
-mayBraceWhenFlat :: Bracing -> (Bracing -> Doc) -> Doc
-mayBraceWhenFlat whenBroken render =
-  variant (render MayBrace) (render whenBroken)
+mayBraceWhenFlat ::
+  -- | Its bracing where the surrounding layout is broken.
+  Bracing ->
+  -- | How to print the block with a given bracing.
+  (Bracing -> Doc) ->
+  Doc
+mayBraceWhenFlat whenBroken render = case whenBroken of
+  MayBrace -> render MayBrace
+  NoBrace -> variant (render MayBrace) (render NoBrace)
 
 ----------------------------------------------------------------------------
 -- Sites
