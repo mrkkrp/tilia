@@ -9,10 +9,11 @@ module Tilia.Doc.Combinators
     -- * Atoms
     txt,
     space,
-    breakOrSpace,
-    breakOrNothing,
-    hardBreak,
-    blankLine,
+    break,
+    break',
+    newline,
+    DeclDelimiterStyle (..),
+    declDelimiter,
     LineStart (..),
     TrailingWhitespace (..),
     verbatimLines,
@@ -28,6 +29,7 @@ module Tilia.Doc.Combinators
     frangible,
     infrangible,
     variant,
+    commentEndingTheLine,
     located,
     unclaimed,
     fence,
@@ -82,10 +84,13 @@ where
 import Data.List (intersperse)
 import Data.Text (Text)
 import Data.Text qualified as T
+import Prelude hiding (break)
 
 import Tilia.Doc
   ( BracketSide (..),
+    CommentPlacement (..),
     Conditional (..),
+    DeclDelimiterStyle (..),
     Doc (..),
     Layout (..),
     LineStart (..),
@@ -103,7 +108,7 @@ import Tilia.Span (Span, endOf, startOf)
 
 -- | A literal fragment of output.
 --
--- The argument must not contain a line break; use 'hardBreak'. This is for
+-- The argument must not contain a line break; use 'newline'. This is for
 -- keywords, punctuation and names—anything whose spelling is fixed.
 txt :: Text -> Doc
 txt = DText
@@ -116,22 +121,27 @@ space = DSpace
 -- | A place the line may break. It becomes a line break if the enclosing
 -- group is broken, and a space if it is flat. This is the workhorse: it
 -- is what lets one printer serve both layouts.
-breakOrSpace :: Doc
-breakOrSpace = DBreak
+break :: Doc
+break = DBreak
 
 -- | A place the line may break, leaving nothing behind if it does not. For
 -- the positions where the two layouts differ by a break rather than by a
 -- space, such as immediately inside a bracket.
-breakOrNothing :: Doc
-breakOrNothing = DSoftBreak
+break' :: Doc
+break' = DBreak'
 
--- | A line break, whatever the enclosing group decided.
-hardBreak :: Doc
-hardBreak = DHardBreak
+-- | The start of a new line, whatever the enclosing group decided; no
+-- number of them in a row leaves an empty line.
+newline :: Doc
+newline = DNewline
 
--- | An empty line.
-blankLine :: Doc
-blankLine = hardBreak <> hardBreak
+-- | The boundary between two declarations, which leaves an empty line
+-- between them where it keeps them apart, the only thing that leaves one.
+declDelimiter ::
+  -- | What it does.
+  DeclDelimiterStyle ->
+  Doc
+declDelimiter = DDeclDelimiter
 
 -- | Lines of text reproduced rather than laid out: the lines of a block
 -- comment, of a multi-line string literal, of a quasi-quotation.
@@ -202,6 +212,15 @@ variant ::
   Doc
 variant = DVariant
 
+-- | A comment that ends its line, as a Haddock written as a @--@ line does.
+commentEndingTheLine ::
+  -- | Where it was written.
+  Span ->
+  -- | The comment.
+  Doc ->
+  Doc
+commentEndingTheLine = DComment EndsTheLine
+
 -- | Record where the output is coming from in the input.
 --
 -- This has no effect on layout. It is provenance, kept so that later
@@ -264,7 +283,7 @@ attach ::
   Doc ->
   Doc
 attach Hanging body = space <> body
-attach Normal body = breakOrSpace <> body
+attach Normal body = break <> body
 
 ----------------------------------------------------------------------------
 -- Indentation
@@ -335,7 +354,7 @@ sepBy s = mconcat . intersperse s
 -- | The token that joins two parts of a construct: a space, the token, and
 -- then the place the line may break.
 joinedBy :: Text -> Doc
-joinedBy t = trailing (txt t) <> breakOrSpace
+joinedBy t = trailing (txt t) <> break
 
 ----------------------------------------------------------------------------
 -- Wrapping
@@ -376,7 +395,7 @@ commaBracketWith ::
 commaBracketWith commas closing (o, c) open close body =
   align $
     opener
-      <> variant body (space <> linedUp body <> hardBreak)
+      <> variant body (space <> linedUp body <> newline)
       <> indent closing (ptr opener) (closingAt c close)
   where
     opener = openerOf body (openingAt o open)
@@ -410,9 +429,9 @@ spacedBracket columns closing (o, c) open close body =
     opener
       <> variant
         (space <> body <> space)
-        ( hardBreak
+        ( newline
             <> indent 1 (ptr opener) (DAligned columns body)
-            <> hardBreak
+            <> newline
         )
       <> indent closing (ptr opener) (closingAt c close)
   where
@@ -504,13 +523,13 @@ separatingComma ::
   CommaStyle ->
   Doc
 separatingComma = \case
-  TrailingCommas -> comma <> breakOrSpace
-  LeadingCommas -> breakOrNothing <> hung ","
+  TrailingCommas -> comma <> break
+  LeadingCommas -> break' <> hung ","
 
 -- | A semicolon leading the item after it, with the place the line may
 -- break before it, hung left of the indentation by its width.
 separatingSemicolon :: Doc
-separatingSemicolon = breakOrNothing <> hung ";"
+separatingSemicolon = break' <> hung ";"
 
 -- | A separator and a space leading the item after it, hung left of the
 -- column they begin at by their width.
@@ -551,7 +570,7 @@ commaSepUnderFirst commas steps = \case
       rest = case commas of
         TrailingCommas -> separatingComma commas <> commaSep commas xs
         LeadingCommas ->
-          breakOrNothing
+          break'
             <> DAligned (commaWidth commas) (hung "," <> commaSep commas xs)
 
 -- | Separate by 'separatingComma'.

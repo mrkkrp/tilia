@@ -6,12 +6,14 @@
 -- | Documents: what they hold, and turning them into source text.
 module Tilia.Doc
   ( Doc (..),
-    SeparatorSide (..),
-    BracketSide (..),
-    Spill (..),
     LineStart (..),
     TrailingWhitespace (..),
     Layout (..),
+    SeparatorSide (..),
+    BracketSide (..),
+    DeclDelimiterStyle (..),
+    CommentPlacement (..),
+    Spill (..),
     Conditional (..),
     conditionalRange,
     printDoc,
@@ -23,6 +25,7 @@ module Tilia.Doc
     printsOnOneLine,
     choosing,
     foldChildren,
+    foldlChildren',
     mapChildren,
     regionsIn,
     foldRegions,
@@ -44,7 +47,9 @@ import Data.Monoid (Any (..))
 
 import Tilia.Doc.Internal
   ( BracketSide (..),
+    CommentPlacement (..),
     Conditional (..),
+    DeclDelimiterStyle (..),
     Doc (..),
     Layout (..),
     LineStart (..),
@@ -88,9 +93,9 @@ printsOnOneLine layout = \case
   DIndented _ a b -> printsOnOneLine layout a && printsOnOneLine layout b
   DVariant flatD brokenD ->
     printsOnOneLine layout (case layout of Broken -> brokenD; _ -> flatD)
-  DHardBreak -> False
+  DNewline -> False
   DBreak -> layout /= Broken
-  DSoftBreak -> layout /= Broken
+  DBreak' -> layout /= Broken
   DVerbatimBreak{} -> False
   DCppChoice{} -> False
   x ->
@@ -123,6 +128,24 @@ foldChildren f = \case
   DCppChoice _ bs e -> foldr ((<>) . f . snd) (f e) bs
   d -> maybe mempty (f . snd) (unwrap d)
 {-# INLINE foldChildren #-}
+
+-- | 'foldChildren' as a strict left fold, which threads what it makes
+-- through the documents inside in the order they are printed.
+foldlChildren' ::
+  -- | What to make of a document inside, given what was made before it.
+  (a -> Doc -> a) ->
+  -- | What there is before the first document inside.
+  a ->
+  -- | The document.
+  Doc ->
+  a
+foldlChildren' f z = \case
+  DCat a b -> let !z' = f z a in f z' b
+  DIndented _ a b | not (namesOnly a) -> let !z' = f z a in f z' b
+  DVariant _ d -> f z d
+  DCppChoice _ bs e -> let !z' = foldl' (\acc -> f acc . snd) z bs in f z' e
+  d -> maybe z (f z . snd) (unwrap d)
+{-# INLINE foldlChildren' #-}
 
 -- | Rewrite the documents directly inside this one, both layouts of a
 -- variant included.
@@ -245,8 +268,7 @@ onlyBreaks ::
 onlyBreaks = \case
   DEmpty -> True
   DBreak -> True
-  DSoftBreak -> True
-  DHardBreak -> True
-  DCloseLine -> True
-  DCloseLineUnlessAfterOpener _ -> True
+  DBreak' -> True
+  DNewline -> True
+  DDeclDelimiter _ -> True
   _ -> False

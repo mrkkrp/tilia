@@ -42,7 +42,7 @@ import Tilia.Comments
 import Tilia.MagicComments (magicCommentOf)
 import Tilia.Source (Lines, lineAt)
 import Tilia.Span (Span (..), endPoint, isSingleLine, startPoint)
-import Tilia.Span.Ghc (bracketsSpan, spanOf, spanOfSrcSpan)
+import Tilia.Span.Ghc (bracketsSpan, spanOf)
 
 -- | Sort and fold together a module's imports, the project's own modules
 -- after the rest.
@@ -74,12 +74,12 @@ normalizeImports
     fmap (fmap snd) . groupBy ((==) `on` fst) $
       [(ours i, i) | i <- concatMap stretch (cutAtBarriers barriers tidied)]
     where
-      tidied = fmap (fmap (tidyImportList directives written)) imports
+      tidied = fmap (fmap (tidyImportList directives)) imports
       identity = importIdentity implicitPrelude ownModules
       ours = iiOwn . identity
       stretch is =
         foldRuns
-          (combineImports directives written)
+          (combineImports directives)
           [((identity i, hiddenNames i, alone i), i) | i <- is]
       alone i
         | any strands (spanOf i) = lineOf i
@@ -286,15 +286,13 @@ importIdentity implicitPrelude ownModules (L _ decl) =
 combineImports ::
   -- | The lines the names of a list are not sorted across.
   [Int] ->
-  -- | The module's comments, which decide how far the span may grow.
-  [Comment] ->
   -- | The import kept, whose spelling the result takes.
   LImportDecl GhcPs ->
   -- | The import folded in, which gives up its list and its span.
   LImportDecl GhcPs ->
   -- | The first, listing what both named, across both their spans.
   LImportDecl GhcPs
-combineImports directives written (L ann kept) (L other folded) =
+combineImports directives (L ann kept) (L other folded) =
   L
     ann{entry = EpaSpan (combineSrcSpans (locA ann) (locA other))}
     kept{ideclImportList = both (ideclImportList kept) (ideclImportList folded)}
@@ -303,8 +301,8 @@ combineImports directives written (L ann kept) (L other folded) =
       Just
         ( interpretation,
           L
-            (bracketsAcross (widened written l l') l')
-            (tidyImportItems directives written interpretation (xs <> ys))
+            (bracketsAcross l l')
+            (tidyImportItems directives interpretation (xs <> ys))
         )
     both _ _ = Nothing
 
@@ -320,15 +318,20 @@ bracketsAcross kept folded
 
 -- | An import with its list sorted and the entries naming one thing folded
 -- together. An import with no list is left as it is.
-tidyImportList :: [Int] -> [Comment] -> ImportDecl GhcPs -> ImportDecl GhcPs
-tidyImportList directives written decl =
+tidyImportList ::
+  -- | The lines the names of a list are not sorted across.
+  [Int] ->
+  -- | The import.
+  ImportDecl GhcPs ->
+  ImportDecl GhcPs
+tidyImportList directives decl =
   decl
     { ideclImportList = tidied <$> ideclImportList decl
     }
   where
     tidied (interpretation, items) =
       ( interpretation,
-        tidyImportItems directives written interpretation <$> items
+        tidyImportItems directives interpretation <$> items
       )
 
 -- | Sort an import list and fold together the entries naming one thing,
@@ -337,18 +340,20 @@ tidyImportList directives written decl =
 -- @import M (T (A), T (B))@ names one type twice and comes out as @import M
 -- (T (A, B))@.
 tidyImportItems ::
+  -- | The lines the names of a list are not sorted across.
   [Int] ->
-  [Comment] ->
+  -- | Whether the list names what is imported or what is hidden.
   ImportListInterpretation ->
+  -- | The entries.
   [LIE GhcPs] ->
   [LIE GhcPs]
-tidyImportItems directives written interpretation items
+tidyImportItems directives interpretation items
   | any (unnameable . unLoc) items = items
   | otherwise = concatMap tidied (cutAtBarriers directives items)
   where
     tidied stretch =
       foldRuns
-        (wider written)
+        wider
         [ ((nameIdentity (unLoc i), apart (unLoc i)), fmap sortSubnames i)
         | i <- stretch
         ]
@@ -365,19 +370,14 @@ tidyImportItems directives written interpretation items
       IEThingWith{} -> False
       _ -> True
 
--- | Cover both of these regions, if anything was written between them.
-widened :: [Comment] -> EpAnn ann -> EpAnn ann -> EpAnn ann
-widened written a b
-  | any holdsComment (spanOfSrcSpan combined) = a{entry = EpaSpan combined}
-  | otherwise = a
-  where
-    combined = combineSrcSpans (locA a) (locA b)
-    holdsComment s = not (null (commentsWithin s written))
-
 -- | Of two entries naming one thing, the one that brings in more of it.
-wider :: [Comment] -> LIE GhcPs -> LIE GhcPs -> LIE GhcPs
-wider written (L ann kept) (L other folded) =
-  L (widened written ann other) (combine kept folded)
+wider ::
+  -- | The entry kept, where the result is.
+  LIE GhcPs ->
+  -- | The entry folded in.
+  LIE GhcPs ->
+  LIE GhcPs
+wider (L ann kept) (L _ folded) = L ann (combine kept folded)
   where
     combine a b = case (a, b) of
       (IEThingAll x n _, _) -> IEThingAll x n Nothing

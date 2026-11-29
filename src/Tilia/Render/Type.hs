@@ -52,6 +52,7 @@ import GHC.Types.Name.Reader (RdrName, isUnqual, rdrNameOcc)
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc (GenLocated (..), getLoc, unLoc)
 import GHC.Types.Var (Specificity (..))
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Fixity (typeOperatorNamespace)
@@ -104,12 +105,12 @@ typeBody ctx documented here = \case
     let (func, args) = gatherAppArgs f [x]
      in layoutFrom ctx (spanOf f <> spansOf args) . align $
           hsType ctx func
-            >+> breakOrSpace
-              <> sepBy breakOrSpace (fmap (hsType ctx) args)
+            >+> break
+              <> sepBy break (fmap (hsType ctx) args)
   HsAppKindTy tok ty kd ->
     align
       ( hsType ctx ty
-          >+> breakOrSpace
+          >+> break
             <> keywordAt (spanOf tok) "@"
             <> hsType ctx kd
       )
@@ -131,7 +132,7 @@ typeBody ctx documented here = \case
         TrailingArrows -> fence (fmap endOf (arrowSpan multAnn) <> spanOf y)
         LeadingArrows -> id
   HsListTy brackets t ->
-    layoutWithin ctx here (spanOf t) $
+    layoutFrom ctx (spanOf t) $
       bracketWith
         0
         (parenSpans brackets)
@@ -139,7 +140,7 @@ typeBody ctx documented here = \case
         "]"
         (insideBrackets here (hsType ctx t))
   HsTupleTy brackets sort xs ->
-    layoutWithin ctx here (spansOf xs) $
+    layoutFrom ctx (spansOf xs) $
       tupleBrackets
         (ctxCommaStyle ctx)
         (parenSpans brackets)
@@ -158,9 +159,8 @@ typeBody ctx documented here = \case
       (sepBy (joinedBy "|") (fmap (align . hsType ctx) xs))
   HsOpTy _ _ x op y -> typeChain ctx x op y
   HsParTy brackets t ->
-    layoutWithin
+    layoutFrom
       ctx
-      here
       (spanOf t)
       (parens (pairSpans brackets) (insideBrackets here (hsType ctx t)))
   HsIParamTy _ n t ->
@@ -224,7 +224,7 @@ signaturePart ::
 signaturePart ctx render l = case unLoc l of
   HsDocTy _ t str
     | ctxArrowStyle ctx == LeadingArrows ->
-        hsType ctx t <> hardBreak <> haddock ctx Caret Open str
+        hsType ctx t <> newline <> haddock ctx Caret Open str
   _ -> render l
 
 -- | The parts of a signature's type that carry a Haddock and end a line of
@@ -264,7 +264,6 @@ renderChain ctx = \case
   where
     piece placing (previous, op, operand, _) =
       attachOperator
-        ctx
         Normal
         placing
         (chainSpan spanOf previous)
@@ -374,7 +373,7 @@ strictness here = \case
 -- | The break between the parts of a type, a hard one where the type
 -- carries documentation, which ends its line.
 typeBreak :: Bool -> Doc
-typeBreak documented = if documented then hardBreak else breakOrSpace
+typeBreak documented = if documented then newline else break
 
 -- | Does any argument of this type carry documentation?
 typeIsDocumented :: HsType GhcPs -> Bool
@@ -432,7 +431,7 @@ leftContext ::
   Doc
 leftContext ctx after ctxt =
   context ctx ctxt
-    <> joinedByArrow ctx breakOrSpace (spanOf ctxt) after (reserved ctx "=>")
+    <> joinedByArrow ctx break (spanOf ctxt) after (reserved ctx "=>")
 
 -- | A context over anything that can stand as a constraint.
 --
@@ -553,8 +552,8 @@ forallOver ctx _ [] close = txt (reserved ctx "forall") <> close
 forallOver ctx render bndrs close =
   layoutAcross ctx bndrs $
     txt (reserved ctx "forall")
-      >+> breakOrSpace
-        <> align (sepBy breakOrSpace (fmap (align . at_ ctx render) bndrs))
+      >+> break
+        <> align (sepBy break (fmap (align . at_ ctx render) bndrs))
         <> close
 
 -- | The punctuation that closes a @forall@ on the line of its variables.
@@ -759,7 +758,7 @@ recordFields ctx enclosing braces xs =
       LeadingCommas -> \l ->
         align (at_ ctx (recordField ctx) l)
           <> foldMap
-            (\d -> hardBreak <> haddock ctx Caret Open d)
+            (\d -> newline <> haddock ctx Caret Open d)
             (fieldDoc (unLoc l))
 
 -- | Do the fields of a record have their Haddocks put under them, as with
@@ -791,7 +790,7 @@ recordField ctx HsConDeclRecField{..} =
       <> multiplicity (hsType ctx) (cdf_multiplicity cdrf_spec)
       <> joinedByArrow
         ctx
-        breakOrSpace
+        break
         (spansOf cdrf_names)
         (spanOf (cdf_type cdrf_spec))
         (reserved ctx "::")

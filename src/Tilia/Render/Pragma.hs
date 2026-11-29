@@ -27,6 +27,7 @@ import GHC.Types.Basic hiding (overlapMode)
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 import GHC.Unit.Module.Warnings
+import Prelude hiding (break)
 
 import Tilia.Doc (regionOf)
 import Tilia.Doc.Combinators
@@ -44,7 +45,7 @@ pragmaBrackets body =
     ( opener
         <> space
         <> body
-        <> breakOrSpace
+        <> break
         <> indent 1 (ptr opener) (txt "#-}")
     )
   where
@@ -58,7 +59,7 @@ pragma ::
   Doc ->
   Doc
 pragma pragmaName body =
-  pragmaBrackets (txt pragmaName >+> breakOrSpace <> body)
+  pragmaBrackets (txt pragmaName >+> break <> body)
 
 -- | The phase control of an @INLINE@ or @RULES@ pragma.
 activation :: Activation -> Doc
@@ -111,7 +112,7 @@ warnDecls ::
 warnDecls ctx (Warnings (_, opening) warnings) =
   layoutAcross ctx warnings
     . pragma keyword
-    $ sepBy (txt ";" <> breakOrSpace) (fmap (at_ ctx (warned ctx)) warnings)
+    $ sepBy (txt ";" <> break) (fmap (at_ ctx (warned ctx)) warnings)
   where
     keyword = spelledAsWritten "WARNING" "DEPRECATED" opening
 
@@ -121,7 +122,7 @@ warned ctx (Warning (namespace, squares) names wtxt) =
   category
     <> namespaceSpec namespace
     <> commaSepUnderFirst (ctxCommaStyle ctx) 0 (fmap (name ctx) names)
-    <> breakOrSpace
+    <> break
     <> literalList (ctxCommaStyle ctx) (pairSpans squares) literals
   where
     (_, category, literals) = warningParts wtxt

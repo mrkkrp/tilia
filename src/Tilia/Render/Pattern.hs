@@ -25,6 +25,7 @@ import GHC.Hs
 import GHC.Types.Basic (Arity, Boxity (..), ConTag)
 import GHC.Types.Name.Reader (RdrName)
 import GHC.Types.SrcLoc (unLoc)
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
@@ -116,7 +117,7 @@ patBody ctx inParens closing here = \case
   NPlusKPat _ n k _ _ _ ->
     align $
       name ctx n
-        >+> breakOrSpace
+        >+> break
           <> txt "+"
           <> space
           <> at ctx k (outputable . ol_val)
@@ -148,8 +149,8 @@ conPattern ::
 conPattern ctx inParens here braces con details = case details of
   PrefixCon [] -> align (name ctx con)
   PrefixCon _ ->
-    align (name ctx con >+> breakOrSpace <> ref (align arguments))
-  RecCon _ -> name ctx con >+> breakOrNothing <> ref arguments
+    align (name ctx con >+> break <> ref (align arguments))
+  RecCon _ -> name ctx con >+> break' <> ref arguments
   InfixCon l r ->
     layoutFrom ctx (spanOf l <> spanOf r) $
       hsPatIn ctx inParens 1 l >+> ref arguments
@@ -175,7 +176,7 @@ conArguments ::
   HsConPatDetails GhcPs ->
   Doc
 conArguments ctx inParens here braces con = \case
-  PrefixCon args -> sepBy breakOrSpace (fmap (align . recur) args)
+  PrefixCon args -> sepBy break (fmap (align . recur) args)
   RecCon (HsRecFields _ fields dotdot) ->
     bracketWith
       0
@@ -191,7 +192,6 @@ conArguments ctx inParens here braces con = \case
       )
   InfixCon l r ->
     attachOperator
-      ctx
       Normal
       id
       (spanOf l)

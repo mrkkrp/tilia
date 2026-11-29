@@ -26,6 +26,7 @@ import GHC.Types.Name.Occurrence (occNameFS)
 import GHC.Types.Name.Reader (RdrName, rdrNameOcc)
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc (GenLocated (..), isGoodSrcSpan, unLoc)
+import Prelude hiding (break)
 
 import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
@@ -57,12 +58,13 @@ topLevelDecls ::
   Doc
 topLevelDecls ctx magicCommentRanges ds = case magicCommentRanges of
   [] -> decls ctx Free ds
-  kept -> sepBy hardBreak (zipWith joined (Nothing : fmap Just ps) ps)
+  kept -> sepBy newline (zipWith joined (Nothing : fmap Just ps) ps)
     where
       ps = pieces kept ds
   where
     ls = sourceLines (ctxSource ctx)
-    joined previous piece = includeWhen gap hardBreak <> printed piece
+    joined previous piece =
+      includeWhen gap (declDelimiter DeclSeparate) <> printed piece
       where
         gap = any (`blankAt` ls) (gapAbove piece <> foldMap gapBelow previous)
     gapAbove = \case
@@ -123,12 +125,9 @@ decls ::
 decls ctx style ds =
   items
     NoBrace
-    [ includeWhen gap breakOrSpace <> (if held then infrangible else id) printed
-    | (current, above, below) <-
-        zip3 groups (Nothing : fmap Just links) (fmap Just links <> [Nothing]),
-      let gaps = any fst above : repeat False
-          held = style == Free && (any snd above || any snd below),
-      (gap, (_, printed)) <- zip gaps (NE.toList current)
+    [ gap <> printed
+    | (current, above) <- zip groups (mempty : links),
+      (gap, (_, printed)) <- zip (above : repeat mempty) (NE.toList current)
     ]
   where
     isSignatureFile = ctxSourceType ctx == SignatureSource
@@ -137,18 +136,19 @@ decls ctx style ds =
       fmap (\d -> (d, declaration d))
         <$> groupDecls ctx isSignatureFile ds
 
-    -- Whether an empty line goes between each two neighbouring groups, and
-    -- whether they are written together and not kept apart.
+    -- The boundary between each two neighbouring groups: with the empty
+    -- line between them where there is one, and holding them on their
+    -- lines where they are written together and not kept apart.
     links = zipWith link groups (drop 1 groups)
-    link previous current =
-      (not (remarkUnder ctx ended began || underHeading || glued), glued)
+    link previous current
+      | separatedByBlank ctx ended began = declDelimiter DeclSeparate
+      | isHeading (unLoc (fst (NE.last previous))) = together DeclAdjacent
+      | apart previous current = declDelimiter DeclSeparate
+      | otherwise = together DeclJoined
       where
-        glued = not (separatedByBlank ctx ended began || apart previous current)
+        together = includeWhen (style == Free) . declDelimiter
         ended = spanOf (fst (NE.last previous))
         began = spanOf (fst (NE.head current))
-        underHeading =
-          isHeading (unLoc (fst (NE.last previous)))
-            && commentRightUnder ctx ended began
 
     isHeading = \case
       DocD _ DocGroup{} -> True
@@ -159,10 +159,6 @@ decls ctx style ds =
         kindOf previous /= kindOf current
           || any standsApart (withoutDistantHaddock previous)
           || any standsApart current
-          || directiveBetween
-            ctx
-            (spanOf (fst (NE.last previous)))
-            (spanOf (fst (NE.head current)))
       Associated -> any documented previous || any documented current
     standsApart (d, printed) =
       isDoc (unLoc d)
@@ -215,7 +211,7 @@ groupDecls ctx isSignatureFile (d : ds)
       DocD _ (DocCommentNext _) -> True
       _ -> False
     belongs gathered current =
-      (not isSignatureFile && isSignatureSeries ctx previous current)
+      (not isSignatureFile && isSignatureSeries previous current)
         || isSeries ctx previous current
         || signsAcrossDirective ctx gathered current
         || ( any (`relatedDecls` current) gathered
@@ -225,12 +221,16 @@ groupDecls ctx isSignatureFile (d : ds)
       where
         previous = NE.head gathered
 
--- | A run of type signatures with nothing between them is a list, and a
--- list reads better without gaps in it.
-isSignatureSeries :: Ctx -> LHsDecl GhcPs -> LHsDecl GhcPs -> Bool
-isSignatureSeries ctx x@(L _ a) y@(L _ b) = case (a, b) of
-  (SigD _ TypeSig{}, SigD _ TypeSig{}) ->
-    not (commentPrintedBetween ctx (spanOf x) (spanOf y))
+-- | Type signatures one after another are a list, and a list reads better
+-- without gaps in it.
+isSignatureSeries ::
+  -- | The first declaration.
+  LHsDecl GhcPs ->
+  -- | The one after it.
+  LHsDecl GhcPs ->
+  Bool
+isSignatureSeries (L _ a) (L _ b) = case (a, b) of
+  (SigD _ TypeSig{}, SigD _ TypeSig{}) -> True
   _ -> False
 
 -- | Two standalone @deriving@ declarations, or two splices, the author ran
@@ -489,7 +489,7 @@ defaultDecl ::
   Doc
 defaultDecl ctx (DefaultDecl (_, open, close) className types) =
   (txt "default" <> foldMap (\c -> space <> name ctx c) className)
-    >+> breakOrSpace
+    >+> break
       <> parens
         (spanOf open, spanOf close)
         (commaSep (ctxCommaStyle ctx) (fmap (align . hsType ctx) types))
@@ -498,7 +498,7 @@ defaultDecl ctx (DefaultDecl (_, open, close) className types) =
 annDecl :: Ctx -> AnnDecl GhcPs -> Doc
 annDecl ctx (HsAnnotation _ provenance e) =
   pragma "ANN" $
-    subject <> breakOrSpace <> hsExpr ctx e
+    subject <> break <> hsExpr ctx e
   where
     subject = case provenance of
       ValueAnnProvenance n -> name ctx n
@@ -514,7 +514,7 @@ foreignDecl ctx = \case
 -- | The name and type that end a foreign declaration.
 foreignSig :: Ctx -> ForeignDecl GhcPs -> Doc
 foreignSig ctx fd =
-  breakOrSpace
+  break
     <> layoutFrom
       ctx
       (spanOf (fd_name fd) <> spanOf (fd_sig_ty fd))
@@ -535,7 +535,7 @@ foreignImport ctx (CImport src callConv safety _ _) =
       src
       ( \case
           NoSourceText -> mempty
-          SourceText lit -> breakOrSpace <> stringLiteral lit
+          SourceText lit -> break <> stringLiteral lit
       )
 
 -- | The head of a foreign export.

@@ -26,7 +26,7 @@ formatted       aa5e6927b190  Agda-2.8.0/src/full/Agda/Compiler/MAlonzo/Pragmas.
 formatted       7acc77ac3c62  Agda-2.8.0/src/full/Agda/Compiler/MAlonzo/Pretty.hs
 formatted       9842a546a6d0  Agda-2.8.0/src/full/Agda/Compiler/MAlonzo/Primitives.hs
 formatted       bda7c0c3b80f  Agda-2.8.0/src/full/Agda/Compiler/MAlonzo/Strict.hs
-formatted       ef341a141114  Agda-2.8.0/src/full/Agda/Compiler/ToTreeless.hs
+formatted       38e10e9cad22  Agda-2.8.0/src/full/Agda/Compiler/ToTreeless.hs
 formatted       1b28b2589ef0  Agda-2.8.0/src/full/Agda/Compiler/Treeless/AsPatterns.hs
 formatted       c366639c895d  Agda-2.8.0/src/full/Agda/Compiler/Treeless/Builtin.hs
 formatted       4f22dd964cd7  Agda-2.8.0/src/full/Agda/Compiler/Treeless/Compare.hs
@@ -95,7 +95,7 @@ formatted       bcf3b5ee4e6f  Agda-2.8.0/src/full/Agda/Interaction/Response.hs
 formatted       b06e7855016c  Agda-2.8.0/src/full/Agda/Interaction/Response/Base.hs
 formatted       ea8e24ea1c85  Agda-2.8.0/src/full/Agda/Interaction/SearchAbout.hs
 partly-checked  635f4a9b0d7b  Agda-2.8.0/src/full/Agda/Main.hs
-formatted       2ff8ab7fc98c  Agda-2.8.0/src/full/Agda/Mimer/Mimer.hs
+formatted       2ebed9c82fec  Agda-2.8.0/src/full/Agda/Mimer/Mimer.hs
 formatted       4b0885e2ffdb  Agda-2.8.0/src/full/Agda/Mimer/Options.hs
 formatted       f66ed883ce2e  Agda-2.8.0/src/full/Agda/Syntax/Abstract.hs
 formatted       0f992df77da3  Agda-2.8.0/src/full/Agda/Syntax/Abstract/Name.hs
@@ -162,7 +162,7 @@ formatted       a158e898804e  Agda-2.8.0/src/full/Agda/Syntax/Scope/Flat.hs
 formatted       e0be3504961f  Agda-2.8.0/src/full/Agda/Syntax/Scope/Monad.hs
 formatted       8fb5ece12687  Agda-2.8.0/src/full/Agda/Syntax/TopLevelModuleName.hs
 formatted       0199c225c79c  Agda-2.8.0/src/full/Agda/Syntax/TopLevelModuleName/Boot.hs
-formatted       34da977494ac  Agda-2.8.0/src/full/Agda/Syntax/Translation/AbstractToConcrete.hs
+formatted       54fb86d9b5d9  Agda-2.8.0/src/full/Agda/Syntax/Translation/AbstractToConcrete.hs
 formatted       f870ffdba7dd  Agda-2.8.0/src/full/Agda/Syntax/Translation/ConcreteToAbstract.hs
 formatted       ce81b241f654  Agda-2.8.0/src/full/Agda/Syntax/Translation/InternalToAbstract.hs
 formatted       b4cec2ae7c26  Agda-2.8.0/src/full/Agda/Syntax/Translation/ReflectedToAbstract.hs
@@ -191,7 +191,7 @@ formatted       4d5e739c44c7  Agda-2.8.0/src/full/Agda/TypeChecking/Constraints.
 formatted       ac4d17a1c51d  Agda-2.8.0/src/full/Agda/TypeChecking/Conversion.hs
 formatted       16a0fe74e8d3  Agda-2.8.0/src/full/Agda/TypeChecking/Conversion.hs-boot
 formatted       a1012cd1ffb0  Agda-2.8.0/src/full/Agda/TypeChecking/Conversion/Pure.hs
-formatted       6029c55d1d6f  Agda-2.8.0/src/full/Agda/TypeChecking/Coverage.hs
+formatted       f17a5ceb87c3  Agda-2.8.0/src/full/Agda/TypeChecking/Coverage.hs
 formatted       8ca236813b43  Agda-2.8.0/src/full/Agda/TypeChecking/Coverage/Cubical.hs
 formatted       cfa6acb55be4  Agda-2.8.0/src/full/Agda/TypeChecking/Coverage/Match.hs
 formatted       03eb4bdeece5  Agda-2.8.0/src/full/Agda/TypeChecking/Coverage/SplitClause.hs
@@ -230,13 +230,13 @@ formatted       0551e62a3447  Agda-2.8.0/src/full/Agda/TypeChecking/Level/Solve.
 formatted       d141636cb50e  Agda-2.8.0/src/full/Agda/TypeChecking/LevelConstraints.hs
 formatted       60d78e0a52b4  Agda-2.8.0/src/full/Agda/TypeChecking/Lock.hs
 formatted       e8f74a1676a7  Agda-2.8.0/src/full/Agda/TypeChecking/Lock.hs-boot
-formatted       730e5d961b05  Agda-2.8.0/src/full/Agda/TypeChecking/MetaVars.hs
+formatted       46f544361119  Agda-2.8.0/src/full/Agda/TypeChecking/MetaVars.hs
 formatted       73ee5f64f2aa  Agda-2.8.0/src/full/Agda/TypeChecking/MetaVars.hs-boot
 formatted       cca3a1b153ae  Agda-2.8.0/src/full/Agda/TypeChecking/MetaVars/Mention.hs
 formatted       87dbcc0df9eb  Agda-2.8.0/src/full/Agda/TypeChecking/MetaVars/Occurs.hs
 formatted       37a96e17d2f6  Agda-2.8.0/src/full/Agda/TypeChecking/Modalities.hs
 formatted       c5687b0f4f19  Agda-2.8.0/src/full/Agda/TypeChecking/Monad.hs
-formatted       32d280aae516  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base.hs
+formatted       961f3e9c325d  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base.hs
 formatted       79e710832d60  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base/Types.hs
 formatted       e3e33c50988a  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base/Warning.hs
 formatted       5e0b418ce8af  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Benchmark.hs
@@ -263,7 +263,7 @@ formatted       4509c03132a6  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Pure.h
 formatted       a75f8a43b05a  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Signature.hs
 formatted       cc5dcbe92556  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Signature.hs-boot
 formatted       35db99e644bb  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/SizedTypes.hs
-formatted       2c1631dda89c  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/State.hs
+formatted       20c62fc2b87b  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/State.hs
 formatted       6da757d6200b  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Statistics.hs
 formatted       281bb3aff4d5  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Trace.hs
 formatted       94f1076115af  Agda-2.8.0/src/full/Agda/TypeChecking/Names.hs
@@ -381,7 +381,7 @@ formatted       57d57b4cb5e4  Agda-2.8.0/src/full/Agda/Utils/FileId.hs
 formatted       ed2c55b8e56b  Agda-2.8.0/src/full/Agda/Utils/FileName.hs
 formatted       b0f147488380  Agda-2.8.0/src/full/Agda/Utils/Float.hs
 formatted       5391fef29406  Agda-2.8.0/src/full/Agda/Utils/Function.hs
-formatted       6cdee301610b  Agda-2.8.0/src/full/Agda/Utils/Functor.hs
+formatted       34c8d3f93f8f  Agda-2.8.0/src/full/Agda/Utils/Functor.hs
 formatted       a50eece4828d  Agda-2.8.0/src/full/Agda/Utils/GetOpt.hs
 formatted       061d49297d0c  Agda-2.8.0/src/full/Agda/Utils/Graph/AdjacencyMap/Unidirectional.hs
 formatted       b25df01139a3  Agda-2.8.0/src/full/Agda/Utils/Graph/TopSort.hs
@@ -473,7 +473,7 @@ formatted       fda769865f94  QuickCheck-2.18.0.0/src/Test/QuickCheck/Modifiers.
 formatted       c13aa74fc561  QuickCheck-2.18.0.0/src/Test/QuickCheck/Monadic.hs
 formatted       614b1f722108  QuickCheck-2.18.0.0/src/Test/QuickCheck/Monoids.hs
 formatted       5765e1747e07  QuickCheck-2.18.0.0/src/Test/QuickCheck/Poly.hs
-formatted       7ed58edec3ab  QuickCheck-2.18.0.0/src/Test/QuickCheck/Property.hs
+formatted       83fabdc90772  QuickCheck-2.18.0.0/src/Test/QuickCheck/Property.hs
 formatted       c89d7e930aa5  QuickCheck-2.18.0.0/src/Test/QuickCheck/Random.hs
 formatted       5e66acc16276  QuickCheck-2.18.0.0/src/Test/QuickCheck/State.hs
 formatted       114f30461c49  QuickCheck-2.18.0.0/src/Test/QuickCheck/Test.hs
@@ -489,7 +489,7 @@ formatted       87440e79cf2b  QuickCheck-2.18.0.0/tests/Monoids.hs
 formatted       248c8440434c  QuickCheck-2.18.0.0/tests/RunCollectDataTypes.hs
 formatted       c2b29ad8dba2  QuickCheck-2.18.0.0/tests/Split.hs
 formatted       01e97697bac0  QuickCheck-2.18.0.0/tests/Strictness.hs
-formatted       8e00f7fd2ff8  QuickCheck-2.18.0.0/tests/Terminal.hs
+formatted       666e3de79f07  QuickCheck-2.18.0.0/tests/Terminal.hs
 formatted       e7408bdeb97d  QuickCheck-2.18.0.0/tests/WithProgress.hs
 formatted       2df07d632383  ShellCheck-0.11.0/shellcheck.hs
 formatted       6d2613d87fc1  ShellCheck-0.11.0/src/ShellCheck/AST.hs
@@ -498,7 +498,7 @@ formatted       b32337fa11db  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
 formatted       6e89043beb78  ShellCheck-0.11.0/src/ShellCheck/Analyzer.hs
 formatted       3200b07e123e  ShellCheck-0.11.0/src/ShellCheck/AnalyzerLib.hs
 formatted       ddb3aa468e9a  ShellCheck-0.11.0/src/ShellCheck/CFG.hs
-formatted       b4bb164f6da1  ShellCheck-0.11.0/src/ShellCheck/CFGAnalysis.hs
+formatted       919113e7fd01  ShellCheck-0.11.0/src/ShellCheck/CFGAnalysis.hs
 formatted       0ffd9bbaea43  ShellCheck-0.11.0/src/ShellCheck/Checker.hs
 formatted       a35d0bab4964  ShellCheck-0.11.0/src/ShellCheck/Checks/Commands.hs
 formatted       2c61ab65382c  ShellCheck-0.11.0/src/ShellCheck/Checks/ControlFlow.hs
@@ -1491,7 +1491,7 @@ formatted       968ee6a99c18  brittany-0.14.0.2/source/library/Language/Haskell/
 formatted       60839d920ccc  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Indent.hs
 formatted       f2d9785e6d3e  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Par.hs
 formatted       874014e4ea20  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Types.hs
-formatted       d6dd83cec300  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Utils.hs
+formatted       170263b2597c  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Utils.hs
 formatted       e700d40279b1  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Main.hs
 formatted       81ba3a884ed6  brittany-0.14.0.2/source/test-suite/Main.hs
 formatted       e865ae48f11b  capability-0.5.0.1/Setup.hs
@@ -1904,7 +1904,7 @@ formatted       73f96d34e66f  dhall-1.42.3/tests/Dhall/Test/Diff.hs
 formatted       251e79cb6ec8  dhall-1.42.3/tests/Dhall/Test/DirectoryTree.hs
 formatted       0ac7393eea6d  dhall-1.42.3/tests/Dhall/Test/Format.hs
 formatted       55c3e6440302  dhall-1.42.3/tests/Dhall/Test/Freeze.hs
-formatted       4a3123c15eb5  dhall-1.42.3/tests/Dhall/Test/Import.hs
+formatted       5178e0eed64c  dhall-1.42.3/tests/Dhall/Test/Import.hs
 formatted       42f0748a9d37  dhall-1.42.3/tests/Dhall/Test/Lint.hs
 formatted       966c1d43a843  dhall-1.42.3/tests/Dhall/Test/Main.hs
 formatted       69b78e9ca418  dhall-1.42.3/tests/Dhall/Test/Normalization.hs
@@ -2009,7 +2009,7 @@ formatted       d3b714aaf5b9  esqueleto-3.6.0.3/test/PostgreSQL/MigrateJSON.hs
 formatted       60875077395e  esqueleto-3.6.0.3/test/PostgreSQL/Test.hs
 formatted       1469288ef88c  esqueleto-3.6.0.3/test/SQLite/Test.hs
 formatted       5523c3ceaae5  esqueleto-3.6.0.3/test/Spec.hs
-formatted       269133d41c89  exceptions-0.10.12/src/Control/Monad/Catch.hs
+formatted       c186afdf267f  exceptions-0.10.12/src/Control/Monad/Catch.hs
 formatted       c4c33d34bbd4  exceptions-0.10.12/src/Control/Monad/Catch/Pure.hs
 formatted       505ab358dbe0  exceptions-0.10.12/tests/Control/Monad/Catch/Tests.hs
 formatted       3f0bd678565d  exceptions-0.10.12/tests/Tests.hs
@@ -2141,7 +2141,7 @@ formatted       5793b3de86da  fay-0.24.2.0/tests/Floating.hs
 formatted       239308137688  fay-0.24.2.0/tests/FromString.hs
 formatted       fc43945a5277  fay-0.24.2.0/tests/FromString/Dep.hs
 formatted       09e516e107ad  fay-0.24.2.0/tests/FromString/DepDep.hs
-formatted       5b71933c9f6a  fay-0.24.2.0/tests/FromString/FayText.hs
+formatted       c6c94a2cb756  fay-0.24.2.0/tests/FromString/FayText.hs
 formatted       4a710f7fe748  fay-0.24.2.0/tests/GADTs_without_records.hs
 formatted       20b99ae99713  fay-0.24.2.0/tests/GuardWhere.hs
 formatted       4c6803c7f169  fay-0.24.2.0/tests/HidePreludeImport.hs
@@ -2412,7 +2412,7 @@ formatted       3c8e0a57f2a1  hakyll-4.17.0.0/lib/Hakyll/Web/Meta/JSONLD.hs
 formatted       6b667c865249  hakyll-4.17.0.0/lib/Hakyll/Web/Meta/OpenGraph.hs
 formatted       328c469d5425  hakyll-4.17.0.0/lib/Hakyll/Web/Meta/TwitterCard.hs
 formatted       5a7d9f5a9784  hakyll-4.17.0.0/lib/Hakyll/Web/Paginate.hs
-formatted       8089893bb747  hakyll-4.17.0.0/lib/Hakyll/Web/Pandoc.hs
+formatted       07f98c88fc03  hakyll-4.17.0.0/lib/Hakyll/Web/Pandoc.hs
 formatted       5ecdea5d3f20  hakyll-4.17.0.0/lib/Hakyll/Web/Pandoc/Biblio.hs
 formatted       2e4913b9fa24  hakyll-4.17.0.0/lib/Hakyll/Web/Pandoc/Binary.hs
 formatted       6ffc4bffce5e  hakyll-4.17.0.0/lib/Hakyll/Web/Pandoc/FileType.hs
@@ -2451,7 +2451,7 @@ formatted       9226007b6541  hashable-1.5.1.0/Setup.hs
 formatted       a045b09e2a15  hashable-1.5.1.0/examples/Main.hs
 formatted       bbb881dcf918  hashable-1.5.1.0/src/Data/Hashable.hs
 partly-checked  077a38893947  hashable-1.5.1.0/src/Data/Hashable/Class.hs
-formatted       7d563cfa5acc  hashable-1.5.1.0/src/Data/Hashable/FFI.hs
+formatted       53e00f76cd10  hashable-1.5.1.0/src/Data/Hashable/FFI.hs
 formatted       b8fa66d84ea4  hashable-1.5.1.0/src/Data/Hashable/Generic.hs
 formatted       c2759e26adea  hashable-1.5.1.0/src/Data/Hashable/Generic/Instances.hs
 formatted       185a2593282c  hashable-1.5.1.0/src/Data/Hashable/Imports.hs
@@ -2876,13 +2876,13 @@ formatted       d495fda47370  idris-1.3.4/src/Idris/Main.hs
 formatted       9684ac278a61  idris-1.3.4/src/Idris/ModeCommon.hs
 formatted       625babe799bb  idris-1.3.4/src/Idris/Options.hs
 formatted       034f2490b381  idris-1.3.4/src/Idris/Output.hs
-formatted       29dfbb438b04  idris-1.3.4/src/Idris/Package.hs
+formatted       9a1978039d43  idris-1.3.4/src/Idris/Package.hs
 formatted       537d9f81c053  idris-1.3.4/src/Idris/Package/Common.hs
 formatted       1a1766acb537  idris-1.3.4/src/Idris/Package/Parser.hs
-formatted       ff6294ee52a2  idris-1.3.4/src/Idris/Parser.hs
+formatted       3c9b3b72cbcf  idris-1.3.4/src/Idris/Parser.hs
 formatted       a72e4d951063  idris-1.3.4/src/Idris/Parser/Data.hs
 formatted       d2e419032f88  idris-1.3.4/src/Idris/Parser/Expr.hs
-formatted       80620a478d59  idris-1.3.4/src/Idris/Parser/Helpers.hs
+formatted       86844149dc2d  idris-1.3.4/src/Idris/Parser/Helpers.hs
 formatted       5c6a2b8ac3c0  idris-1.3.4/src/Idris/Parser/Ops.hs
 formatted       e123b50babba  idris-1.3.4/src/Idris/Parser/Stack.hs
 formatted       b83ff354933c  idris-1.3.4/src/Idris/PartialEval.hs
@@ -2922,7 +2922,7 @@ formatted       4fe73bbfe233  leksah-0.16.2.2/data/leksah-welcome/src/Main.hs
 formatted       1cefb44a49bc  leksah-0.16.2.2/data/leksah-welcome/test/Main.hs
 formatted       c9de32d012b8  leksah-0.16.2.2/main/Main.hs
 formatted       ff76baf90c63  leksah-0.16.2.2/src/IDE/BufferMode.hs
-formatted       7dcd39c52239  leksah-0.16.2.2/src/IDE/Build.hs
+formatted       529a20421c67  leksah-0.16.2.2/src/IDE/Build.hs
 formatted       a330ce8a7e4f  leksah-0.16.2.2/src/IDE/Command.hs
 formatted       6047e0b4eb4c  leksah-0.16.2.2/src/IDE/Command/Print.hs
 formatted       bd6e9264392e  leksah-0.16.2.2/src/IDE/Command/VCS.hs
@@ -3300,7 +3300,7 @@ formatted       4a3aa07aa7db  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc.hs
 formatted       756c32415e2b  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc/Lex.hs
 formatted       b19f7b09e19a  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc/Macros.hs
 formatted       284c07592f2d  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc/Standards.hs
-formatted       808c13cae888  pandoc-3.10.2/src/Text/Pandoc/Readers/MediaWiki.hs
+formatted       08855ad0df00  pandoc-3.10.2/src/Text/Pandoc/Readers/MediaWiki.hs
 formatted       3f9d403cf470  pandoc-3.10.2/src/Text/Pandoc/Readers/Metadata.hs
 formatted       5c2ea1d35b8b  pandoc-3.10.2/src/Text/Pandoc/Readers/Muse.hs
 formatted       edaa7ad41036  pandoc-3.10.2/src/Text/Pandoc/Readers/Native.hs
@@ -3341,7 +3341,7 @@ formatted       a652abcdd325  pandoc-3.10.2/src/Text/Pandoc/Readers/Roff.hs
 formatted       be456f85ec8d  pandoc-3.10.2/src/Text/Pandoc/Readers/Roff/Escape.hs
 formatted       e547b73d5c2c  pandoc-3.10.2/src/Text/Pandoc/Readers/TWiki.hs
 formatted       17af5f6bb581  pandoc-3.10.2/src/Text/Pandoc/Readers/Textile.hs
-formatted       e8858f1940e0  pandoc-3.10.2/src/Text/Pandoc/Readers/TikiWiki.hs
+formatted       205b6bf466c0  pandoc-3.10.2/src/Text/Pandoc/Readers/TikiWiki.hs
 formatted       3b3cf8be7d42  pandoc-3.10.2/src/Text/Pandoc/Readers/Txt2Tags.hs
 formatted       13665610ce5e  pandoc-3.10.2/src/Text/Pandoc/Readers/Typst.hs
 formatted       20ab4b1886d5  pandoc-3.10.2/src/Text/Pandoc/Readers/Typst/Math.hs
@@ -3593,7 +3593,7 @@ formatted       1aa5aae2d5cd  persistent-2.18.1.0/Database/Persist/SqlBackend/In
 formatted       5a61698d0974  persistent-2.18.1.0/Database/Persist/SqlBackend/SqlPoolHooks.hs
 formatted       5d57a3a32faa  persistent-2.18.1.0/Database/Persist/SqlBackend/StatementCache.hs
 formatted       9086a02494ec  persistent-2.18.1.0/Database/Persist/TH.hs
-formatted       2d31b5c53b19  persistent-2.18.1.0/Database/Persist/TH/Internal.hs
+formatted       4da1c9b08c48  persistent-2.18.1.0/Database/Persist/TH/Internal.hs
 formatted       0a4848970f3c  persistent-2.18.1.0/Database/Persist/Types.hs
 formatted       add87714d703  persistent-2.18.1.0/Database/Persist/Types/Base.hs
 formatted       2ca8ce577c03  persistent-2.18.1.0/Database/Persist/Types/SourceSpan.hs
@@ -3637,7 +3637,7 @@ formatted       248c2d62849f  pipes-4.3.16/benchmarks/Common.hs
 formatted       1e6a416739b5  pipes-4.3.16/benchmarks/LiftBench.hs
 formatted       68a849e41fb9  pipes-4.3.16/benchmarks/PreludeBench.hs
 formatted       f6c2cf691bd5  pipes-4.3.16/src/Pipes.hs
-formatted       b9aa8e0ae4d2  pipes-4.3.16/src/Pipes/Core.hs
+formatted       7646eaa5edbb  pipes-4.3.16/src/Pipes/Core.hs
 formatted       3637fe6394de  pipes-4.3.16/src/Pipes/Internal.hs
 formatted       f1a05ef4629e  pipes-4.3.16/src/Pipes/Lift.hs
 formatted       286128e19952  pipes-4.3.16/src/Pipes/Prelude.hs
@@ -4096,7 +4096,7 @@ formatted       7132d848f9a0  random-1.3.1/src/System/Random/Internal.hs
 formatted       d2ddc813393e  random-1.3.1/src/System/Random/Seed.hs
 formatted       a8313644d236  random-1.3.1/src/System/Random/Stateful.hs
 formatted       6e3411d82b19  random-1.3.1/test-inspection/Spec.hs
-formatted       5052a1ed745f  random-1.3.1/test-inspection/Spec/Inspection.hs
+formatted       e1f023ae97dc  random-1.3.1/test-inspection/Spec/Inspection.hs
 formatted       d641cd6d53c4  random-1.3.1/test-legacy/Legacy.hs
 formatted       1f3deb46b89e  random-1.3.1/test-legacy/Random1283.hs
 formatted       97b9e4e28f12  random-1.3.1/test-legacy/RangeTest.hs
@@ -4199,7 +4199,7 @@ formatted       f6d31c8b4554  servant-0.20.3.0/src/Servant/API.hs
 formatted       95e72f14831d  servant-0.20.3.0/src/Servant/API/Alternative.hs
 formatted       25f12ccf1fe7  servant-0.20.3.0/src/Servant/API/BasicAuth.hs
 formatted       5c34e72cfec5  servant-0.20.3.0/src/Servant/API/Capture.hs
-formatted       84e7515eacde  servant-0.20.3.0/src/Servant/API/ContentTypes.hs
+formatted       fdeb2eb7c082  servant-0.20.3.0/src/Servant/API/ContentTypes.hs
 formatted       8cf19cfc8927  servant-0.20.3.0/src/Servant/API/Description.hs
 formatted       3529480c44cb  servant-0.20.3.0/src/Servant/API/Empty.hs
 formatted       f5f890f1b91b  servant-0.20.3.0/src/Servant/API/Experimental/Auth.hs
@@ -4298,7 +4298,7 @@ formatted       426d83432b31  shake-0.19.9/src/Development/Shake/Internal/Core/M
 formatted       d8ecdf9d4351  shake-0.19.9/src/Development/Shake/Internal/Core/Pool.hs
 formatted       39ce95312e5b  shake-0.19.9/src/Development/Shake/Internal/Core/Rules.hs
 formatted       8a3f4203ea12  shake-0.19.9/src/Development/Shake/Internal/Core/Run.hs
-formatted       2eb21f972f58  shake-0.19.9/src/Development/Shake/Internal/Core/Storage.hs
+formatted       c4965c2b99d1  shake-0.19.9/src/Development/Shake/Internal/Core/Storage.hs
 formatted       1d175f39cce4  shake-0.19.9/src/Development/Shake/Internal/Core/Types.hs
 formatted       230e7ac4d4c8  shake-0.19.9/src/Development/Shake/Internal/Demo.hs
 formatted       afdd4d184eef  shake-0.19.9/src/Development/Shake/Internal/Derived.hs
@@ -4439,7 +4439,7 @@ formatted       de089263c294  stack-9.9.9/src/Stack/Build/Haddock.hs
 formatted       654beaf35ef4  stack-9.9.9/src/Stack/Build/Installed.hs
 formatted       f13654f85445  stack-9.9.9/src/Stack/Build/Source.hs
 formatted       fc7fc283e8fd  stack-9.9.9/src/Stack/Build/Types.hs
-formatted       3964d75ef83a  stack-9.9.9/src/Stack/BuildPlan.hs
+formatted       2c09f7aea62b  stack-9.9.9/src/Stack/BuildPlan.hs
 formatted       9b3931ed161d  stack-9.9.9/src/Stack/Config.hs
 formatted       ad6ff4f0e7a9  stack-9.9.9/src/Stack/Constants.hs
 formatted       bef6ede6affe  stack-9.9.9/src/Stack/Docker.hs
@@ -4586,7 +4586,7 @@ formatted       0f5fed651acd  swagger2-2.9.1/src/Data/Swagger/Internal/Schema.hs
 formatted       20b0b39097f8  swagger2-2.9.1/src/Data/Swagger/Internal/Schema/Validation.hs
 formatted       b2118a5ddabe  swagger2-2.9.1/src/Data/Swagger/Internal/TypeShape.hs
 formatted       99a68bb09805  swagger2-2.9.1/src/Data/Swagger/Internal/Utils.hs
-formatted       e9c4a460ae6f  swagger2-2.9.1/src/Data/Swagger/Lens.hs
+formatted       be55ed53f3c9  swagger2-2.9.1/src/Data/Swagger/Lens.hs
 formatted       a46d70b8a136  swagger2-2.9.1/src/Data/Swagger/Operation.hs
 formatted       38226db24202  swagger2-2.9.1/src/Data/Swagger/Optics.hs
 formatted       921014318e6b  swagger2-2.9.1/src/Data/Swagger/ParamSchema.hs
@@ -4672,8 +4672,8 @@ formatted       59fd7896db0c  text-2.1.4/scripts/CaseFolding.hs
 formatted       9433c6a0d98f  text-2.1.4/scripts/CaseMapping.hs
 formatted       9905db86a5bc  text-2.1.4/scripts/SpecialCasing.hs
 formatted       de9ffc8b876e  text-2.1.4/scripts/UnicodeData.hs
-partly-checked  abea1956947e  text-2.1.4/src/Data/Text.hs
-formatted       089a21401739  text-2.1.4/src/Data/Text/Array.hs
+partly-checked  ed47615222d4  text-2.1.4/src/Data/Text.hs
+formatted       224851560707  text-2.1.4/src/Data/Text/Array.hs
 formatted       dab0ccded176  text-2.1.4/src/Data/Text/Encoding.hs
 formatted       f4ac6f3b2f54  text-2.1.4/src/Data/Text/Encoding/Error.hs
 formatted       5175d64d6070  text-2.1.4/src/Data/Text/Foreign.hs
@@ -4736,13 +4736,13 @@ formatted       10d02d379663  text-2.1.4/tests/Tests/Properties/Builder.hs
 formatted       621a02e9b985  text-2.1.4/tests/Tests/Properties/CornerCases.hs
 formatted       81f5587f7958  text-2.1.4/tests/Tests/Properties/Folds.hs
 formatted       b9cb9f0f067e  text-2.1.4/tests/Tests/Properties/Instances.hs
-formatted       045a1032c447  text-2.1.4/tests/Tests/Properties/LowLevel.hs
+formatted       6a3ecd0f8c73  text-2.1.4/tests/Tests/Properties/LowLevel.hs
 formatted       cb234548696c  text-2.1.4/tests/Tests/Properties/Read.hs
 formatted       6862acc90455  text-2.1.4/tests/Tests/Properties/Substrings.hs
-formatted       3bc5bf67c862  text-2.1.4/tests/Tests/Properties/Text.hs
+formatted       05d7c7176d4b  text-2.1.4/tests/Tests/Properties/Text.hs
 formatted       81e0f0cc3640  text-2.1.4/tests/Tests/Properties/Transcoding.hs
 formatted       e16b1175014b  text-2.1.4/tests/Tests/Properties/Validate.hs
-formatted       ac26ff9c1908  text-2.1.4/tests/Tests/QuickCheckUtils.hs
+formatted       98b7c6e93df0  text-2.1.4/tests/Tests/QuickCheckUtils.hs
 formatted       1faff51d5865  text-2.1.4/tests/Tests/RebindableSyntaxTest.hs
 formatted       b6cc9075878f  text-2.1.4/tests/Tests/Regressions.hs
 formatted       6730284e0d36  text-2.1.4/tests/Tests/ShareEmpty.hs
@@ -5156,7 +5156,7 @@ formatted       60c65cc3a8b4  warp-3.4.15/Network/Wai/Handler/Warp/Conduit.hs
 formatted       055cb16f3b15  warp-3.4.15/Network/Wai/Handler/Warp/Counter.hs
 formatted       f38eb7f73be0  warp-3.4.15/Network/Wai/Handler/Warp/Date.hs
 formatted       7c6ea645a550  warp-3.4.15/Network/Wai/Handler/Warp/FdCache.hs
-formatted       e83b59c2d8ca  warp-3.4.15/Network/Wai/Handler/Warp/File.hs
+formatted       8566d30d7b96  warp-3.4.15/Network/Wai/Handler/Warp/File.hs
 formatted       b29c9fafbdaa  warp-3.4.15/Network/Wai/Handler/Warp/FileInfoCache.hs
 formatted       3569fb5565ba  warp-3.4.15/Network/Wai/Handler/Warp/HTTP1.hs
 formatted       d286d954759b  warp-3.4.15/Network/Wai/Handler/Warp/HTTP2.hs
@@ -5228,7 +5228,7 @@ formatted       32fb4451686d  xmonad-0.18.1/tests/Properties/Layout/Tall.hs
 formatted       0205a66e46ff  xmonad-0.18.1/tests/Properties/Screen.hs
 formatted       c8bd76f12dcc  xmonad-0.18.1/tests/Properties/Shift.hs
 formatted       c937a0ab7c31  xmonad-0.18.1/tests/Properties/Stack.hs
-formatted       c26002efcf80  xmonad-0.18.1/tests/Properties/StackSet.hs
+formatted       34a9778a33f6  xmonad-0.18.1/tests/Properties/StackSet.hs
 formatted       f214a4a4a859  xmonad-0.18.1/tests/Properties/Swap.hs
 formatted       a51d5588d4d3  xmonad-0.18.1/tests/Properties/View.hs
 formatted       5fb3083521c8  xmonad-0.18.1/tests/Properties/Workspace.hs

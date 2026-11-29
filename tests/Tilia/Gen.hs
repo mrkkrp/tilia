@@ -119,9 +119,9 @@ genDoc withVariant withBreaks = go
           DText <$> genText,
           pure DSpace,
           pure DBreak,
-          pure DSoftBreak
+          pure DBreak'
         ]
-          <> (if withBreaks then [pure DHardBreak] else [])
+          <> (if withBreaks then [pure DNewline] else [])
 
 -- | Smaller documents, none with a relation measuring from a pointer.
 shrinkDoc ::
@@ -133,12 +133,9 @@ shrinkDoc = \case
   DText t -> DText <$> filter (not . T.null) (T.inits t)
   DSpace -> [DEmpty]
   DBreak -> [DEmpty, DSpace]
-  DSoftBreak -> [DEmpty]
-  DHardBreak -> [DEmpty]
+  DBreak' -> [DEmpty]
+  DNewline -> [DEmpty]
   DVerbatimBreak _ _ -> [DEmpty]
-  DCloseLine -> [DEmpty]
-  DCloseLineUnlessAfterOpener _ -> [DEmpty, DCloseLine]
-  DHoldBack s t -> DHoldBack s <$> filter (not . T.null) (T.inits t)
   DCat a b ->
     [DEmpty, a, b]
       <> [DCat a' b | a' <- shrinkDoc a]
@@ -154,11 +151,13 @@ shrinkDoc = \case
   DVariant a b -> [DEmpty, a, b]
   DLocated s d -> [DEmpty, d] <> [DLocated s d' | d' <- shrinkDoc d]
   DFence s d -> [DEmpty, d] <> [DFence s d' | d' <- shrinkDoc d]
+  DDeclDelimiter _ -> [DEmpty]
   DSeparator e l t ->
     [DEmpty, l, t]
       <> [DSeparator e l' t | l' <- shrinkDoc l]
       <> [DSeparator e l t' | t' <- shrinkDoc t]
   DBracket b s d -> [DEmpty, d] <> [DBracket b s d' | d' <- shrinkDoc d]
+  DComment s c d -> [DEmpty, d] <> [DComment s c d' | d' <- shrinkDoc d]
   DCppChoice _ bs e -> [DEmpty, e] <> fmap snd bs
   DCppDirective _ _ -> [DEmpty]
   DDeclarationsStart -> [DEmpty]
@@ -176,12 +175,9 @@ docTexts = \case
   DText t -> [t]
   DSpace -> []
   DBreak -> []
-  DSoftBreak -> []
-  DHardBreak -> []
+  DBreak' -> []
+  DNewline -> []
   DVerbatimBreak _ _ -> []
-  DCloseLine -> []
-  DCloseLineUnlessAfterOpener _ -> []
-  DHoldBack _ t -> [t]
   DCat a b -> docTexts a <> docTexts b
   DReferent _ d -> docTexts d
   DIndented _ a d -> docTexts a <> docTexts d
@@ -191,9 +187,11 @@ docTexts = \case
   DVariant a _ -> docTexts a
   DLocated _ d -> docTexts d
   DFence _ d -> docTexts d
+  DDeclDelimiter _ -> []
   DSeparator LeadingSeparator l _ -> docTexts l
   DSeparator TrailingSeparator _ t -> docTexts t
   DBracket _ _ d -> docTexts d
+  DComment _ _ d -> docTexts d
   DCppChoice _ bs e -> concat [c : docTexts d | (c, d) <- bs] <> docTexts e
   DCppDirective _ t -> [t]
   DDeclarationsStart -> []

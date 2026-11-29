@@ -4,6 +4,7 @@
 module Tilia.Doc.CombinatorsSpec (spec) where
 
 import Test.Hspec
+import Prelude hiding (break)
 
 import Tilia.Doc
 import Tilia.Doc.Combinators
@@ -16,18 +17,18 @@ spec = withEachSettings $ \settings -> do
       step = indentedBy settings
   describe "groups" $ do
     it "becomes a space when flat" $
-      out (flat (txt "a" <> breakOrSpace <> txt "b")) `shouldBe` "a b\n"
+      out (flat (txt "a" <> break <> txt "b")) `shouldBe` "a b\n"
     it "becomes a break when broken" $
-      out (broken (txt "a" <> breakOrSpace <> txt "b")) `shouldBe` "a\nb\n"
+      out (broken (txt "a" <> break <> txt "b")) `shouldBe` "a\nb\n"
     it "leaves nothing when flat" $
-      out (flat (txt "a" <> breakOrNothing <> txt "b")) `shouldBe` "ab\n"
+      out (flat (txt "a" <> break' <> txt "b")) `shouldBe` "ab\n"
     it "becomes a break when broken, leaving nothing behind" $
-      out (broken (txt "a" <> breakOrNothing <> txt "b")) `shouldBe` "a\nb\n"
+      out (broken (txt "a" <> break' <> txt "b")) `shouldBe` "a\nb\n"
     it "lets an inner group override the enclosing layout" $
-      out (flat (txt "a" <> broken (breakOrSpace <> txt "b")))
+      out (flat (txt "a" <> broken (break <> txt "b")))
         `shouldBe` "a\nb\n"
     it "ignores a hard line's enclosing layout" $
-      out (flat (txt "a" <> hardBreak <> txt "b")) `shouldBe` "a\nb\n"
+      out (flat (txt "a" <> newline <> txt "b")) `shouldBe` "a\nb\n"
 
   describe "variant" $ do
     it "takes the first branch when flat" $
@@ -37,7 +38,7 @@ spec = withEachSettings $ \settings -> do
 
   describe "provenance" $
     it "does not affect layout" $ do
-      let d = txt "a" <> breakOrSpace <> txt "b"
+      let d = txt "a" <> break <> txt "b"
           s = mkSpan (1, 1) (1, 9)
       out (flat (located s d)) `shouldBe` out (flat d)
 
@@ -72,7 +73,7 @@ spec = withEachSettings $ \settings -> do
       out (broken (commaSepAfter LeadingCommas "|" items))
         `shouldBe` "| a\n, b\n"
     it "joins with a separator" $
-      out (flat (sepBy hardBreak [txt "a", txt "b"])) `shouldBe` "a\nb\n"
+      out (flat (sepBy newline [txt "a", txt "b"])) `shouldBe` "a\nb\n"
 
   describe "brackets" $ do
     it "adds nothing when flat" $
@@ -112,7 +113,7 @@ spec = withEachSettings $ \settings -> do
 
   describe "attach" $ do
     it "hands over the line when hanging" $
-      out (broken (txt "=" <> attach Hanging (txt "do" >+> hardBreak <> txt "s")))
+      out (broken (txt "=" <> attach Hanging (txt "do" >+> newline <> txt "s")))
         `shouldBe` "= do\n" <> step 1 <> "s\n"
     it "breaks when normal" $
       out (broken (txt "=" >+> attach Normal (txt "f" <> space <> txt "x")))
@@ -123,16 +124,16 @@ spec = withEachSettings $ \settings -> do
 
   describe "relations" $ do
     it "begins a line a step right of the line the part before begins on" $
-      out (broken (txt "f" <> space <> (txt "g" >+> hardBreak <> txt "x")))
+      out (broken (txt "f" <> space <> (txt "g" >+> newline <> txt "x")))
         `shouldBe` "f g\n" <> step 1 <> "x\n"
     it "takes a step from the line the part before begins" $
-      out (broken (txt "f" >+> hardBreak <> (txt "g" >+> hardBreak <> txt "x")))
+      out (broken (txt "f" >+> newline <> (txt "g" >+> newline <> txt "x")))
         `shouldBe` "f\n" <> step 1 <> "g\n" <> step 2 <> "x\n"
     it "lines up what takes no step there" $
       out
         ( broken
             ( txt "|"
-                <> DAligned 3 (txt "   " <> (txt "g" >+> hardBreak <> txt "x"))
+                <> DAligned 3 (txt "   " <> (txt "g" >+> newline <> txt "x"))
             )
         )
         `shouldBe` "|   g\n    " <> step 1 <> "x\n"

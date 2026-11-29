@@ -45,11 +45,10 @@ import Tilia.Comments
     commentTrailing,
     continuesHaddock,
     holdsOff,
-    sharesItsLine,
     widenTrigger,
   )
 import Tilia.Comments.Attach (attachComments)
-import Tilia.Doc.Combinators
+import Tilia.Doc.Combinators hiding (break)
 import Tilia.Fixity (capturedUses)
 import Tilia.Gathered (Gathered)
 import Tilia.Imports (travellingComments)
@@ -124,13 +123,6 @@ renderConfiguration render parsed =
           ctxScope = rcScope render,
           ctxCaptured = capturedUses (pmGathered parsed),
           ctxSource = pmSource parsed,
-          ctxLineComments = indexOn (filter (not . sharesItsLine) loose),
-          ctxCarryingOn =
-            Map.fromList
-              [ (startPoint (commentSpan c), remark)
-              | c <- loose,
-                Just (_, remark) <- [carryingOn c]
-              ],
           ctxHaddocks = indexOn haddocks,
           ctxKnot = knot,
           ctxIndentation = settingsIndentation (rcSettings render),
@@ -431,7 +423,7 @@ amongImports bounds imports c = case bounds of
 
 -- | The lines above the module, put back exactly as they were written.
 prologue :: [Text] -> Doc
-prologue = foldMap (\l -> txt l <> hardBreak)
+prologue = foldMap (\l -> txt l <> newline)
 
 -- | The knot: the printers that a module below their definition needs.
 knot :: Knot

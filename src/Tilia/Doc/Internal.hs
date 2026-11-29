@@ -5,12 +5,14 @@
 module Tilia.Doc.Internal
   ( -- * Documents
     Doc (..),
-    Spill (..),
     LineStart (..),
     TrailingWhitespace (..),
+    Layout (..),
     SeparatorSide (..),
     BracketSide (..),
-    Layout (..),
+    DeclDelimiterStyle (..),
+    CommentPlacement (..),
+    Spill (..),
     Conditional (..),
     conditionalRange,
     printsNothing,
@@ -27,7 +29,6 @@ module Tilia.Doc.Internal
 where
 
 import Control.Applicative ((<|>))
-import Data.Char (isSpace)
 import Data.Foldable (asum)
 import Data.HashMap.Strict (HashMap)
 import Data.HashMap.Strict qualified as HashMap
@@ -48,52 +49,26 @@ import Tilia.Utils (opensLineComment)
 data Doc
   = -- | Print nothing.
     DEmpty
-  | -- | A literal fragment. Must not contain a line break: the engine
-    -- tracks columns by counting characters, and an embedded newline would
-    -- make that count wrong. Use 'DHardBreak'.
+  | -- | Concatenation.
+    DCat !Doc !Doc
+  | -- | A literal fragment. Must not contain a line break, use 'DNewline'
+    -- instead.
     DText !Text
-  | -- | A space. Repeats collapse, and one at the end of a line is dropped,
-    -- so printing code may emit them freely rather than working out whether
-    -- one is already there.
+  | -- | A space. Repeats collapse, and one at the end of a line is dropped.
     DSpace
   | -- | A space when the enclosing group is flat, a line break when it is
     -- broken.
     DBreak
   | -- | Nothing when the enclosing group is flat, a line break when it is
     -- broken.
-    DSoftBreak
-  | -- | A line break regardless of the enclosing group.
-    DHardBreak
-  | -- | Text to be put at the end of the line this position falls on,
-    -- however much of the line is still to be written.
-    DHoldBack !Spill !Text
-  | -- | Close the line, and let a break that immediately follows know that
-    -- it has nothing left to do.
-    DCloseLine
-  | -- | Close the line, and leave an empty line under it if told to, unless
-    -- it ends with an opening bracket, a bar, an equals sign or a leading
-    -- comma, which what follows then shares.
-    DCloseLineUnlessAfterOpener !Bool
+    DBreak'
+  | -- | The start of a new line, whatever the enclosing group: it ends the
+    -- line if anything is on it and does nothing otherwise, so that no
+    -- number of them leaves an empty line.
+    DNewline
   | -- | A line break between two lines of text that is being reproduced
     -- rather than laid out.
     DVerbatimBreak !LineStart !TrailingWhitespace
-  | -- | Concatenation. See the 'Semigroup' instance.
-    DCat !Doc !Doc
-  | -- | A referent identifies an element which provides the reference
-    -- indentation level for relative indentation encoded by 'DIndented'.
-    DReferent !(Maybe Span) !Doc
-  | -- | Print the left 'Doc', then the right one indented by so many steps
-    -- relative to the first referent found in the left 'Doc'. Steps entered
-    -- on one line with no line begun between them count once: the same
-    -- principle as with consecutive newlines and spaces.
-    DIndented !Int !Doc !Doc
-  | -- | Print the 'Doc' with its lines so many columns right of the column
-    -- it begins at. This interrupts collapsing of consecutive indentation
-    -- steps.
-    DAligned !Int !Doc
-  | -- | Start the enclosed document's lines at the margin if they come out
-    -- right above a preprocessor directive.
-    DCppMarginNote !Doc
   | -- | Lay the enclosed document out flat or broken.
     DGroup !Layout !Doc
   | -- | Choose between two documents according to the enclosing group: the
@@ -107,26 +82,45 @@ data Doc
     -- both layouts of everything inside it; a construct nested @n@ deep
     -- would be built @2^n@ times.
     DVariant Doc Doc
+  | -- | A referent identifies an element which provides the reference
+    -- indentation level for relative indentation encoded by 'DIndented'.
+    DReferent !(Maybe Span) !Doc
+  | -- | Print the left 'Doc', then the right one indented by so many steps
+    -- relative to the first referent found in the left 'Doc'. Steps entered
+    -- on one line with no line begun between them count once: the same
+    -- principle as with consecutive newlines and spaces.
+    DIndented !Int !Doc !Doc
+  | -- | Print the 'Doc' with its lines so many columns right of the column
+    -- it begins at. This interrupts collapsing of consecutive indentation
+    -- steps. The argument sets an additional offset value.
+    DAligned !Int !Doc
+  | -- | Start the enclosed document's lines at the margin if they come out
+    -- right above a preprocessor directive.
+    DCppMarginNote !Doc
   | -- | Record that the enclosed document was produced from the given
     -- region of the input.
     --
     -- This carries no layout meaning and the engine ignores it. Keeping
     -- provenance separate from grouping is deliberate: the two coincide
-    -- often, but a construct can need one without the other, and fusing
-    -- them is what forces a printer to grow an escape hatch for each case
-    -- where they come apart.
+    -- often, but a construct can need one without the other.
     DLocated !Span !Doc
   | -- | Fence prevents comments inside from floating out and attaching to
     -- elements they are not supposed to attach to.
     DFence !Span !Doc
-  | -- | A separator between two parts, such as a comma: the side of the
-    -- part it goes with it is written on, how it is written leading the
-    -- part after it, and how it is written trailing the part before it.
-    -- The engine prints the form for the side; the other form is for the
-    -- merge, which may move it.
+  | -- | A separator between two parts, such as a comma: it is current side,
+    -- how it is written leading the part after it, and how it is written
+    -- trailing the part before it. The engine prints the form for the side
+    -- identified by the first argument; the other form is for the merge,
+    -- which may move it and switch sides.
     DSeparator !SeparatorSide !Doc !Doc
   | -- | A bracket, which of its pair it is, and where it was written.
     DBracket !BracketSide !(Maybe Span) !Doc
+  | -- | The boundary between two declarations, the only thing that leaves
+    -- an empty line: where it keeps them apart and a line has just ended.
+    DDeclDelimiter !DeclDelimiterStyle
+  | -- | A comment, put among the lines around it as its shape says, and
+    -- where it was written.
+    DComment !CommentPlacement !Span !Doc
   | -- | Alternatives the preprocessor chooses between, the condition it
     -- chooses on, and the conditionals of the input they were printed from.
     DCppChoice ![Conditional] ![(Text, Doc)] !Doc
@@ -138,18 +132,13 @@ data Doc
     DDeclarationsStart
   deriving (Eq, Show)
 
--- | Where text held back for the end of a line goes when something was held
--- back for it first.
-data Spill
-  = -- | On a line of its own, at the indentation of the line it was held
-    -- back for.
-    SpillAtIndentation
-  | -- | On a line of its own, lined up with what was held back before it.
-    SpillUnderPrevious
-  | -- | On a line of its own at the margin, leaving what is held back after
-    -- it to line up as if it were not there.
-    SpillAtMargin
-  deriving (Eq, Show)
+instance Semigroup Doc where
+  DEmpty <> b = b
+  a <> DEmpty = a
+  a <> b = DCat a b
+
+instance Monoid Doc where
+  mempty = DEmpty
 
 -- | Where the line after a 'DVerbatimBreak' begins.
 data LineStart
@@ -157,22 +146,6 @@ data LineStart
     AtIndent
   | -- | At column zero, whatever the indentation.
     AtMargin
-  deriving (Eq, Show)
-
--- | Which side of the part it goes with a 'DSeparator' is written on.
-data SeparatorSide
-  = -- | Before it: the separator leads the part after it.
-    LeadingSeparator
-  | -- | After it: the separator trails the part before it.
-    TrailingSeparator
-  deriving (Eq, Show)
-
--- | Which of its pair a 'DBracket' is.
-data BracketSide
-  = -- | The one that opens what the pair holds.
-    OpeningBracket
-  | -- | The one that closes it.
-    ClosingBracket
   deriving (Eq, Show)
 
 -- | What to do with the whitespace a finished line ends in.
@@ -192,6 +165,62 @@ data Layout
   | -- | Flat where it fits within the column limit, broken where it does
     -- not.
     Frangible
+  deriving (Eq, Show)
+
+-- | Which side of the part it goes with a 'DSeparator' is written on.
+data SeparatorSide
+  = -- | Before it: the separator leads the part after it.
+    LeadingSeparator
+  | -- | After it: the separator trails the part before it.
+    TrailingSeparator
+  deriving (Eq, Show)
+
+-- | Which of its pair a 'DBracket' is.
+data BracketSide
+  = -- | The one that opens what the pair holds.
+    OpeningBracket
+  | -- | The one that closes it.
+    ClosingBracket
+  deriving (Eq, Show)
+
+-- | What a boundary between two declarations does.
+data DeclDelimiterStyle
+  = -- | Keeps them together, with no empty line between them, and holds
+    -- the declarations on either side on their lines: every 'Frangible'
+    -- group in them stays flat.
+    DeclJoined
+  | -- | Keeps them together, with no empty line between them, holding
+    -- neither.
+    DeclAdjacent
+  | -- | Keeps them apart, with an empty line between them.
+    DeclSeparate
+  deriving (Eq, Show)
+
+-- | How a comment is printed among the lines of the code around it.
+data CommentPlacement
+  = -- | Spliced into its line, with code able to follow it there.
+    InPlace
+  | -- | After what comes before it on its line, closing the line.
+    EndsTheLine
+  | -- | Held back to the end of whatever line of output it lands on,
+    -- however much of that line is still to be written.
+    HeldBack !Spill
+  | -- | On lines of its own, under an empty line where told to, but on the
+    -- line of an opener it follows, with nothing held back for that line.
+    OnItsOwnLines !Bool
+  deriving (Eq, Show)
+
+-- | Where text held back for the end of a line goes when something was held
+-- back for it first.
+data Spill
+  = -- | On a line of its own, at the indentation of the line it was held
+    -- back for.
+    SpillAtIndentation
+  | -- | On a line of its own, lined up with what was held back before it.
+    SpillUnderPrevious
+  | -- | On a line of its own at the margin, leaving what is held back after
+    -- it to line up as if it were not there.
+    SpillAtMargin
   deriving (Eq, Show)
 
 -- | A conditional as its author wrote it.
@@ -225,6 +254,7 @@ printsNothing = \case
   DCat a b -> printsNothing a && printsNothing b
   DIndented _ a b -> printsNothing a && printsNothing b
   DVariant flatD brokenD -> printsNothing flatD && printsNothing brokenD
+  DDeclDelimiter style -> style /= DeclSeparate
   d -> maybe False (printsNothing . snd) (unwrap d)
 
 -- | Is this document nothing but pointers to parts printed elsewhere?
@@ -268,6 +298,7 @@ data Wrapper
   | -- | A 'DSeparator' less the form for its side, holding the other.
     WSeparator !SeparatorSide !Doc
   | WBracket !BracketSide !(Maybe Span)
+  | WComment !CommentPlacement !Span
   | WReferent !(Maybe Span)
   | WIndented !Int !Doc
   | WAligned !Int
@@ -286,6 +317,7 @@ unwrap = \case
   DSeparator LeadingSeparator l t -> Just (WSeparator LeadingSeparator t, l)
   DSeparator TrailingSeparator l t -> Just (WSeparator TrailingSeparator l, t)
   DBracket b s d -> Just (WBracket b s, d)
+  DComment s c d -> Just (WComment s c, d)
   DReferent k d -> Just (WReferent k, d)
   DIndented n a d | namesOnly a -> Just (WIndented n a, d)
   DAligned n d -> Just (WAligned n, d)
@@ -307,6 +339,7 @@ wrap = \case
   WSeparator LeadingSeparator t -> \l -> DSeparator LeadingSeparator l t
   WSeparator TrailingSeparator l -> DSeparator TrailingSeparator l
   WBracket b s -> DBracket b s
+  WComment s c -> DComment s c
   WReferent k -> DReferent k
   WIndented n a -> DIndented n a
   WAligned n -> DAligned n
@@ -323,14 +356,6 @@ layoutInside ::
 layoutInside layout = \case
   WGroup l -> l
   _ -> layout
-
-instance Semigroup Doc where
-  DEmpty <> b = b
-  a <> DEmpty = a
-  a <> b = DCat a b
-
-instance Monoid Doc where
-  mempty = DEmpty
 
 ----------------------------------------------------------------------------
 -- Rendering
@@ -376,6 +401,9 @@ data Env = Env
     -- broken group in between, which keeps every 'Frangible' group in it
     -- flat.
     envHeldFlat :: !Bool,
+    -- | Whether what is written now is in an item of a run that runs into
+    -- a neighbour, which keeps every 'Frangible' group in it flat.
+    envHolding :: !Bool,
     -- | What the document is printed with.
     envSettings :: !Settings
   }
@@ -401,10 +429,16 @@ data Out = Out
     -- given. The first goes at the end of the line; any after it get lines
     -- of their own under it.
     outHeldBack :: ![(Spill, Text)],
-    -- | Whether the line was closed by something that already knew it was
-    -- ending it, so that a break arriving now would add an empty line
-    -- rather than end anything.
-    outClosed :: !Bool,
+    -- | The first remark held back for the line, and the column the line
+    -- had reached when it was.
+    outRemark :: !(Maybe (Span, Int)),
+    -- | The remarks held back for a line that another comment was written
+    -- on after code, which end their lines where they stand when the
+    -- document is printed again.
+    outCrowded :: ![Span],
+    -- | What the line being built ends with, so far as what is written
+    -- next depends on it.
+    outEnding :: !Ending,
     -- | The base of each referent written so far, by its region: its
     -- indentation without the steps entered on the line it begins on,
     -- which steps from it count from.
@@ -419,6 +453,16 @@ data Out = Out
     -- | How many lines were begun.
     outBegun :: !Int
   }
+
+-- | What the line being built ends with, so far as what is written next
+-- depends on it.
+data Ending
+  = -- | Whatever was written to it last, or nothing yet.
+    Written
+  | -- | An opener, spaces aside: an opening bracket, or a leading separator
+    -- that keeps what it leads on its line.
+    Opened
+  deriving (Eq)
 
 -- | A line, and what the engine knew about it as it wrote it.
 data Line = Line
@@ -475,7 +519,9 @@ emptyOut =
       outCurrent = [],
       outColumn = 0,
       outHeldBack = [],
-      outClosed = False,
+      outRemark = Nothing,
+      outCrowded = [],
+      outEnding = Written,
       outReferents = HashMap.empty,
       outUnwritten = [],
       outBlank = [],
@@ -489,8 +535,13 @@ printDoc ::
   -- | The document.
   Doc ->
   Text
-printDoc settings doc = finish (go env doc emptyOut)
+printDoc settings = finish . settled
   where
+    settled doc = case outCrowded out of
+      [] -> out
+      crowded -> settled (endingTheirLines crowded doc)
+      where
+        out = go env doc emptyOut
     env =
       Env
         { envIndent = 0,
@@ -499,8 +550,44 @@ printDoc settings doc = finish (go env doc emptyOut)
           envLayout = Broken,
           envNote = False,
           envHeldFlat = False,
+          envHolding = False,
           envSettings = settings
         }
+
+-- | Does a gap among the things a document concatenates leave no empty
+-- line, holding the items of a run on either side of it?
+runsInto ::
+  -- | The document.
+  Doc ->
+  Bool
+runsInto = \case
+  DCat a b -> runsInto a || runsInto b
+  DDeclDelimiter style -> style == DeclJoined
+  _ -> False
+
+-- | For each of the things a run concatenates, whether the nearest gap
+-- above it, on its side of where the declarations begin, leaves no empty
+-- line.
+gluedAbove ::
+  -- | What the run concatenates.
+  [Doc] ->
+  [Bool]
+gluedAbove = scanl nearest False
+  where
+    nearest glued = \case
+      DDeclDelimiter style -> style == DeclJoined
+      DDeclarationsStart -> False
+      _ -> glued
+
+-- | The things a document concatenates.
+concatenated ::
+  -- | The document.
+  Doc ->
+  [Doc]
+concatenated = \case
+  DCat a b -> concatenated a <> concatenated b
+  DEmpty -> []
+  d -> [d]
 
 -- | Walk a document, accumulating output.
 go ::
@@ -519,24 +606,27 @@ go env = \case
         placed . putText (envIndent env) t . noting (envNote env)
   DSpace -> putSpace
   DBreak -> case envLayout env of
-    Broken -> breakLine (envIndent env)
+    Broken -> endLine
     _ -> putSpace
-  DSoftBreak -> case envLayout env of
-    Broken -> breakLine (envIndent env)
+  DBreak' -> case envLayout env of
+    Broken -> endLine
     _ -> id
-  DHoldBack spill t ->
-    placed . putHeldBack (envIndent env) spill t . noting False
-  DCloseLine -> closeLine (envIndent env)
-  DCloseLineUnlessAfterOpener gap -> \out ->
-    if endsWithOpener out
-      then putSpace out
-      else go env (gapped <> DCloseLine) out
-    where
-      gapped = if gap then DCloseLine <> DHardBreak <> DHardBreak else DEmpty
-  DHardBreak -> breakLine (envIndent env)
+  DNewline -> endLine
   DVerbatimBreak lineStart trailing ->
     verbatimBreakLine (envNote env) lineStart trailing
-  DCat a b -> go env b . go env a
+  d@(DCat a b)
+    | runsInto d -> \out ->
+        foldl
+          (\o (held, x) -> go env{envHolding = envHolding env || held} x o)
+          out
+          (zip (zipWith (||) (gluedAbove xs) below) xs)
+    | otherwise -> along b . along a
+    where
+      xs = concatenated d
+      below = drop 1 (reverse (gluedAbove (reverse xs)))
+      along = \case
+        DCat x y -> along y . along x
+        x -> go env x
   DReferent k d -> \out ->
     let naming = isJust k || printsNothing d
         recorded =
@@ -585,12 +675,14 @@ go env = \case
     let settled = case l of
           Frangible
             | not (envHeldFlat env),
+              not (envHolding env),
               fracturesFrom
                 (settingsColumnLimit (envSettings env))
                 out
                 (envIndent env)
                 d ->
                 Broken
+          _ | l /= Broken, opensUp d -> Broken
           _ -> l
      in go env{envLayout = settled, envHeldFlat = settled /= Broken} d out
   DVariant flatD brokenD -> case envLayout env of
@@ -598,9 +690,34 @@ go env = \case
     _ -> go env flatD
   DLocated _ d -> go env d
   DFence _ d -> go env d
+  DDeclDelimiter DeclSeparate -> emptyLine (envIndent env)
+  DDeclDelimiter _ -> id
+  DSeparator LeadingSeparator l@(DCat _ DSpace) _ -> opened . go env l
   DSeparator LeadingSeparator l _ -> go env l
   DSeparator TrailingSeparator _ t -> go env t
-  DBracket _ _ d -> go env d
+  DBracket OpeningBracket _ d -> opened . go env d
+  DBracket ClosingBracket _ d -> go env d
+  DComment shape c d -> case shape of
+    InPlace -> go env d
+    EndsTheLine ->
+      endLine . go env d . putSpace . crowding True
+    HeldBack spill -> \out ->
+      let held =
+            foldl
+              ( \o (s, t) ->
+                  placed (putHeldBack (envIndent env) s t (noting False o))
+              )
+              (crowding False out)
+              (heldBackLines spill d)
+       in if isNothing (outRemark out) && not (null (outHeldBack held))
+            then held{outRemark = Just (c, outColumn out)}
+            else held
+    OnItsOwnLines gap -> \out ->
+      let begun
+            | outEnding out == Opened && null (outHeldBack out) = putSpace out
+            | gap = emptyLine (envIndent env) (endLine out)
+            | otherwise = endLine out
+       in endLine (go env d begun)
   DCppChoice cs branches fallback -> \out ->
     let afterElse = foldMap conditionalElse (listToMaybe cs)
         afterEndif = foldMap conditionalEndif (listToMaybe cs)
@@ -780,54 +897,57 @@ columnReached limit bound = walk
       | column > bound = (column, spaceDue, True)
       | otherwise = case items of
           [] -> (column, spaceDue, False)
-          (layout, held, x) : rest -> case x of
-            DText t
-              | T.null t -> walk column spaceDue rest
-              | otherwise -> walk (column + T.length t) True rest
-            DSpace -> space column spaceDue rest
-            DBreak -> case layout of
-              Broken -> (column, spaceDue, True)
-              _ -> space column spaceDue rest
-            DSoftBreak -> case layout of
-              Broken -> (column, spaceDue, True)
-              _ -> walk column spaceDue rest
-            DCat a b ->
-              walk
-                column
-                spaceDue
-                ((layout, held, a) : (layout, held, b) : rest)
-            DIndented _ a b ->
-              walk
-                column
-                spaceDue
-                ((layout, held, a) : (layout, held, b) : rest)
-            DGroup Frangible y
-              | not held -> case fracture limit column spaceDue y of
-                  Just (c, s, True) -> (c, s, True)
-                  Just (c, s, False) -> walk c s rest
-                  Nothing -> walk column spaceDue ((Flat, True, y) : rest)
-            DGroup l y ->
-              let settled = if l == Broken then Broken else Flat
-               in walk
-                    column
-                    spaceDue
-                    ((settled, held || settled == Flat, y) : rest)
-            DVariant flatD brokenD -> case layout of
-              Broken -> walk column spaceDue ((layout, held, brokenD) : rest)
-              _ -> walk column spaceDue ((layout, held, flatD) : rest)
-            DHardBreak -> (column, spaceDue, True)
-            DCloseLine -> (column, spaceDue, True)
-            DCloseLineUnlessAfterOpener _ -> (column, spaceDue, True)
-            DVerbatimBreak{} -> (column, spaceDue, True)
-            DCppChoice{} -> (column, spaceDue, True)
-            DCppDirective{} -> (column, spaceDue, True)
-            DEmpty -> walk column spaceDue rest
-            DHoldBack{} -> walk column spaceDue rest
-            DDeclarationsStart -> walk column spaceDue rest
-            _
-              | Just (_, y) <- unwrap x ->
-                  walk column spaceDue ((layout, held, y) : rest)
-              | otherwise -> (column, spaceDue, True)
+          (layout, held, x) : rest -> item column spaceDue layout held x rest
+    item column spaceDue layout held x rest = case x of
+      DText t
+        | T.null t -> walk column spaceDue rest
+        | otherwise -> walk (column + T.length t) True rest
+      DSpace -> space column spaceDue rest
+      DBreak -> case layout of
+        Broken -> (column, spaceDue, True)
+        _ -> space column spaceDue rest
+      DBreak' -> case layout of
+        Broken -> (column, spaceDue, True)
+        _ -> walk column spaceDue rest
+      DCat a b -> item column spaceDue layout held a ((layout, held, b) : rest)
+      DIndented _ a b ->
+        item column spaceDue layout held a ((layout, held, b) : rest)
+      DGroup Frangible y
+        | not held -> case fracture limit column spaceDue y of
+            Just (c, s, True) -> (c, s, True)
+            Just (c, s, False) -> walk c s rest
+            Nothing
+              | opensUp y -> item column spaceDue Broken held y rest
+              | otherwise -> item column spaceDue Flat True y rest
+      DGroup l y
+        | l /= Broken,
+          opensUp y ->
+            item column spaceDue Broken held y rest
+      DGroup l y ->
+        let settled = if l == Broken then Broken else Flat
+         in item column spaceDue settled (held || settled == Flat) y rest
+      DVariant flatD brokenD -> case layout of
+        Broken -> item column spaceDue layout held brokenD rest
+        _ -> item column spaceDue layout held flatD rest
+      DNewline -> (column, spaceDue, True)
+      DDeclDelimiter _ -> walk column spaceDue rest
+      DComment shape _ y -> case shape of
+        InPlace -> item column spaceDue layout held y rest
+        EndsTheLine ->
+          space
+            column
+            spaceDue
+            ((layout, held, y) : (layout, held, DNewline) : rest)
+        HeldBack _ -> walk column spaceDue rest
+        OnItsOwnLines _ -> (column, spaceDue, True)
+      DVerbatimBreak{} -> (column, spaceDue, True)
+      DCppChoice{} -> (column, spaceDue, True)
+      DCppDirective{} -> (column, spaceDue, True)
+      DEmpty -> walk column spaceDue rest
+      DDeclarationsStart -> walk column spaceDue rest
+      _
+        | Just (_, y) <- unwrap x -> item column spaceDue layout held y rest
+        | otherwise -> (column, spaceDue, True)
     space column spaceDue rest
       | spaceDue = walk (column + 1) False rest
       | otherwise = walk column spaceDue rest
@@ -847,7 +967,7 @@ noting note out
 -- backslash.
 directive :: CppDirectiveType -> Text -> Out -> Out
 directive type' t =
-  closeLine 0 . typed . putText 0 t . endingBranch . closeLine 0
+  endLine . typed . putText 0 t . endingBranch . endLine
   where
     typed out =
       out{outLine = (outLine out){lineNote = False, lineDirective = Just type'}}
@@ -877,14 +997,14 @@ putText indent t out0
           outLine = (outLine out){lineIndent = indent}
         }
   where
-    out = out0{outClosed = False}
+    out = out0{outEnding = Written}
 
 -- | Hold a fragment back until the line ends.
 putHeldBack :: Int -> Spill -> Text -> Out -> Out
 putHeldBack indent spill t out
   | started out || not (null (outHeldBack out)) =
-      out{outHeldBack = outHeldBack out <> [(spill, t)], outClosed = False}
-  | otherwise = closeLine indent (putText indent t out)
+      out{outHeldBack = outHeldBack out <> [(spill, t)], outEnding = Written}
+  | otherwise = endLine (putText indent t out)
 
 -- | Append a space, unless the line has not started or already ends in one.
 putSpace :: Out -> Out
@@ -903,32 +1023,27 @@ endsWithSpace out = case outCurrent out of
   (t : _) -> maybe False ((== ' ') . snd) (T.unsnoc t)
   [] -> False
 
--- | Finish the current line.
-breakLine ::
+-- | End the current line if anything is on it, and do nothing otherwise.
+endLine ::
+  -- | The output so far.
+  Out ->
+  Out
+endLine out
+  | hasContent out = completing TrimWhitespace out
+  | otherwise = out
+
+-- | Leave an empty line where a line has just ended, unless that would
+-- repeat an empty line or begin a block, and do nothing on a line with
+-- something on it.
+emptyLine ::
   -- | Where the line after this one begins.
   Int ->
   -- | The output so far.
   Out ->
   Out
-breakLine indent out
-  | outClosed out = out{outClosed = False}
-  | not (hasContent out), repeatsBlank out || opensABlock indent out = fresh out
+emptyLine indent out
+  | hasContent out || repeatsBlank out || opensABlock indent out = out
   | otherwise = completing TrimWhitespace out
-
--- | Close the current line, if there is anything on it.
---
--- Unlike 'breakLine' this leaves a mark: the next break sees that the line
--- was already ended on purpose and does nothing, so a comment that ends its
--- own line and a construct that would have ended it anyway do not between
--- them leave an empty one.
-closeLine ::
-  -- | Where the line after this one begins.
-  Int ->
-  Out ->
-  Out
-closeLine indent out
-  | hasContent out = (breakLine indent out){outClosed = True}
-  | otherwise = out
 
 -- | Begin a new line, leaving the one being built unfinished.
 fresh :: Out -> Out
@@ -938,7 +1053,9 @@ fresh out =
       outLine = newLine,
       outCurrent = [],
       outColumn = 0,
-      outHeldBack = []
+      outHeldBack = [],
+      outRemark = Nothing,
+      outEnding = Written
     }
 
 -- | Finish the current line, with the held-back fragments that spill under
@@ -1010,7 +1127,7 @@ verbatimBreakLine ::
 verbatimBreakLine note lineStart trailing out =
   (completing trailing out)
     { outLine = newLine{linePinned = lineStart == AtMargin, lineNote = note},
-      outClosed = False
+      outEnding = Written
     }
 
 -- | Would this empty line be the first line or a second empty one in a
@@ -1028,16 +1145,118 @@ repeatsBlank out = case outLines out of
 started :: Out -> Bool
 started out = not (null (outCurrent out)) || linePinned (outLine out)
 
--- | Does the current line end with an opening bracket, a bar, an equals
--- sign or a leading comma, with nothing held back for its end?
-endsWithOpener :: Out -> Bool
-endsWithOpener out =
-  null (outHeldBack out)
-    && case outCurrent out of
-      " " : "," : _ -> True
-      ts -> case dropWhile (T.all isSpace) ts of
-        t : _ -> T.strip t `elem` ["(", "(#", "=", "[", "{", "|"]
-        [] -> False
+-- | Does a comment end a line inside a bracket that a document opens, with
+-- more of the document to follow, where it is laid out flat?
+--
+-- Only the document's own level counts: a group inside it settles that
+-- for itself.
+opensUp ::
+  -- | The document.
+  Doc ->
+  Bool
+opensUp d = case go' (Bracketing 0 False False) d of
+  Bracketing _ _ opens -> opens
+  where
+    go' b@(Bracketing open ended opens) = \case
+      DText t
+        | T.null t -> b
+        | otherwise -> printed
+      DBracket side _ _ ->
+        Bracketing
+          (if side == OpeningBracket then open + 1 else open - 1)
+          ended
+          (opens || ended)
+      DComment shape _ _ -> case shape of
+        EndsTheLine -> ending
+        OnItsOwnLines _ -> ending
+        InPlace -> printed
+        HeldBack _ -> b
+      DGroup _ _ -> printed
+      DCat x y -> after x y
+      DIndented _ x y -> after x y
+      DVariant flatD _ -> go' b flatD
+      DNewline -> lineEnded
+      DVerbatimBreak{} -> lineEnded
+      DCppChoice{} -> lineEnded
+      DCppDirective{} -> lineEnded
+      x -> maybe b (go' b . snd) (unwrap x)
+      where
+        printed = Bracketing open ended (opens || ended)
+        ending = Bracketing open (ended || open > 0) opens
+        lineEnded = Bracketing open False opens
+        after x y = case go' b x of
+          b'@(Bracketing _ _ True) -> b'
+          b' -> go' b' y
+
+-- | What 'opensUp' has found so far of the level of a document it walks.
+data Bracketing
+  = Bracketing
+      -- | How many brackets were opened and not closed.
+      !Int
+      -- | Whether a comment ended a line inside one of them since a line
+      -- last ended.
+      !Bool
+      -- | Whether more of the document followed such a comment.
+      !Bool
+
+-- | Record the remark held back for the line as crowded where a comment
+-- about to join the line would come before it: after code written after
+-- it, or anywhere if the comment ends the line.
+crowding ::
+  -- | Does the comment end the line?
+  Bool ->
+  -- | The output so far.
+  Out ->
+  Out
+crowding ends out = case outRemark out of
+  Just (r, column)
+    | ends || outColumn out > column ->
+        out{outCrowded = r : outCrowded out, outRemark = Nothing}
+  _ -> out
+
+-- | The document with each of these remarks ending its line where it
+-- stands rather than held back to the end of it.
+endingTheirLines ::
+  -- | Where the remarks were written.
+  [Span] ->
+  -- | The document.
+  Doc ->
+  Doc
+endingTheirLines crowded = go'
+  where
+    go' = \case
+      DComment (HeldBack _) c d | c `elem` crowded -> DComment EndsTheLine c d
+      DCat a b -> DCat (go' a) (go' b)
+      DIndented n a b -> DIndented n (go' a) (go' b)
+      DVariant a b -> DVariant (go' a) (go' b)
+      DCppChoice cs bs e -> DCppChoice cs [(t, go' d) | (t, d) <- bs] (go' e)
+      d
+        | Just (w, x) <- unwrap d -> wrap w (go' x)
+        | otherwise -> d
+
+-- | Note that the line ends with an opener.
+opened :: Out -> Out
+opened out = out{outEnding = Opened}
+
+-- | The lines of a comment to hold back for the end of a line, each with
+-- where it goes once it spills under that line: at the margin where a break
+-- to the margin begins it, and as told otherwise.
+heldBackLines ::
+  -- | Where a line that spills goes.
+  Spill ->
+  -- | The comment.
+  Doc ->
+  [(Spill, Text)]
+heldBackLines spill d = reverse (collect d [(spill, "")])
+  where
+    collect = \case
+      DText t -> \case
+        (s, l) : ls -> (s, l <> t) : ls
+        [] -> [(spill, t)]
+      DVerbatimBreak AtMargin _ -> ((SpillAtMargin, "") :)
+      DVerbatimBreak AtIndent _ -> ((spill, "") :)
+      DCat a b -> collect b . collect a
+      x -> maybe id (collect . snd) (unwrap x)
 
 -- | Is there anything on the current line, written or held back?
 hasContent :: Out -> Bool
@@ -1056,7 +1275,7 @@ finish ::
   Out ->
   Text
 finish out =
-  case dropWhile (T.null . lineBody) (outLines (breakLine 0 out)) of
+  case dropWhile (T.null . lineBody) (outLines (endLine out)) of
     [] -> ""
     ls ->
       T.unlines . fmap lineText $
