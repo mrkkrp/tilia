@@ -1117,12 +1117,28 @@ isEmptyLocalBinds = \case
   _ -> False
 
 -- | An arrow-notation command.
-hsCmd :: Ctx -> Site -> LHsCmd GhcPs -> Doc
-hsCmd ctx site l = at ctx l (cmdBody ctx site)
+hsCmd ::
+  -- | The context.
+  Ctx ->
+  -- | Where it stands.
+  Site ->
+  -- | The command.
+  LHsCmd GhcPs ->
+  Doc
+hsCmd ctx site l = at ctx l (cmdBody ctx site (spanOf l))
 
 -- | Every shape an arrow-notation command can take.
-cmdBody :: Ctx -> Site -> HsCmd GhcPs -> Doc
-cmdBody ctx site = \case
+cmdBody ::
+  -- | The context.
+  Ctx ->
+  -- | Where it stands.
+  Site ->
+  -- | Where it was.
+  Maybe Span ->
+  -- | The command.
+  HsCmd GhcPs ->
+  Doc
+cmdBody ctx site here = \case
   HsCmdArrApp _ body input arrow rightToLeft ->
     let writtenFirst = if rightToLeft then body else input
         writtenSecond = if rightToLeft then input else body
@@ -1158,12 +1174,13 @@ cmdBody ctx site = \case
         <> hsExprIn ctx (withBracing (siteBracing site) plainSite) e
   HsCmdLam ann variant' mg -> lambda ctx site ann variant' (CmdBody ctx) mg
   HsCmdPar tokens c ->
-    bracketWith
-      (closingFor site)
-      (pairSpans tokens)
-      "("
-      ")"
-      (hsCmd ctx plainSite c)
+    layoutFrom ctx (spanOf c) $
+      bracketWith
+        (closingFor site)
+        (pairSpans tokens)
+        "("
+        ")"
+        (insideBrackets here (hsCmd ctx plainSite c))
   HsCmdCase anns e mg -> caseOf ctx site (CmdBody ctx) anns e mg
   HsCmdIf anns _ c t e ->
     ifThenElse ctx (bodyIn (CmdBody ctx) (siteBracing site)) anns c t e
