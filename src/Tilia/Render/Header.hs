@@ -309,7 +309,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
       Nothing -> mempty
       Just modName ->
         documentation
-          <> ref (at ctx modName (moduleHeadName ctx))
+          <> ref (headName modName)
           <> headerLayout
             ( break
                 <> foldMap (warning modName) hsmodDeprecMessage
@@ -332,7 +332,11 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
             . exportList ctx (spanOf l) (bracketSpans (al_brackets (anns ann)))
         )
         <> break
-    headName modName = at ctx modName (moduleHeadName ctx)
+    headName =
+      moduleHeadName
+        ctx
+        (spanOf (am_mod moduleAnns) <> spanOf (am_sig moduleAnns))
+    moduleAnns = anns hsmodAnn
 
 -- | The parenthesised list after a module name.
 exportList ::

@@ -435,10 +435,17 @@ tyFamInstEqn ctx FamEqn{..} =
           (break <> hsType ctx feqn_rhs)
 
 -- | A @type role@ declaration.
-roleAnnot :: Ctx -> RoleAnnotDecl GhcPs -> Doc
-roleAnnot ctx (RoleAnnotDecl _ tyCon roles) =
-  txt "type role"
-    >+> break
+roleAnnot ::
+  -- | The context.
+  Ctx ->
+  -- | The declaration.
+  RoleAnnotDecl GhcPs ->
+  Doc
+roleAnnot ctx (RoleAnnotDecl (typeTok, roleTok) tyCon roles) =
+  keywordAt (spanOf typeTok) "type"
+    >+> space
+      <> keywordAt (spanOf roleTok) "role"
+      <> break
       <> ( name ctx tyCon
              >+> break
                <> align (sepBy break (fmap (align . at_ ctx role) roles))
