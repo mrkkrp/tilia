@@ -323,6 +323,22 @@ button, input { font: inherit; color: inherit; }
   font-size: 12.5px;
 }
 .review[aria-pressed="true"] { background: var(--done); border-color: var(--done); color: var(--accent-ink); }
+.views {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+.views button {
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  padding: 1px 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.views button[aria-pressed="true"] { background: var(--accent-soft); }
 .body { overflow-x: auto; }
 .file.collapsed .body { display: none; }
 .placeholder { color: var(--muted); padding: 12px; font-size: 12px; }
@@ -416,7 +432,7 @@ tr.hunk .chip { margin-left: 8px; }
         <div class="count" id="count"></div>
       </div>
       <nav class="tree" id="tree"></nav>
-      <div class="keys"><kbd>j</kbd> <kbd>k</kbd> next and previous module · <kbd>x</kbd> mark the current one reviewed</div>
+      <div class="keys"><kbd>j</kbd> <kbd>k</kbd> next and previous module · <kbd>i</kbd> show the current one's input or changes · <kbd>x</kbd> mark it reviewed</div>
     </aside>
     <main class="diffs" id="diffs">
       <p class="empty">Loading the diffs…</p>
@@ -437,7 +453,8 @@ tr.hunk .chip { margin-left: 8px; }
   const state = {
     setting: Math.min(+(store.get(KEY + 'setting') || 0), DATA.settings.length - 1),
     shown: [],
-    current: -1
+    current: -1,
+    input: new Set()
   };
   const $ = (id) => document.getElementById(id);
   const diffsEl = $('diffs'), treeEl = $('tree'), statsEl = $('stats');
@@ -519,6 +536,7 @@ tr.hunk .chip { margin-left: 8px; }
         (f.c ? '<span class="chip cpp">conditionals</span>' : '') +
         (f.t ? '<span class="chip text">changes text</span>' : '') +
         `<span class="chip minus">−${f.d}</span><span class="chip plus">+${f.a}</span>` +
+        (f.p in DATA.inputs ? views(f) : '') +
         `<button type="button" class="review" aria-pressed="${rev}">${rev ? 'Reviewed' : 'Mark reviewed'}</button>` +
         `</div></div>` +
         `<div class="body" style="min-height:${Math.min(lines * 19, 4000)}px"><div class="placeholder">${fmt(lines)} lines</div></div>` +
@@ -539,10 +557,34 @@ tr.hunk .chip { margin-left: 8px; }
     return [mk(a), mk(b)];
   }
 
+  function views(f) {
+    const input = state.input.has(f.p);
+    return '<span class="views" role="group" aria-label="What to show of this module">' +
+      `<button type="button" data-view="changes" aria-pressed="${!input}">Changes</button>` +
+      `<button type="button" data-view="input" aria-pressed="${input}">Input</button></span>`;
+  }
+
   function fill(body) {
     const i = +body.parentElement.dataset.i;
     const f = state.shown[i];
     if (!f) return;
+    body.style.minHeight = '';
+    body.innerHTML = state.input.has(f.p) ? inputTable(f) : diffTable(f);
+  }
+
+  function inputTable(f) {
+    const lines = DATA.inputs[f.p].replace(/\n$/, '').split('\n');
+    let rows = '';
+    for (const [lo, hi] of f.r) {
+      rows += `<tr class="hunk"><td colspan="3">input line ${lo}</td></tr>`;
+      for (let k = lo; k <= hi; k++) {
+        rows += `<tr><td class="ln">${k}</td><td class="sg"></td><td class="code">${esc(lines[k - 1])}</td></tr>`;
+      }
+    }
+    return `<table class="diff"><tbody>${rows}</tbody></table>`;
+  }
+
+  function diffTable(f) {
     let rows = '';
     for (const [o0, n0, textHunk, lines] of f.h) {
       rows += `<tr class="hunk"><td colspan="4">${esc(DATA.base.name)} line ${o0} · ${esc(DATA.head.name)} line ${n0}${textHunk ? '<span class="chip text">changes text</span>' : ''}</td></tr>`;
@@ -568,8 +610,19 @@ tr.hunk .chip { margin-left: 8px; }
         else rows += `<tr><td class="ln">${o++}</td><td class="ln">${n++}</td><td class="sg"></td><td class="code">${html[k]}</td></tr>`;
       });
     }
-    body.style.minHeight = '';
-    body.innerHTML = `<table class="diff"><tbody>${rows}</tbody></table>`;
+    return `<table class="diff"><tbody>${rows}</tbody></table>`;
+  }
+
+  function show(i, view) {
+    const f = state.shown[i];
+    if (!f || !(f.p in DATA.inputs) || state.input.has(f.p) === (view === 'input')) return;
+    if (view === 'input') state.input.add(f.p); else state.input.delete(f.p);
+    const sec = $('m' + i);
+    sec.querySelectorAll('.views button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === view));
+    sec.classList.remove('collapsed');
+    sec.querySelector('.fold').setAttribute('aria-expanded', true);
+    fill(sec.querySelector('.body'));
+    io.unobserve(sec.querySelector('.body'));
   }
 
   function setCurrent(i, scroll) {
@@ -615,6 +668,8 @@ tr.hunk .chip { margin-left: 8px; }
     if (!sec) return;
     const i = +sec.dataset.i;
     if (e.target.closest('.review')) { toggleReviewed(i); return; }
+    const view = e.target.closest('.views button');
+    if (view) { show(i, view.dataset.view); return; }
     if (e.target.closest('.fold')) {
       const folded = sec.classList.toggle('collapsed');
       sec.querySelector('.fold').setAttribute('aria-expanded', !folded);
@@ -647,6 +702,9 @@ tr.hunk .chip { margin-left: 8px; }
     if (e.key === 'j') setCurrent(Math.min(state.current + 1, state.shown.length - 1), true);
     else if (e.key === 'k') setCurrent(Math.max(state.current - 1, 0), true);
     else if (e.key === 'x' && state.current >= 0) toggleReviewed(state.current);
+    else if (e.key === 'i' && state.current >= 0) {
+      show(state.current, state.input.has(state.shown[state.current].p) ? 'changes' : 'input');
+    }
   });
 
   const bar = document.querySelector('.bar');
@@ -662,7 +720,7 @@ tr.hunk .chip { margin-left: 8px; }
   $('lede').innerHTML = 'Every example whose formatted output differs between ' +
     `<code>${esc(DATA.base.name)}</code> at <code>${esc(DATA.base.rev)}</code> and ` +
     `<code>${esc(DATA.head.name)}</code> at <code>${esc(DATA.head.rev)}</code>. ` +
-    'Lines marked − are the first’s output and lines marked + the second’s. An example marked as changing text differs in more than line breaks and spaces; in every other example the change is to layout alone.';
+    'Lines marked − are the first’s output and lines marked + the second’s. An example marked as changing text differs in more than line breaks and spaces; in every other example the change is to layout alone. Input shows the lines of the input each change comes from.';
   $('seg').innerHTML = DATA.settings.map((x, i) =>
     `<button type="button" role="radio" data-i="${i}" aria-checked="${i === state.setting}">${esc(cap(x.name))}<small>${fmt(x.files.length)} changed</small></button>`).join('');
   $('seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
