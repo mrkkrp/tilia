@@ -276,12 +276,14 @@ data Opts = Opts
     optMustNotDecline :: Choice "mustNotDecline"
   }
 
+-- | The command line, which a usage error leaves under 'usageExitCode'.
 optsParserInfo :: ParserInfo Opts
 optsParserInfo =
   info (helper <*> versionOption <*> optsParser) . mconcat $
     [ fullDesc,
       progDesc "Format Haskell source code",
-      header "tilia — a formatter for Haskell source code"
+      header "tilia — a formatter for Haskell source code",
+      failureCode usageExitCode
     ]
   where
     versionOption =

@@ -154,6 +154,9 @@
   and 3 has changed since 0.1.4.0. A program that formatting changed now
   exits with 27, formatting that is not idempotent with 28, and an
   exception with 29. [PR 372], [PR 425], [PR 536].
+* A mistyped flag or command exits with 64, as a target that names no
+  component does, rather than with 1, which `check` exits with where a
+  file would change. [PR 595].
 
 ### Performance
 
@@ -266,6 +269,7 @@
 [PR 591]: https://github.com/mrkkrp/tilia/pull/591
 [PR 592]: https://github.com/mrkkrp/tilia/pull/592
 [PR 593]: https://github.com/mrkkrp/tilia/pull/593
+[PR 595]: https://github.com/mrkkrp/tilia/pull/595
 [PR 596]: https://github.com/mrkkrp/tilia/pull/596
 [PR 597]: https://github.com/mrkkrp/tilia/pull/597
 
