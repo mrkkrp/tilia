@@ -232,7 +232,7 @@ exprBody ctx site here = \case
       (foldMap (dotted ctx) proj_flds)
   ExprWithTySig _ x HsWC{hswc_body} ->
     align $
-      if endsWithBlock (unLoc x)
+      if exprEndsWithBlock (unLoc x)
         then
           subject
             <> break
@@ -553,6 +553,7 @@ operatorChain ctx outerSite mkBody isDo =
   render False 1 outerSite . uncurry (associate (fixityOf ctx))
   where
     hangs = bodyPlacement . mkBody plainSite
+    endsWithBlock = bodyEndsWithBlock . mkBody plainSite
     -- A chain that is the first operand of another, a later operand of which
     -- is a chain too, puts its operators a step further in than that chain's,
     -- as the later one does. Not where that chain separates, as ($) does, so
@@ -583,7 +584,7 @@ operatorChain ctx outerSite mkBody isDo =
           firstSteps
             | any isChain (NE.tail operands),
               not (any (isSeparator . fixityOf ctx) operators),
-              hangs (firstOperand firstOne) /= Hanging =
+              not (endsWithBlock (firstOperand firstOne)) =
                 steps + 1
             | otherwise = steps
           laidOut trails bracing =
@@ -1868,6 +1869,9 @@ class Body a where
   -- | Whether it absorbs its own line break.
   bodyPlacement :: a -> Placement
 
+  -- | Does it end with a layout block?
+  bodyEndsWithBlock :: a -> Bool
+
 -- | Print a body and join it to whatever precedes it.
 attachBody ::
   Body a =>
@@ -1882,6 +1886,7 @@ data ExprBody = ExprBody Ctx Site (LHsExpr GhcPs)
 instance Body ExprBody where
   printBody (ExprBody ctx site e) = hsExprIn ctx site e
   bodyPlacement (ExprBody ctx _ e) = exprHangs ctx (unLoc e)
+  bodyEndsWithBlock (ExprBody _ _ e) = exprEndsWithBlock (unLoc e)
 
 -- | A command standing as the body of an enclosing construct.
 data CmdBody = CmdBody Ctx Site (LHsCmd GhcPs)
@@ -1889,6 +1894,7 @@ data CmdBody = CmdBody Ctx Site (LHsCmd GhcPs)
 instance Body CmdBody where
   printBody (CmdBody ctx site c) = hsCmd ctx site c
   bodyPlacement (CmdBody _ _ c) = cmdHangs (unLoc c)
+  bodyEndsWithBlock (CmdBody _ _ c) = cmdEndsWithBlock (unLoc c)
 
 -- | A command at the top of an arrow form.
 data CmdTopBody = CmdTopBody Ctx Site (LHsCmdTop GhcPs)
@@ -1896,6 +1902,8 @@ data CmdTopBody = CmdTopBody Ctx Site (LHsCmdTop GhcPs)
 instance Body CmdTopBody where
   printBody (CmdTopBody ctx site l) = at ctx l (cmdTop ctx site)
   bodyPlacement (CmdTopBody _ _ l) = cmdTopHangs (unLoc l)
+  bodyEndsWithBlock (CmdTopBody _ _ (L _ (HsCmdTop _ c))) =
+    cmdEndsWithBlock (unLoc c)
 
 -- | Does this expression absorb the line break that introduces it?
 exprHangs ::
@@ -1929,15 +1937,19 @@ exprHangs ctx = \case
 
 -- | Does this expression end with a layout block, which takes in what is
 -- printed after it on its last line?
-endsWithBlock :: HsExpr GhcPs -> Bool
-endsWithBlock = \case
+exprEndsWithBlock ::
+  -- | The expression.
+  HsExpr GhcPs ->
+  Bool
+exprEndsWithBlock = \case
   HsDo _ (DoExpr _) _ -> True
   HsDo _ (MDoExpr _) _ -> True
   HsCase{} -> True
   HsLam _ LamCase _ -> True
   HsLam _ LamCases _ -> True
-  HsApp _ _ y -> endsWithBlock (unLoc y)
-  OpApp _ _ _ y -> endsWithBlock (unLoc y)
+  HsApp _ _ y -> exprEndsWithBlock (unLoc y)
+  OpApp _ _ _ y -> exprEndsWithBlock (unLoc y)
+  NegApp _ y _ -> exprEndsWithBlock (unLoc y)
   _ -> False
 
 -- | Does this command absorb the line break that introduces it?
@@ -1947,6 +1959,18 @@ cmdHangs = \case
   HsCmdCase{} -> Hanging
   HsCmdLam{} -> Hanging
   _ -> Normal
+
+-- | Does this command end with a layout block?
+cmdEndsWithBlock ::
+  -- | The command.
+  HsCmd GhcPs ->
+  Bool
+cmdEndsWithBlock = \case
+  HsCmdDo{} -> True
+  HsCmdCase{} -> True
+  HsCmdLam _ LamCase _ -> True
+  HsCmdLam _ LamCases _ -> True
+  _ -> False
 
 -- | Does this command at the top of an arrow form absorb the line break
 -- that introduces it?
