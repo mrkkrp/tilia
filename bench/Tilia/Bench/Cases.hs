@@ -32,7 +32,7 @@ import Tilia.Cpp (usesCpp)
 import Tilia.Format (AstCheck (..), rewritten)
 import Tilia.Parser (ParserConfig (..), parseModule)
 import Tilia.Pragma (Defaults)
-import Tilia.Settings (defaultSettings)
+import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
 import Tilia.TestConfig (defaultsFor, effectiveExtensionsFor, formatExample)
 
 -- | What part of a run a benchmark measures.
@@ -125,6 +125,16 @@ formattedOnly =
     "text-2.1.4/src/Data/Text/Internal/Fusion/CaseMapping.hs"
   ]
 
+-- | The corpus modules also formatted with 'alternativeSettings', under
+-- @alternative/@: ones full of what those settings print otherwise, lists,
+-- records and signatures.
+alternatively :: [FilePath]
+alternatively =
+  [ "aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs",
+    "servant-server-0.20.3.0/src/Servant/Server/Internal.hs",
+    "swagger2-2.9.1/src/Data/Swagger/Internal.hs"
+  ]
+
 -- | The modules of the corpus measured, or which one the corpus does not
 -- have.
 corpusSubjects ::
@@ -134,33 +144,38 @@ corpusSubjects ::
 corpusSubjects examples =
   sequence
     <$> for
-      (fmap (,True) checked <> fmap (,False) formattedOnly)
-      (uncurry load)
+      ( fmap ("",defaultSettings,True,) checked
+          <> fmap ("",defaultSettings,False,) formattedOnly
+          <> fmap ("alternative/",alternativeSettings,False,) alternatively
+      )
+      load
   where
     byName = Map.fromList [(exampleName e, e) | e <- examples]
-    load name isChecked = case Map.lookup name byName of
+    load (prefix, settings, isChecked, name) = case Map.lookup name byName of
       Nothing -> pure (Left ("the corpus has no " <> T.pack name))
       Just example -> do
         bytes <- BS.readFile (exampleInput example)
         pure $ case decodeUtf8' bytes of
           Left _ -> Left (T.pack name <> " is not valid UTF-8")
           Right source ->
-            Right $
-              subjectOf
-                (exampleExtensions example)
-                (exampleOwnModules example)
-                isChecked
-                (T.pack name)
-                source
+            let subject =
+                  subjectOf
+                    settings
+                    (exampleExtensions example)
+                    (exampleOwnModules example)
+                    isChecked
+                    (T.pack name)
+                    source
+             in Right subject{subjectName = prefix <> subjectName subject}
 
 -- | Modules made to stress one part of the formatter each.
 syntheticSubjects :: [Subject]
 syntheticSubjects =
-  [ subjectOf Nothing Map.empty False "synthetic/comments" commented,
-    subjectOf Nothing own False "synthetic/imports" imported,
-    subjectOf Nothing Map.empty False "synthetic/conditionals" conditional,
-    subjectOf Nothing Map.empty False "synthetic/nesting" nested,
-    subjectOf Nothing Map.empty False "synthetic/long-line" long
+  [ synthetic Map.empty "synthetic/comments" commented,
+    synthetic own "synthetic/imports" imported,
+    synthetic Map.empty "synthetic/conditionals" conditional,
+    synthetic Map.empty "synthetic/nesting" nested,
+    synthetic Map.empty "synthetic/long-line" long
   ]
   where
     commented =
@@ -223,10 +238,13 @@ syntheticSubjects =
     deeper n e =
       "case x of { " <> n <> " -> (" <> e <> "); _ -> x + " <> n <> " }"
     numbers k = fmap (T.pack . show) [1 :: Int .. k]
+    synthetic ownModules = subjectOf defaultSettings Nothing ownModules False
 
 -- | A module to format, and to check what that printed where it is
 -- checked.
 subjectOf ::
+  -- | What to format it with.
+  Settings ->
   -- | What the package around it puts in force, if it is a module of one.
   Maybe Defaults ->
   -- | The modules the package around it declares, each with the package's
@@ -239,13 +257,13 @@ subjectOf ::
   -- | The module.
   Text ->
   Subject
-subjectOf package ownModules isChecked name source =
+subjectOf settings package ownModules isChecked name source =
   Subject
     { subjectName = name,
       subjectSource = source,
       subjectFormat =
         fmap (either (const Nothing) Just)
-          . formatExample (Don't #check) defaultSettings package ownModules path,
+          . formatExample (Don't #check) settings package ownModules path,
       subjectCheck =
         if isChecked
           then
