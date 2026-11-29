@@ -150,8 +150,9 @@ newPackageReader ::
   Maybe Version ->
   -- | The flags the build plan gives each package, by name.
   Map Text FlagAssignment ->
-  -- | The @.cabal@ files of the project, which a module no @.cabal@ file
-  -- above it claims is looked for in.
+  -- | The @.cabal@ files of the project, which a module is looked for in
+  -- where the nearest @.cabal@ file above it does not claim it or cannot be
+  -- read.
   [FilePath] ->
   IO PackageReader
 newPackageReader planned flags project = do
@@ -175,7 +176,7 @@ newPackageReader planned flags project = do
       Nothing -> elsewhere file NoPackageFile
       Just cabalFile ->
         componentBranchesOf compiler flags described cabalFile >>= \case
-          Left problem -> pure (Left problem)
+          Left problem -> elsewhere file problem
           Right components
             | equalFilePath file (takeDirectory cabalFile </> setupScript) ->
                 pure (Right (defaultsOf False (editionExtensions Nothing) []))

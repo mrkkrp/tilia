@@ -222,6 +222,33 @@ spec = do
           newPackageReader Nothing Map.empty [root </> "one" </> "one.cabal"]
         ask (root </> "other" </> "Other.hs") `shouldReturn` Left NoPackageFile
 
+    it "is claimed so where the .cabal file above it does not parse"
+      $ withFiles
+        [ ("one/one.cabal", reachingOut "../common"),
+          ("common/broken.cabal", "this is not a cabal file {\n"),
+          ("common/Common.hs", "module Common where\n")
+        ]
+      $ \root -> do
+        ask <-
+          newPackageReader Nothing Map.empty [root </> "one" </> "one.cabal"]
+        (has LambdaCase <$> ask (root </> "common" </> "Common.hs"))
+          `shouldReturn` True
+
+    it "is said to be under one that does not parse where none names it"
+      $ withFiles
+        [ ("one/one.cabal", reachingOut "../common"),
+          ("other/broken.cabal", "this is not a cabal file {\n"),
+          ("other/Other.hs", "module Other where\n")
+        ]
+      $ \root -> do
+        ask <-
+          newPackageReader Nothing Map.empty [root </> "one" </> "one.cabal"]
+        ask (root </> "other" </> "Other.hs") >>= \case
+          Left (PackageMalformed file _) ->
+            file `shouldBe` root </> "other" </> "broken.cabal"
+          other ->
+            expectationFailure ("expected a parse failure, got " <> show other)
+
   describe "a reader kept between files" $ do
     it "answers as a fresh one would" $
       inPackage twoComponents ["src", "test"] $ \root -> do

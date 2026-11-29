@@ -162,6 +162,9 @@
 * `for-editor` prints a module that `.tiliaignore` excludes as it was read
   before it sets the project up, so the module comes back even where the
   project has no build plan or its `tilia.toml` cannot be used. [PR 595].
+* A `.cabal` file that cannot be read or does not parse, such as a fixture
+  of a test, no longer hides the package that declares a module under it.
+  [PR 595].
 
 ### Performance
 
