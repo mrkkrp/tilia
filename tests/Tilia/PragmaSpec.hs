@@ -262,12 +262,12 @@ spec = do
                 (extensionFlags (readFlags (concatMap flagsOf pragmas)))
          in counterexample (T.unpack (headerOf pragmas)) $
               ours === Set.fromList theirs
-    it "takes two pragmas to commute where GHC switches alike in either order" $
-      forAll (pragmaNaming extensionNames) $ \a ->
-        forAll (pragmaNaming extensionNames) $ \b ->
+    it "takes two pragmas to commute where GHC puts alike in force either way" $
+      forAll naming $ \a ->
+        forAll naming $ \b ->
           counterexample (T.unpack (headerOf [a, b])) $
             commute (switched a) (switched b)
-              === (ghcSwitches [a, b] == ghcSwitches [b, a])
+              === (ghcInForce [a, b] == ghcInForce [b, a])
 
   describe "lookupExtension" $ do
     it "knows an extension by the name one writes" $
@@ -284,6 +284,8 @@ spec = do
     langThenLine =
       "{-# LANGUAGE LambdaCase #-}\nmodule M where\n{-# LINE 3 \"O.hs\" #-}\n"
 
+    naming = oneof [pragmaNaming extensionNames, pragmaNaming editionNames]
+
 -- | The extensions in force in a module of a component whose edition puts
 -- these in force and which switches nothing itself.
 inForceUnder :: [Extension] -> Text -> Set Extension
@@ -294,7 +296,8 @@ inForceUnder edition =
 -- GHC.
 type HeaderPragma = (Text, Text, [Text])
 
--- | A pragma that names one of these, or spells an extension as an old flag.
+-- | A pragma that names one of these, in a @LANGUAGE@ pragma or after @-X@
+-- in an options pragma, or spells an extension as an old flag.
 pragmaNaming :: [Text] -> Gen HeaderPragma
 pragmaNaming names = oneof [language, options]
   where
@@ -302,7 +305,7 @@ pragmaNaming names = oneof [language, options]
       name <- elements names
       pure ("LANGUAGE", name, ["-X" <> name])
     options = do
-      flag <- elements oldFlags
+      flag <- elements (fmap ("-X" <>) names <> oldFlags)
       pure ("OPTIONS_GHC", flag, [flag])
     oldFlags =
       ["-cpp", "-fglasgow-exts", "-fno-glasgow-exts"]
@@ -317,10 +320,13 @@ extensionNames = names <> fmap ("No" <>) names
   where
     names = T.pack . flagSpecName <$> xFlags
 
+-- | Every name of an edition.
+editionNames :: [Text]
+editionNames = [T.pack (show l) | l <- [minBound .. maxBound :: Language]]
+
 -- | Every name a @LANGUAGE@ pragma can hold: the extensions and the editions.
 headerNames :: [Text]
-headerNames =
-  extensionNames <> [T.pack (show l) | l <- [minBound .. maxBound :: Language]]
+headerNames = extensionNames <> editionNames
 
 -- | A module of nothing but a header of these pragmas.
 headerOf :: [HeaderPragma] -> Text
@@ -331,9 +337,12 @@ headerOf pragmas =
 flagsOf :: HeaderPragma -> [Text]
 flagsOf (_, _, flags) = flags
 
-switched :: HeaderPragma -> Map Extension Bool
+switched :: HeaderPragma -> (Maybe Language, Map Extension Bool)
 switched (n, b, _) = switchedBy n b
 
--- | How GHC takes these pragmas to switch each extension.
-ghcSwitches :: [HeaderPragma] -> Map Extension Bool
-ghcSwitches = inForceSwitches . inForceAfter . concatMap flagsOf
+-- | The edition GHC takes these pragmas to name last, and how it takes them
+-- to switch each extension.
+ghcInForce :: [HeaderPragma] -> (Maybe Language, Map Extension Bool)
+ghcInForce pragmas = (inForceEdition inForce, inForceSwitches inForce)
+  where
+    inForce = inForceAfter (concatMap flagsOf pragmas)

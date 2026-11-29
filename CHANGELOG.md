@@ -47,6 +47,9 @@
   capitals, options one space apart, and header pragmas sorted where their
   order does not matter. [Issue 415], [issue 417], [PR 428], [issue 431],
   [issue 434], [issue 453], [PR 541].
+* Header pragmas that name an edition keep the order they were written in,
+  an options pragma naming one with `-X` among them, since GHC compiles a
+  module under the edition named last. [PR 590].
 * In arrow notation, a chain of commands is laid out as a chain of
   expressions is. [PR 422], [PR 428].
 * The body of a lambda or an alternative whose patterns span several lines
@@ -243,6 +246,7 @@
 [PR 581]: https://github.com/mrkkrp/tilia/pull/581
 [PR 582]: https://github.com/mrkkrp/tilia/pull/582
 [PR 588]: https://github.com/mrkkrp/tilia/pull/588
+[PR 590]: https://github.com/mrkkrp/tilia/pull/590
 
 ## Tilia 0.1.4.0
 
