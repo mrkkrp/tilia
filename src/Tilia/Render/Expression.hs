@@ -23,7 +23,7 @@ import Data.List (unsnoc)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isNothing, listToMaybe)
+import Data.Maybe (isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Data.FastString (unpackFS)
@@ -132,10 +132,11 @@ exprBody ctx site here = \case
   HsIf anns c t e ->
     ifThenElse ctx (bodyIn (ExprBody ctx) (siteBracing site)) anns c t e
   HsMultiIf (ifToken, _, _) guards ->
-    indent
-      (underSite site)
-      (refAt (spanOf ifToken) (txt "if"))
-      (break <> sepBy break (fmap alternative (NE.toList guards)))
+    (if siteFollowed site then broken else id) $
+      indent
+        (underSite site)
+        (refAt (spanOf ifToken) (txt "if"))
+        (break <> sepBy break (fmap alternative (NE.toList guards)))
     where
       alternative =
         guardedRhs ctx Normal (siteBracing site) (ExprBody ctx) RightArrow
@@ -232,7 +233,7 @@ exprBody ctx site here = \case
       (foldMap (dotted ctx) proj_flds)
   ExprWithTySig _ x HsWC{hswc_body} ->
     align $
-      if exprEndsWithBlock (unLoc x)
+      if isJust (exprEndingBlock (unLoc x))
         then
           subject
             <> break
@@ -555,7 +556,7 @@ operatorChain ctx outerSite mkBody isDo =
   render False 1 outerSite . uncurry (associate (fixityOf ctx))
   where
     hangs = bodyPlacement . mkBody plainSite
-    endsWithBlock = bodyEndsWithBlock . mkBody plainSite
+    endingBlock = bodyEndingBlock . mkBody plainSite
     -- A chain that is the first operand of another, a later operand of which
     -- is a chain too, puts its operators a step further in than that chain's,
     -- as the later one does. Not where that chain separates, as ($) does, so
@@ -586,7 +587,7 @@ operatorChain ctx outerSite mkBody isDo =
           firstSteps
             | any isChain (NE.tail operands),
               not (any (isSeparator . fixityOf ctx) operators),
-              not (endsWithBlock (firstOperand firstOne)) =
+              isNothing (endingBlock (firstOperand firstOne)) =
                 steps + 1
             | otherwise = steps
           laidOut trails bracing =
@@ -598,6 +599,7 @@ operatorChain ctx outerSite mkBody isDo =
                         firstSteps
                         ( followedBy
                             (listToMaybe operators)
+                            firstOne
                             (withBracing (firstBracing bracing) site)
                         )
                         firstOne
@@ -614,8 +616,14 @@ operatorChain ctx outerSite mkBody isDo =
                         (foldr (piece trails bracing fromFirst) mempty pieces)
                     else foldr (piece trails bracing fromFirst) mempty pieces
           heldIf held = if held then infrangible else id
-          followedBy next s =
-            s{siteFollowed = maybe (siteFollowed site) isMinus next}
+          followedBy next operand s =
+            s
+              { siteFollowed =
+                  maybe
+                    (siteFollowed site)
+                    (takesIn (endingBlock (lastOperand operand)))
+                    next
+              }
           -- A step would carry the operators on the last statement of a do
           -- block written on one line before them, unless an operator puts
           -- the block further right. They stay at the chain's indentation
@@ -644,7 +652,7 @@ operatorChain ctx outerSite mkBody isDo =
           piece trails bracing placing (previous, o, operand, next) rest' =
             let isLast = isNothing next
                 operandSite =
-                  followedBy next $
+                  followedBy next operand $
                     withBracing
                       (if isLast then siteBracing site else bracing)
                       plainSite
@@ -673,6 +681,7 @@ operatorChain ctx outerSite mkBody isDo =
               && maybe False (writtenOnOneLine ctx) (chainSpan spanOf previous)
               && placement == Normal
               && not (isDo (lastOperand previous))
+              && endingBlock (lastOperand previous) /= Just NoSemicolons
 
 -- | Is this a @do@ or @mdo@ block written on one line, with its statements
 -- nearer to where it begins than a step?
@@ -1879,8 +1888,8 @@ class Body a where
   -- | Whether it absorbs its own line break.
   bodyPlacement :: a -> Placement
 
-  -- | Does it end with a layout block?
-  bodyEndsWithBlock :: a -> Bool
+  -- | The layout block it ends with, if it ends with one.
+  bodyEndingBlock :: a -> Maybe Semicolons
 
 -- | Print a body and join it to whatever precedes it.
 attachBody ::
@@ -1896,7 +1905,7 @@ data ExprBody = ExprBody Ctx Site (LHsExpr GhcPs)
 instance Body ExprBody where
   printBody (ExprBody ctx site e) = hsExprIn ctx site e
   bodyPlacement (ExprBody ctx _ e) = exprHangs ctx (unLoc e)
-  bodyEndsWithBlock (ExprBody _ _ e) = exprEndsWithBlock (unLoc e)
+  bodyEndingBlock (ExprBody _ _ e) = exprEndingBlock (unLoc e)
 
 -- | A command standing as the body of an enclosing construct.
 data CmdBody = CmdBody Ctx Site (LHsCmd GhcPs)
@@ -1904,7 +1913,7 @@ data CmdBody = CmdBody Ctx Site (LHsCmd GhcPs)
 instance Body CmdBody where
   printBody (CmdBody ctx site c) = hsCmd ctx site c
   bodyPlacement (CmdBody _ _ c) = cmdHangs (unLoc c)
-  bodyEndsWithBlock (CmdBody _ _ c) = cmdEndsWithBlock (unLoc c)
+  bodyEndingBlock (CmdBody _ _ c) = cmdEndingBlock (unLoc c)
 
 -- | A command at the top of an arrow form.
 data CmdTopBody = CmdTopBody Ctx Site (LHsCmdTop GhcPs)
@@ -1912,8 +1921,8 @@ data CmdTopBody = CmdTopBody Ctx Site (LHsCmdTop GhcPs)
 instance Body CmdTopBody where
   printBody (CmdTopBody ctx site l) = at ctx l (cmdTop ctx site)
   bodyPlacement (CmdTopBody _ _ l) = cmdTopHangs (unLoc l)
-  bodyEndsWithBlock (CmdTopBody _ _ (L _ (HsCmdTop _ c))) =
-    cmdEndsWithBlock (unLoc c)
+  bodyEndingBlock (CmdTopBody _ _ (L _ (HsCmdTop _ c))) =
+    cmdEndingBlock (unLoc c)
 
 -- | Does this expression absorb the line break that introduces it?
 exprHangs ::
@@ -1945,22 +1954,35 @@ exprHangs ctx = \case
     | otherwise -> exprHangs ctx (unLoc x)
   _ -> Normal
 
--- | Does this expression end with a layout block, which takes in what is
--- printed after it on its last line?
-exprEndsWithBlock ::
+-- | Whether a layout block puts a semicolon before a line at the column of
+-- its items.
+data Semicolons
+  = -- | It does, as @do@ and @case@ do, so that the line begins another
+    -- item or, where no item begins with what it begins with, ends the
+    -- block.
+    Semicolons
+  | -- | It does not, as a multi-way @if@ does not, so that the line goes on
+    -- with the last item.
+    NoSemicolons
+  deriving (Eq)
+
+-- | The layout block this expression ends with, which takes in what is
+-- printed after it on its last line, if it ends with one.
+exprEndingBlock ::
   -- | The expression.
   HsExpr GhcPs ->
-  Bool
-exprEndsWithBlock = \case
-  HsDo _ (DoExpr _) _ -> True
-  HsDo _ (MDoExpr _) _ -> True
-  HsCase{} -> True
-  HsLam _ LamCase _ -> True
-  HsLam _ LamCases _ -> True
-  HsApp _ _ y -> exprEndsWithBlock (unLoc y)
-  OpApp _ _ _ y -> exprEndsWithBlock (unLoc y)
-  NegApp _ y _ -> exprEndsWithBlock (unLoc y)
-  _ -> False
+  Maybe Semicolons
+exprEndingBlock = \case
+  HsDo _ (DoExpr _) _ -> Just Semicolons
+  HsDo _ (MDoExpr _) _ -> Just Semicolons
+  HsCase{} -> Just Semicolons
+  HsLam _ LamCase _ -> Just Semicolons
+  HsLam _ LamCases _ -> Just Semicolons
+  HsMultiIf{} -> Just NoSemicolons
+  HsApp _ _ y -> exprEndingBlock (unLoc y)
+  OpApp _ _ _ y -> exprEndingBlock (unLoc y)
+  NegApp _ y _ -> exprEndingBlock (unLoc y)
+  _ -> Nothing
 
 -- | Does this command absorb the line break that introduces it?
 cmdHangs :: HsCmd GhcPs -> Placement
@@ -1970,17 +1992,17 @@ cmdHangs = \case
   HsCmdLam{} -> Hanging
   _ -> Normal
 
--- | Does this command end with a layout block?
-cmdEndsWithBlock ::
+-- | The layout block this command ends with, if it ends with one.
+cmdEndingBlock ::
   -- | The command.
   HsCmd GhcPs ->
-  Bool
-cmdEndsWithBlock = \case
-  HsCmdDo{} -> True
-  HsCmdCase{} -> True
-  HsCmdLam _ LamCase _ -> True
-  HsCmdLam _ LamCases _ -> True
-  _ -> False
+  Maybe Semicolons
+cmdEndingBlock = \case
+  HsCmdDo{} -> Just Semicolons
+  HsCmdCase{} -> Just Semicolons
+  HsCmdLam _ LamCase _ -> Just Semicolons
+  HsCmdLam _ LamCases _ -> Just Semicolons
+  _ -> Nothing
 
 -- | Does this command at the top of an arrow form absorb the line break
 -- that introduces it?
@@ -1992,6 +2014,16 @@ operatorName :: LHsExpr GhcPs -> Maybe RdrName
 operatorName e = case unLoc e of
   HsVar _ (L _ n) -> Just n
   _ -> Nothing
+
+-- | Does a layout block that ends like this take in a line a step in after
+-- it that begins with this operator, unless its items go a step further in?
+takesIn ::
+  -- | The layout block, if there is one.
+  Maybe Semicolons ->
+  -- | The operator.
+  LHsExpr GhcPs ->
+  Bool
+takesIn block o = isMinus o || block == Just NoSemicolons
 
 -- | Is this operator the minus, the one operator that can also begin an
 -- expression?
