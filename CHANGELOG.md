@@ -150,8 +150,8 @@
   longer reports two harmless changes to Haddocks. [PR 531], [PR 556].
 * `--check-ast` no longer reports a comment beside the `where` of a module
   header as lost or gained where the module has no imports. [PR 590].
-* Each kind of failure exits with a code of its own, so every code but 2
-  and 3 has changed since 0.1.4.0. A program that formatting changed now
+* Each kind of failure exits with a code of its own, so every code but 2,
+  3 and 6 has changed since 0.1.4.0. A program that formatting changed now
   exits with 27, formatting that is not idempotent with 28, and an
   exception with 29. [PR 372], [PR 425], [PR 536].
 * A mistyped flag or command exits with 64, as a target that names no
