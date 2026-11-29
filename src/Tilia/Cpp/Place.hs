@@ -54,6 +54,7 @@ import Tilia.Cpp.Directives
 import Tilia.Doc
   ( Conditional (..),
     Doc (..),
+    SeparatorSide (..),
     conditionalRange,
     foldChildren,
     foldRegions,
@@ -63,6 +64,7 @@ import Tilia.Doc
     printsNothing,
     referentIn,
     regionOf,
+    separatorSide,
     spine,
     unwrap,
     wrap,
@@ -680,15 +682,19 @@ placeAt present written n body continuing = among []
                 if any (`blankAt` ls) [from .. n - 1]
                   || not (all onlySpacing spacing)
                   then
-                    mconcat
-                      ( before
-                          <> [ includeWhen
-                                 (blankAt (n - 1) ls)
-                                 (newline <> declDelimiter DeclSeparate),
-                               putBefore after
-                             ]
-                          <> after
-                      )
+                    let (ahead, led) = break leads spacing
+                     in mconcat
+                          ( printed
+                              <> [anchor]
+                              <> ahead
+                              <> [ includeWhen
+                                     (blankAt (n - 1) ls)
+                                     (newline <> declDelimiter DeclSeparate),
+                                   putBefore (led <> after)
+                                 ]
+                              <> led
+                              <> after
+                          )
                   else
                     mconcat
                       ( printed
@@ -727,6 +733,8 @@ placeAt present written n body continuing = among []
 
     replaced k x bs =
       [if i == k then (g, x) else (g, y) | (i, (g, y)) <- zip [0 :: Int ..] bs]
+
+    leads = (== Just LeadingSeparator) . separatorSide
 
     unbounded = isNothing . boundsOf
     startOf = fmap fst . boundsOf
