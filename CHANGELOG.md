@@ -165,6 +165,9 @@
 * A `.cabal` file that cannot be read or does not parse, such as a fixture
   of a test, no longer hides the package that declares a module under it.
   [PR 595].
+* What Tilia lists about a target that names no component, or about a file
+  that does not parse, is indented under what it says, as was meant.
+  [PR 595].
 
 ### Performance
 

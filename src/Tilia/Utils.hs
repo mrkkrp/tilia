@@ -181,16 +181,26 @@ wrappedUnder level opening text = case wrapTo (lineWidth - 2 * level) text of
   [] -> []
   first : rest -> (opening <> first) : fmap (indent level <>) rest
 
--- | Break text into lines that fit the room given, at spaces.
-wrapTo :: Int -> Text -> [Text]
-wrapTo room = concatMap (go . T.words) . T.lines
+-- | Break text into lines that fit the room given, at spaces, each line of
+-- the text into lines indented as far as it is.
+wrapTo ::
+  -- | The room.
+  Int ->
+  -- | The text.
+  Text ->
+  [Text]
+wrapTo room = concatMap wrapped . T.lines
   where
-    go [] = []
-    go (w : ws) = let (line, rest) = fill w ws in line : go rest
-    fill line (w : ws)
-      | visibleLength line + 1 + visibleLength w <= room =
-          fill (line <> " " <> w) ws
-    fill line ws = (line, ws)
+    wrapped l =
+      let (leading, rest) = T.span isSpace l
+       in (leading <>) <$> go (room - T.length leading) (T.words rest)
+    go _ [] = []
+    go width (w : ws) =
+      let (line, rest) = fill width w ws in line : go width rest
+    fill width line (w : ws)
+      | visibleLength line + 1 + visibleLength w <= width =
+          fill width (line <> " " <> w) ws
+    fill _ line ws = (line, ws)
 
 -- | How wide a piece of text is once printed.
 visibleLength :: Text -> Int
