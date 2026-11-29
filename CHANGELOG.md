@@ -87,6 +87,9 @@
 * Haddocks on constructors, fields and arguments come out right in one pass,
   and a Haddock no longer runs into the one above it. [Issue 407],
   [PR 424], [PR 461], [PR 548].
+* A divider, a comment of three dashes or more and nothing else, stays
+  right above a Haddock and right under a module's Haddock rather than
+  being held off it by an empty line. [PR 596].
 
 ### Conditional compilation
 
@@ -255,6 +258,7 @@
 [PR 588]: https://github.com/mrkkrp/tilia/pull/588
 [PR 590]: https://github.com/mrkkrp/tilia/pull/590
 [PR 591]: https://github.com/mrkkrp/tilia/pull/591
+[PR 596]: https://github.com/mrkkrp/tilia/pull/596
 
 ## Tilia 0.1.4.0
 

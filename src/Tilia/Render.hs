@@ -45,6 +45,7 @@ import Tilia.Comments
     commentTrailing,
     continuesHaddock,
     holdsOff,
+    isDivider,
     widenTrigger,
   )
 import Tilia.Comments.Attach (attachComments)
@@ -227,7 +228,9 @@ heldOff movedUnder haddocks = fmap holdOff
                   || continuesHaddock c
                     && Set.member (spanStartLine s - 1) ends,
               commentGapBelow =
-                commentGapBelow c || Set.member (spanEndLine s + 1) starts
+                commentGapBelow c
+                  || not (isDivider c)
+                    && Set.member (spanEndLine s + 1) starts
             }
       where
         s = commentSpan c
@@ -290,21 +293,24 @@ documentedBelow settings hsMod = fields <> arguments
     documentedField = isJust . fieldDoc . unLoc
 
 -- | Hold the comment that comes out right under the module's own Haddock
--- off it: the first one between the Haddock and the module line with no
--- pragma after it, since one with a pragma after it is placed with that
--- pragma, above the Haddock.
+-- off it unless it is a divider: the first one between the Haddock and the
+-- module line with no pragma after it, since one with a pragma after it is
+-- placed with that pragma, above the Haddock.
 heldOffModuleDoc ::
+  -- | The module.
   HsModule GhcPs ->
   -- | The Haddocks of the module, the module's own among them.
   [Comment] ->
   -- | The pragmas the header is about to hoist.
   [HeaderPragma] ->
+  -- | The comments.
   [Comment] ->
   [Comment]
 heldOffModuleDoc hsMod haddocks pragmas cs
   | Just ended <- endOfModuleDoc,
     Just began <- startOfModuleLine,
-    (before', c : after') <- break (uncoveredBetween ended began) cs =
+    (before', c : after') <- break (uncoveredBetween ended began) cs,
+    not (isDivider c) =
       before' <> (c{commentGapAbove = True} : after')
   | otherwise = cs
   where
