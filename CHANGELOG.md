@@ -159,6 +159,9 @@
   file would change. A project whose `cabal.project` or `.cabal` files
   cannot be read exits with 4 from every command, rather than with 64 from
   `check` and `inplace`. [PR 595].
+* `for-editor` prints a module that `.tiliaignore` excludes as it was read
+  before it sets the project up, so the module comes back even where the
+  project has no build plan or its `tilia.toml` cannot be used. [PR 595].
 
 ### Performance
 
