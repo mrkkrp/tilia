@@ -31,7 +31,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import GHC.Data.FastString (FastString)
-import GHC.Hs (HsModule (..), XModulePs (..))
+import GHC.Hs (HsModule (..))
 import GHC.Hs.Decls (DerivClauseTys (..), DocDecl (..), HsDecl (..), LHsDecl)
 import GHC.Hs.Doc (LHsDoc, WithHsDocIdentifiers (..))
 import GHC.Hs.DocString
@@ -70,7 +70,7 @@ import Tilia.Comments
     triggerEscaped,
   )
 import Tilia.Imports (normalizeImports, travellingComments)
-import Tilia.Parser (ParsedModule (..), writtenInHeader)
+import Tilia.Parser (ParsedModule (..), moduleHeaderSpan, writtenInHeader)
 import Tilia.Pragma (Pragma (..), languageNames, pragmaFlags)
 import Tilia.Pragma.Ghc (InForce (..), inForceAfter)
 import Tilia.Source (comments, sourceLines)
@@ -721,7 +721,8 @@ lastRearrangedLine ::
   [Comment] ->
   Maybe Int
 lastRearrangedLine parsed cs =
-  rearranged . spanEndLine <$> (spansOf (hsmodImports m) <> header)
+  rearranged . spanEndLine
+    <$> (spansOf (hsmodImports m) <> moduleHeaderSpan m)
   where
     m = pmModule parsed
     rearranged lastLine =
@@ -735,10 +736,6 @@ lastRearrangedLine parsed cs =
         (sourceLines (pmSource parsed))
         (comments (pmSource parsed))
         m
-    header =
-      foldMap spanOf (hsmodName m)
-        <> foldMap spanOf (hsmodDeprecMessage (hsmodExt m))
-        <> foldMap spanOf (hsmodExports m)
     carriedPast lastLine =
       maybe lastLine (spanEndLine . commentSpan . snd) . unsnoc $
         takeWhile (\c -> any (carries c) (carriedOn c)) run
