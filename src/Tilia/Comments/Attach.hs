@@ -428,12 +428,18 @@ openingRegion = \case
       | printsNothing a = openingRegion b
       | otherwise = openingRegion a
 
--- | Hold the last comment, if written as @--@ lines, off a Haddock about to
--- be written under it.
-heldOffFrom :: Doc -> [Comment] -> [Comment]
+-- | Hold the last comment, if written as @--@ lines and not a divider, off
+-- a Haddock about to be written under it.
+heldOffFrom ::
+  -- | The region the comments go above.
+  Doc ->
+  -- | The comments placed above it.
+  [Comment] ->
+  [Comment]
 heldOffFrom d cs = case unsnoc cs of
   Just (earlier, c)
     | not (bracketed c),
+      not (isDivider c),
       opensWithHaddock d ->
         earlier <> [c{commentGapBelow = True}]
   _ -> cs

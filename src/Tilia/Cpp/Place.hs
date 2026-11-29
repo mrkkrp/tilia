@@ -34,6 +34,7 @@ import Tilia.Comments
     commentPragma,
     continuesHaddock,
     holdsOff,
+    isDivider,
     opensHaddock,
     opensSectionHeading,
     transcendentComment,
@@ -232,23 +233,24 @@ restoreUnprinted source macros found doc = do
 -- | What was printed last, as far as two comments running into each other
 -- goes.
 data Printed
-  = -- | Something that keeps them apart.
+  = -- | Something that keeps them apart, a divider among them.
     Apart
   | -- | A Haddock written as @--@ lines.
     AHaddock
-  | -- | A comment written as @--@ lines.
+  | -- | A comment written as @--@ lines other than a divider.
     ANote
   deriving (Eq)
 
 -- | Put an empty line between a comment written as @--@ lines and a Haddock
 -- written the same way wherever one comes out right under the other: under
 -- a Haddock a comment would be read as more of it, and above one it is kept
--- apart from it.
+-- apart from it unless it is a divider.
 keptApart ::
   -- | Where the Haddocks written as @--@ lines are.
   Set Span ->
   -- | The comments written as @--@ lines, by where they are.
   Map Span Comment ->
+  -- | The document.
   Doc ->
   Doc
 keptApart haddocks notes = snd . go Apart
@@ -257,7 +259,7 @@ keptApart haddocks notes = snd . go Apart
       DLocated s x
         | Just c <- Map.lookup s notes ->
             let under = before == AHaddock && continuesHaddock c
-             in ( ANote,
+             in ( if isDivider c then Apart else ANote,
                   DLocated
                     s
                     ( includeWhen under (newline <> declDelimiter DeclSeparate)

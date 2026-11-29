@@ -16,6 +16,7 @@ module Tilia.Comments
     singleLine,
     holdsOff,
     continuesHaddock,
+    isDivider,
     carriedOnFrom,
     carriesOn,
     widenTrigger,
@@ -332,6 +333,13 @@ holdsOff c =
 continuesHaddock :: Comment -> Bool
 continuesHaddock c =
   not (bracketed c) && not ("---" `T.isPrefixOf` NE.head (commentBody c))
+
+-- | Is this comment a divider, a line of three dashes or more and nothing
+-- else?
+isDivider :: Comment -> Bool
+isDivider c = "---" `T.isPrefixOf` l && T.all (== '-') l
+  where
+    l = NE.head (commentBody c)
 
 -- | Is this comment a single line?
 singleLine :: Comment -> Bool
