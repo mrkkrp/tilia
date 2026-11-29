@@ -117,7 +117,10 @@ exprBody ctx site here = \case
         _ -> d
       unboxedParens =
         extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums
-  SectionL _ x op -> hsExpr ctx x >+> break <> hsExpr ctx op
+  SectionL _ x op ->
+    hsExprIn ctx plainSite{siteFollowed = followed} x >+> break <> hsExpr ctx op
+    where
+      followed = takesIn (exprEndingBlock (unLoc x)) op
   SectionR _ op x -> hsExpr ctx op >+> break <> hsExpr ctx x
   ExplicitTuple brackets args boxity ->
     tuple ctx here (closingFor site) (pairSpans brackets) boxity args
