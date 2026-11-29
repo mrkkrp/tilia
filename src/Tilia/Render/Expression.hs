@@ -32,7 +32,7 @@ import GHC.LanguageExtensions.Type (Extension (..))
 import GHC.Types.Basic (Boxity (..), funPrec)
 import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.Name.Occurrence (occNameString)
-import GHC.Types.Name.Reader (RdrName (..), mkVarUnqual, rdrNameOcc)
+import GHC.Types.Name.Reader (RdrName (..), mkVarUnqual)
 import GHC.Types.SrcLoc
   ( GenLocated (..),
     getLoc,
@@ -1970,9 +1970,7 @@ exprHangs ctx = \case
     | otherwise -> Normal
   HsApp _ _ y -> exprHangs ctx (unLoc y)
   OpApp _ x op y
-    | Just n <- operatorName op,
-      occNameString (rdrNameOcc n) == "$" ->
-        exprHangs ctx (unLoc y)
+    | isSeparator (fixityOf ctx op) -> exprHangs ctx (unLoc y)
     | doWithinAStep ctx isDoBlock x -> Normal
     | otherwise -> exprHangs ctx (unLoc x)
   _ -> Normal

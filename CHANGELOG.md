@@ -64,6 +64,8 @@
   puts its operators a step further in than the looser ones after it where
   a tighter chain follows one of them, as that chain does, unless a block
   leads it. [PR 588].
+* A block after `$!`, `seq` or any other operator of fixity `infixr 0`
+  begins on the line of the equation, as one after `$` does. [PR 591].
 * Several layouts that did not parse, or that GHC read as another program,
   are no longer printed. [PR 428], [PR 522], [PR 548], [PR 549],
   [PR 591].
