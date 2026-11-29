@@ -235,12 +235,24 @@ exprBody ctx site here = \case
     align $
       if isJust (exprEndingBlock (unLoc x))
         then
-          subject
-            <> break
-            <> (txt (reserved ctx "::") >+> space <> hsSigType ctx hswc_body)
+          indent
+            (closingFor site)
+            subject
+            ( break
+                <> ( txt (reserved ctx "::")
+                       >+> space <> hsSigType ctx hswc_body
+                   )
+            )
         else subject >+> typeAscription ctx (spanOf x) hswc_body
     where
-      subject = hsExprIn ctx (withBracing MayBrace (leftmost site)) x
+      subject =
+        hsExprIn
+          ctx
+          (leftmost site)
+            { siteFollowed = siteInBlock site,
+              siteBracing = MayBrace
+            }
+          x
   ArithSeq ann _ range ->
     arithSeq
       ctx
