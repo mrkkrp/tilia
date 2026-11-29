@@ -13,7 +13,7 @@ where
 
 import Control.Applicative ((<|>))
 import Control.Monad ((>=>))
-import Data.List (find)
+import Data.List (find, mapAccumL)
 import Data.Semigroup (Min (..))
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -132,10 +132,13 @@ runsBetweenGaps s = case gapAt 0 s of
 
 -- | Split a multi-line literal the way GHC's lexer reads one, so that what
 -- comes back out means what went in.
-splitMultiline :: Text -> [Text]
+splitMultiline ::
+  -- | The text between the quotes.
+  Text ->
+  [Text]
 splitMultiline =
   dropCommonIndent
-    . fmap expandTabs
+    . fmap (joinParts . expandTabs . runsBetweenGaps)
     . splitLines
     . joinParts
     . runsBetweenGaps
@@ -146,16 +149,21 @@ splitLines = T.splitOn "\r\n" >=> T.split newlineish
   where
     newlineish c = c == '\n' || c == '\r' || c == '\f'
 
--- | Tabs advance to the next multiple of eight.
-expandTabs :: Text -> Text
-expandTabs = T.concat . go 0
+-- | Tabs in the runs of a line advance to the next multiple of eight, with
+-- the gap between two runs as wide as the @\\&@ GHC reads it as.
+expandTabs ::
+  -- | The runs.
+  [Text] ->
+  [Text]
+expandTabs = snd . mapAccumL run 0
   where
-    go column s = case T.breakOn "\t" s of
+    run column s = case T.breakOn "\t" s of
       (before, T.uncons -> Just (_, after)) ->
         let reached = column + T.length before
             fill = 8 - (reached `mod` 8)
-         in before : T.replicate fill " " : go (reached + fill) after
-      _ -> [s]
+            (end, rest) = run (reached + fill) after
+         in (end, before <> T.replicate fill " " <> rest)
+      _ -> (column + T.length s + 2, s)
 
 -- | Take the common indentation off every line but the first, and blank the
 -- lines that were nothing but whitespace.
