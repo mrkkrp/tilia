@@ -156,7 +156,9 @@
   exception with 29. [PR 372], [PR 425], [PR 536].
 * A mistyped flag or command exits with 64, as a target that names no
   component does, rather than with 1, which `check` exits with where a
-  file would change. [PR 595].
+  file would change. A project whose `cabal.project` or `.cabal` files
+  cannot be read exits with 4 from every command, rather than with 64 from
+  `check` and `inplace`. [PR 595].
 
 ### Performance
 

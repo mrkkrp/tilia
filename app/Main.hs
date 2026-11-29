@@ -30,10 +30,11 @@ import System.IO
   )
 
 import Paths_tilia (version)
-import Tilia.Cabal.Project (ProjectRoot, findProjectRoot)
+import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
 import Tilia.Cabal.Target
   ( Component,
     Target,
+    TargetProblem (NoSuchTarget),
     componentsOfTarget,
     describeTargetProblem,
     filesOfComponents,
@@ -42,7 +43,7 @@ import Tilia.Cabal.Target
 import Tilia.Editor (editorSession, formatBuffer)
 import Tilia.Fixity.Debug (renderFixityNotes)
 import Tilia.Format
-  ( FormatError (NoProject, Unreadable),
+  ( FormatError (NoOwnModules, NoProject, Unreadable),
     Session,
     describeFormatError,
     fixityNotesOf,
@@ -216,14 +217,21 @@ putUtf8 = BS.putStr . T.encodeUtf8
 
 -- | Every component the target asks for, and the project they were found
 -- in, which is where the run's settings are read from as well.
-componentsFor :: Palette -> Target -> IO (ProjectRoot, [Component])
+componentsFor ::
+  -- | The palette of standard error.
+  Palette ->
+  -- | The target.
+  Target ->
+  IO (ProjectRoot, [Component])
 componentsFor palette target =
   findProjectRoot "." >>= \case
     Nothing -> dieFormatting palette . NoProject =<< getCurrentDirectory
     Just root ->
       componentsOfTarget root target >>= \case
-        Left problem ->
+        Left problem@NoSuchTarget{} ->
           die usageExitCode palette (describeTargetProblem problem)
+        Left problem ->
+          dieFormatting palette (NoOwnModules (prPath root) problem)
         Right components ->
           pure (root, components)
 
