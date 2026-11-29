@@ -10,14 +10,6 @@ module Tilia.Render.Context
     FamilyStyle (..),
     ArrowStyle (..),
 
-    -- * Sites
-    Site (..),
-    plainSite,
-    withBracing,
-    leftmost,
-    underSite,
-    closingFor,
-
     -- * Extensions
     extensionOn,
     negativeLiteralGap,
@@ -74,7 +66,6 @@ import Tilia.Fixity
     opName,
     qualifierOf,
   )
-import Tilia.Render.Layout (Bracing (..))
 import Tilia.Settings (ArrowStyle (..), Indentation, Settings, defaultSettings)
 import Tilia.Source
   ( Source,
@@ -188,61 +179,6 @@ data FamilyStyle
   = Associated
   | Free
   deriving (Eq, Show)
-
-----------------------------------------------------------------------------
--- Sites
-
--- | What the surroundings of a node oblige it to do.
-data Site = Site
-  { -- | Is it followed by a line a step in, as @f@ may be by one with @a@
-    -- in @f a@, and @x@ by one with @- 1@ in @x - 1@?
-    --
-    -- A layout block it ends with puts its items a further step in, so that
-    -- the layout rule ends the block before that line.
-    siteFollowed :: Bool,
-    -- | Is this an item of a layout block?
-    --
-    -- Such an item may not leave a bracket open for the block's own layout
-    -- to close, so a list comprehension standing as a statement is arranged
-    -- differently from one standing anywhere else.
-    siteInBlock :: Bool,
-    -- | May a block inside this node put braces round itself?
-    siteBracing :: Bracing
-  }
-  deriving (Eq, Show)
-
--- | A node standing on its own.
-plainSite :: Site
-plainSite =
-  Site
-    { siteFollowed = False,
-      siteInBlock = False,
-      siteBracing = NoBrace
-    }
-
--- | The same site, with a different answer about braces.
-withBracing :: Bracing -> Site -> Site
-withBracing bracing site = site{siteBracing = bracing}
-
--- | The site of the part a node begins with, which begins whatever item of
--- a layout block the node begins.
-leftmost ::
-  -- | The site of the node.
-  Site ->
-  Site
-leftmost site = plainSite{siteInBlock = siteInBlock site}
-
--- | How far right of the keyword that opens it a block goes: a step, or two
--- where a line a step in follows.
-underSite ::
-  -- | The site of the node the block belongs to.
-  Site ->
-  Int
-underSite site = if siteFollowed site then 2 else 1
-
--- | How many steps in from its opening a bracket opened here closes.
-closingFor :: Site -> Int
-closingFor site = if siteInBlock site then 1 else 0
 
 ----------------------------------------------------------------------------
 -- Extensions
