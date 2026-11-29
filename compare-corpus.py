@@ -13,10 +13,11 @@ otherwise, and opens in a browser as it is.
 
 With `TILIA_CORPUS_DUMP` set, the test suite writes what each example of the
 corpora comes out as, or why it does not, under the directory it names, for
-each settings it checks. This script runs it in a clone checked out at
-`BASE`, kept in `dist-newstyle/compare-corpus/base` so that a later run
-builds only what changed, and in the working tree, and puts every example
-whose output differs on one page, with its differences under each settings.
+each settings it checks, and the example itself under `input`. This script
+runs it in a clone checked out at `BASE`, kept in
+`dist-newstyle/compare-corpus/base` so that a later run builds only what
+changed, and in the working tree, and puts every example whose output
+differs on one page, with its differences under each settings and its input.
 `BASE` must be a revision whose test suite reads `TILIA_CORPUS_DUMP`.
 """
 
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import functools
 import json
 import os
 import re
@@ -31,10 +33,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parent
 TEMPLATE = ROOT / "compare-corpus.html"
 DEFAULT_SETTINGS = "the default settings"
+INPUT = "input"
 CONDITIONAL = re.compile(r"^\s*#\s*if")
 
 
@@ -106,7 +110,9 @@ def outcome(path: Path | None) -> str:
     return "declined" if path.suffix == ".err" else "formatted"
 
 
-def compared(base: Path, head: Path) -> list[dict]:
+def compared(
+    base: Path, head: Path, source: Callable[[str], str | None]
+) -> list[dict]:
     before, after = outputs(base), outputs(head)
     names = {name.removesuffix(".err") for name in before.keys() | after.keys()}
     files = []
@@ -137,7 +143,77 @@ def compared(base: Path, head: Path) -> list[dict]:
                 "h": hunks,
             }
         )
+        text = source(name)
+        if text is not None:
+            files[-1]["r"] = regions(
+                text.removesuffix("\n").split("\n"),
+                [
+                    x if outcome(a) == "formatted" else None,
+                    y if outcome(b) == "formatted" else None,
+                ],
+                hunks,
+            )
     return files
+
+
+def input_of(roots: list[Path], name: str) -> str | None:
+    # The working tree's input first: the base has none of an example it
+    # does not know, and none at all from before it wrote them.
+    path = next((r / name for r in roots if (r / name).is_file()), None)
+    return None if path is None else path.read_text(encoding="utf-8")
+
+
+def anchors(output: list[str], source: list[str]) -> list[tuple[int, int]]:
+    # The lines formatting kept but for spaces and the commas it moves
+    # between line ends, as pairs of an output line and an input line counted
+    # from 1, which pin the output to the input.
+    def kept(lines: list[str]) -> list[tuple[int, str]]:
+        squeezed = (
+            (n, "".join(l.split()).strip(",")) for n, l in enumerate(lines, 1)
+        )
+        return [(n, l) for n, l in squeezed if l]
+
+    out, src = kept(output), kept(source)
+    matcher = difflib.SequenceMatcher(None, [l for _, l in out], [l for _, l in src])
+    return [
+        (out[i + k][0], src[j + k][0])
+        for i, j, size in matcher.get_matching_blocks()
+        for k in range(size)
+    ]
+
+
+def regions(
+    source: list[str], outputs: list[list[str] | None], hunks: list[list]
+) -> list[list[int]]:
+    # The input lines each hunk comes from: from the last anchor at or above
+    # it to the first at or below it, in each output there is, merged where
+    # they meet. Where neither side is an output, the whole input.
+    sides = [
+        (k, anchors(out, source)) for k, out in enumerate(outputs) if out is not None
+    ]
+    if not sides:
+        return [[1, len(source)]]
+    spans = []
+    for hunk in hunks:
+        found = []
+        for k, pairs in sides:
+            start = hunk[k]
+            count = sum(l[0] in (" -", " +")[k] for l in hunk[3])
+            end = start + max(count, 1) - 1
+            found.append(
+                (
+                    max((i for o, i in pairs if o <= start), default=1),
+                    min((i for o, i in pairs if o >= end), default=len(source)),
+                )
+            )
+        spans.append([min(lo for lo, _ in found), max(hi for _, hi in found)])
+    merged: list[list[int]] = []
+    for lo, hi in sorted(spans):
+        if merged and lo <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], hi)
+        else:
+            merged.append([lo, hi])
+    return merged
 
 
 def main() -> None:
@@ -167,11 +243,13 @@ def main() -> None:
         dump(ROOT, args.corpus, work / "head-dump")
 
         within = "" if args.corpus == "all" else args.corpus
+        roots = [work / side / INPUT / within for side in ("head-dump", "base-dump")]
+        source = functools.cache(lambda name: input_of(roots, name))
         settings = sorted(
             (
                 p.name
                 for p in (work / "head-dump").iterdir()
-                if (work / "base-dump" / p.name).is_dir()
+                if p.name != INPUT and (work / "base-dump" / p.name).is_dir()
             ),
             key=lambda name: (name != DEFAULT_SETTINGS, name),
         )
@@ -185,10 +263,17 @@ def main() -> None:
                     "files": compared(
                         work / "base-dump" / name / within,
                         work / "head-dump" / name / within,
+                        source,
                     ),
                 }
                 for name in settings
             ],
+        }
+        data["inputs"] = {
+            f["p"]: source(f["p"])
+            for s in data["settings"]
+            for f in s["files"]
+            if "r" in f
         }
 
     page = TEMPLATE.read_text(encoding="utf-8").replace(

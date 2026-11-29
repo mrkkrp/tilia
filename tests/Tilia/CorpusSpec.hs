@@ -18,7 +18,11 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8')
-import System.Directory (createDirectoryIfMissing, removePathForcibly)
+import System.Directory
+  ( copyFile,
+    createDirectoryIfMissing,
+    removePathForcibly,
+  )
 import System.Environment (lookupEnv)
 import System.FilePath (replaceExtension, takeDirectory, (</>))
 import System.IO (stdout)
@@ -415,7 +419,7 @@ type Dump =
 
 -- | Write what each example of a corpus comes out as, or why it does not,
 -- into the directory @TILIA_CORPUS_DUMP@ names, by the settings, the
--- corpus and the example.
+-- corpus and the example, and the example itself under @input@.
 dumpExampleForCorpus ::
   -- | The name of the corpus.
   String ->
@@ -424,7 +428,9 @@ dumpExampleForCorpus corpus =
   lookupEnv "TILIA_CORPUS_DUMP" <&> \case
     Just dir@(_ : _) -> \settings example result -> do
       let path = dir </> settings </> corpus </> exampleName example
-      createDirectoryIfMissing True (takeDirectory path)
+          input = dir </> "input" </> corpus </> exampleName example
+      for_ [path, input] (createDirectoryIfMissing True . takeDirectory)
+      copyFile (exampleInput example) input
       case result of
         Right formatted -> writeUtf8File path formatted
         Left e -> writeUtf8File (path <> ".err") (describeFormatError Plain e)
