@@ -363,7 +363,7 @@ formatted       1e35360a3637  Agda-2.8.0/src/full/Agda/Utils/AffineHole.hs
 formatted       883444404bb6  Agda-2.8.0/src/full/Agda/Utils/Applicative.hs
 formatted       32abf234b4b9  Agda-2.8.0/src/full/Agda/Utils/AssocList.hs
 formatted       49c3b93da8cb  Agda-2.8.0/src/full/Agda/Utils/Bag.hs
-formatted       a4b8de572834  Agda-2.8.0/src/full/Agda/Utils/Benchmark.hs
+formatted       b3d1988e792e  Agda-2.8.0/src/full/Agda/Utils/Benchmark.hs
 formatted       24ccb95a6830  Agda-2.8.0/src/full/Agda/Utils/BiMap.hs
 formatted       e6b72c12e724  Agda-2.8.0/src/full/Agda/Utils/BoolSet.hs
 formatted       abf9a5db8067  Agda-2.8.0/src/full/Agda/Utils/Boolean.hs
@@ -5051,13 +5051,13 @@ formatted       8523e9d3c669  unpacked-containers-0/example/Int.hs
 formatted       ba3a254765ca  unpacked-containers-0/example/Main.hs
 formatted       5f207636d85e  unpacked-containers-0/src/Key.hsig
 formatted       a84a994d3fb3  unpacked-containers-0/src/Map.hs
-formatted       8dfd183f1f1e  unpacked-containers-0/src/Map/Internal.hs
+formatted       dc6b94937e53  unpacked-containers-0/src/Map/Internal.hs
 formatted       d79da2d8d878  unpacked-containers-0/src/Map/Internal/Debug.hs
 formatted       60993608af92  unpacked-containers-0/src/Map/Lazy.hs
 formatted       fe9ad97a08b1  unpacked-containers-0/src/Map/Merge/Lazy.hs
 formatted       888d4e71b5af  unpacked-containers-0/src/Map/Merge/Strict.hs
 formatted       82c8cc6eb288  unpacked-containers-0/src/Map/Strict.hs
-formatted       91b58a576481  unpacked-containers-0/src/Map/Strict/Internal.hs
+formatted       9dca0de66c39  unpacked-containers-0/src/Map/Strict/Internal.hs
 formatted       b111828fa4dd  unpacked-containers-0/src/Set.hs
 formatted       0fe2c0edf514  unpacked-containers-0/src/Set/Internal.hs
 formatted       e2733d1152ac  unpacked-containers-0/utils/Internal/BitQueue.hs
@@ -5095,9 +5095,9 @@ formatted       cb640b4fc64b  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle/Mona
 formatted       f56410e09507  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle/Size.hs
 formatted       60f81a3227f8  vector-0.13.2.0/src/Data/Vector/Fusion/Stream/Monadic.hs
 formatted       cd5994ff9508  vector-0.13.2.0/src/Data/Vector/Fusion/Util.hs
-formatted       0a0472515be3  vector-0.13.2.0/src/Data/Vector/Generic.hs
+formatted       68ba1aa12dba  vector-0.13.2.0/src/Data/Vector/Generic.hs
 formatted       5115e4ce0c32  vector-0.13.2.0/src/Data/Vector/Generic/Base.hs
-formatted       5db8ab9a8c15  vector-0.13.2.0/src/Data/Vector/Generic/Mutable.hs
+formatted       2b9d1d8d8da4  vector-0.13.2.0/src/Data/Vector/Generic/Mutable.hs
 formatted       aa6f367e1b35  vector-0.13.2.0/src/Data/Vector/Generic/Mutable/Base.hs
 formatted       61e7f4f52270  vector-0.13.2.0/src/Data/Vector/Generic/New.hs
 formatted       fcfae330eb4f  vector-0.13.2.0/src/Data/Vector/Internal/Check.hs
