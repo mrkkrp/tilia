@@ -41,7 +41,9 @@ giving the renderer a region to adding a layout primitive or a combinator.
 
 Fix the CPP support in the merge or the machinery around it, never with a
 pass that rewrites the merged document, and never by checking for directives
-in rendering code.
+in rendering code. Putting back what no configuration prints (conditionals,
+directives, comments, and the empty lines written between conditionals) is
+that machinery.
 
 Export a record whole, as `T (..)`.
 
