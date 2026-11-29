@@ -30,6 +30,7 @@ import GHC.Types.Fixity (Fixity (..), FixityDirection (..))
 import GHC.Types.Name.Reader (RdrName)
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
@@ -89,7 +90,7 @@ patSynSig ctx names sigType
         >+> layoutAcross
           ctx
           names
-          (variant (space <> body) (breakOrSpace <> body))
+          (variant (space <> body) (break <> body))
   | otherwise = txt "pattern" <> space <> body
   where
     body = typeSig ctx (Don't #indentTail) names sigType
@@ -147,7 +148,7 @@ specialiseSig ctx binders target types InlinePragma{..} =
           (null types)
           ( joinedByArrow
               ctx
-              breakOrSpace
+              break
               (spanOf target)
               (spansOf types)
               (reserved ctx "::")
@@ -214,7 +215,7 @@ booleanFormula ctx = \case
   Or xs ->
     align
       ( sepBy
-          (breakOrSpace <> leadingBar)
+          (break <> leadingBar)
           (fmap (at_ ctx (booleanFormula ctx)) (concatMap alternatives xs))
       )
   Parens l -> at ctx l (parens (Nothing, Nothing) . booleanFormula ctx)
@@ -245,7 +246,7 @@ completeSig ctx names ty =
     ascription t =
       joinedByArrow
         ctx
-        breakOrSpace
+        break
         (spansOf names)
         (spanOf t)
         (reserved ctx "::")
@@ -256,7 +257,7 @@ sccSig :: Ctx -> LocatedN RdrName -> Maybe (XRec GhcPs StringLiteral) -> Doc
 sccSig ctx n literal =
   pragma "SCC" $
     name ctx n
-      <> foldMap (\l -> breakOrSpace <> writtenString (unLoc l)) literal
+      <> foldMap (\l -> break <> writtenString (unLoc l)) literal
 
 -- | @type T :: k@.
 standaloneKindSig :: Ctx -> StandaloneKindSig GhcPs -> Doc
@@ -277,9 +278,9 @@ ruleDecls :: Ctx -> RuleDecls GhcPs -> Doc
 ruleDecls ctx (HsRules ((_, close), _) rules) =
   pragmaBrackets $
     txt "RULES"
-      <> breakOrSpace
+      <> break
       <> sepBy
-        breakOrSpace
+        break
         (fmap (align . at_ ctx (ruleDecl ctx)) rules)
       <> foldMap (emptyAnchor . startOf) (spanOf close)
 
@@ -296,13 +297,13 @@ ruleDecl ctx (HsRule (_, written) ruleName phase binders lhs rhs) =
       <> activation phase
       <> space
       <> ruleBinders ctx binders
-      <> breakOrSpace
+      <> break
       <> ( hsExpr ctx lhs
              >+> trailing (txt "=")
                <> layoutFrom
                  ctx
                  (fmap endOf (spanOf lhs) <> spanOf rhs)
-                 (breakOrSpace <> hsExpr ctx rhs)
+                 (break <> hsExpr ctx rhs)
          )
 
 -- | The @forall@s a rule or a @SPECIALIZE@ pragma binds.

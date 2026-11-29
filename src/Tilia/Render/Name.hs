@@ -34,6 +34,7 @@ import GHC.Types.Name.Reader
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc (getLoc)
 import GHC.Utils.Outputable (Outputable, ppr, showSDocUnsafe)
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
@@ -222,16 +223,16 @@ defHead closing parensAt writtenInfix nameDoc args = case args of
     | isTrue writtenInfix ->
         let infixHead =
               a0
-                >+> breakOrSpace
+                >+> break
                   <> align (leadingOperator nameDoc <> space <> a1)
          in if
-              | null rest -> a0 >+> breakOrSpace <> arguments
+              | null rest -> a0 >+> break <> arguments
               | otherwise ->
                   bracketWith closing parensAt "(" ")" infixHead
-                    >+> breakOrSpace
+                    >+> break
                       <> arguments
   [] -> nameDoc
-  _ -> nameDoc >+> breakOrSpace <> arguments
+  _ -> nameDoc >+> break <> arguments
   where
     arguments = ref (headArguments writtenInfix nameDoc args)
 
@@ -257,7 +258,7 @@ spread ::
   -- | The arguments.
   [Doc] ->
   Doc
-spread = align . sepBy breakOrSpace . fmap align
+spread = align . sepBy break . fmap align
 
 -- | The head of a type-level declaration: a type constructor and what it is
 -- applied to, laid out from where they were written.

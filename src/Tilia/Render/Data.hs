@@ -20,6 +20,7 @@ import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.ForeignCall (CType (..), Header (..))
 import GHC.Types.Name.Reader (RdrName)
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
@@ -96,14 +97,14 @@ dataDecl
       header =
         layoutFrom ctx wholeHeadSpan . indent 1 (ptr keywords) $
           foreignType
-            <> breakOrSpace
+            <> break
             <> outerBinders
             <> foldMap (leftContext ctx headSpan) dd_ctxt
             <> kinded
               (typeHead ctx 0 headParens fixity tyCon tyVarSpan renderTyVar tyVars)
             <> includeWhen
               (isJust (spanOf (andd_where dd_ext)))
-              (breakOrSpace <> txt "where")
+              (break <> txt "where")
 
       kinded h = case dd_kindSig of
         Just k -> h >+> typeAscription ctx headSpan (asSigType k)
@@ -112,7 +113,7 @@ dataDecl
       foreignType = case unLoc <$> dd_cType of
         Nothing -> mempty
         Just (CType _ header' (type_, _)) ->
-          breakOrSpace
+          break
             <> txt "{-# CTYPE"
             <> foldMap (\(Header h _) -> space <> sourceText h) header'
             <> space
@@ -130,7 +131,7 @@ dataDecl
         (firstCon : _)
           | isGadt ->
               indent 1 (ptr keywords) $
-                breakOrSpace
+                break
                   <> items
                     (if null (drop 1 cons) then NoBrace else MayBrace)
                     (fmap (at_ ctx (conDecl ctx)) cons)
@@ -159,13 +160,13 @@ dataDecl
               ConDeclGADT{} -> False
 
             beforeEquals
-              | lineHaddocks = hardBreak
+              | lineHaddocks = newline
               | singleRecCon && compactAroundEquals = space
-              | otherwise = breakOrSpace
+              | otherwise = break
 
             separator
-              | lineHaddocks = hardBreak <> leadingBar
-              | otherwise = breakOrSpace <> leadingBar
+              | lineHaddocks = newline <> leadingBar
+              | otherwise = break <> leadingBar
 
             keepTogether
               | lineHaddocks || not singleRecCon || not compactAroundEquals =
@@ -191,10 +192,10 @@ dataDecl
           <> indent
             1
             (ptr keywords)
-            (sepBy hardBreak (fmap (at_ ctx (derivingClause ctx)) dd_derivs))
+            (sepBy newline (fmap (at_ ctx (derivingClause ctx)) dd_derivs))
       beforeDerivings
-        | length dd_derivs > 1 = hardBreak
-        | otherwise = breakOrSpace
+        | length dd_derivs > 1 = newline
+        | otherwise = break
 
 -- | Do the Haddocks of a constructor's arguments or fields take whole
 -- lines?
@@ -251,7 +252,7 @@ conDecl ctx ConDeclGADT{..} =
       ascribedNames ctx (Do #indentTail) con_names sigSpan . brokenForDocs $
         joinedByArrow
           ctx
-          breakOrSpace
+          break
           (spansOf (NE.toList con_names))
           sigSpan
           (reserved ctx "::")
@@ -261,8 +262,8 @@ conDecl ctx ConDeclGADT{..} =
             (brokenForDocs signature)
 
     signature =
-      outerBndrs ctx breakOrSpace afterOuter (unLoc con_outer_bndrs)
-        <> foldMap (forallTelescope ctx breakOrSpace afterInner) con_inner_bndrs
+      outerBndrs ctx break afterOuter (unLoc con_outer_bndrs)
+        <> foldMap (forallTelescope ctx break afterInner) con_inner_bndrs
         <> foldMap (leftContext ctx argResSpan) con_mb_cxt
         <> layoutFrom
           ctx
@@ -304,7 +305,7 @@ conDecl ctx ConDeclGADT{..} =
         recordFieldsAt ctx x
           <> joinedByArrow
             ctx
-            breakOrSpace
+            break
             (spanOf x)
             (spanOf con_res_ty)
             (reserved ctx "->")
@@ -313,7 +314,7 @@ conDecl ctx ConDeclGADT{..} =
         <> joinedByFunctionArrow
           ctx
           (hsType ctx)
-          breakOrSpace
+          break
           (spanOf (cdf_type x))
           next
           (cdf_multiplicity x)
@@ -321,7 +322,7 @@ conDecl ctx ConDeclGADT{..} =
       TrailingArrows -> documentedConDeclField ctx x
       LeadingArrows ->
         conDeclField ctx x
-          <> foldMap (\d -> hardBreak <> haddock ctx Caret Open d) (cdf_doc x)
+          <> foldMap (\d -> newline <> haddock ctx Caret Open d) (cdf_doc x)
 
     declSpan = spansOf (NE.toList con_names) <> sigSpan
     sigSpan = spanOf con_outer_bndrs <> foldMap spanOf con_mb_cxt <> argResSpan
@@ -338,10 +339,10 @@ conDecl ctx ConDeclH98{..} = case con_args of
               then name ctx con_name
               else
                 name ctx con_name
-                  >+> breakOrSpace
+                  >+> break
                     <> align
                       ( sepBy
-                          breakOrSpace
+                          break
                           (fmap (align . documentedConDeclField ctx) xs)
                       )
         )
@@ -349,7 +350,7 @@ conDecl ctx ConDeclH98{..} = case con_args of
     ownDoc
       <> existentials
         ( brokenForDocs $
-            name ctx con_name >+> breakOrNothing <> recordFieldsAt ctx l
+            name ctx con_name >+> break' <> recordFieldsAt ctx l
         )
   InfixCon l r ->
     includeWhen docOnTop ownDoc
@@ -366,22 +367,15 @@ conDecl ctx ConDeclH98{..} = case con_args of
         | isJust con_doc =
             foldMap (haddock ctx Pipe Closed) (cdf_doc x)
               <> conDeclField ctx x
-              <> breakOrSpace
+              <> break
         | otherwise =
             conDeclField ctx x
               <> case cdf_doc x of
-                Just d
-                  | commented ->
-                      space <> blockHaddock ctx Caret d <> breakOrSpace
-                  | otherwise -> space <> haddockInline ctx Caret d
-                Nothing -> breakOrSpace
-      -- A line comment after the left argument would run into a Haddock
-      -- that is one as well.
-      commented =
-        lineCommentWrittenBetween ctx (spanOf (cdf_type l)) (spanOf con_name)
+                Just d -> space <> haddockInline ctx Caret d
+                Nothing -> break
       rightDoc x = case cdf_doc x of
-        Just d -> hardBreak <> haddock ctx Pipe Closed d
-        Nothing -> breakOrSpace
+        Just d -> newline <> haddock ctx Pipe Closed d
+        Nothing -> break
   where
     brokenForDocs = if argumentsDocumented ctx con_args then broken else id
 
@@ -394,7 +388,7 @@ conDecl ctx ConDeclH98{..} = case con_args of
               con_forall
               ( quantifier
                   ctx
-                  breakOrSpace
+                  break
                   Invisible
                   (maybe (spanOf con_name) spanOf con_mb_cxt)
                   con_ex_tvs
@@ -446,30 +440,26 @@ derivingClause ctx HsDerivingClause{..} =
 
     keyword = refAt (spanOf deriv_clause_ext) (txt "deriving")
     strategy = case deriv_clause_strategy of
-      Nothing -> breakOrSpace <> indent 1 (ptr keyword) what
+      Nothing -> break <> indent 1 (ptr keyword) what
       Just (L _ s) -> case s of
         StockStrategy tok -> named tok "stock"
         AnyclassStrategy tok -> named tok "anyclass"
         NewtypeStrategy tok -> named tok "newtype"
         ViaStrategy (XViaStrategyPs tok sigTy) ->
-          breakOrSpace
+          break
             <> indent
               1
               (ptr keyword)
               ( what
-                  <> breakOrSpace
+                  <> break
                   <> keywordAt (spanOf tok) "via"
-                  <> gap
+                  <> space
                   <> hsSigType ctx sigTy
               )
-          where
-            gap
-              | remarkOnEachLine ctx (spanOf tok) (spanOf sigTy) = hardBreak
-              | otherwise = space
       where
         named tok kw =
           indent 1 (ptr keyword) (keywordAt (spanOf tok) kw)
-            <> breakOrSpace
+            <> break
             <> indent 1 (ptr keyword) what
 
 -- | @type T a = …@.

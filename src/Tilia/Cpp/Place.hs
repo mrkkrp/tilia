@@ -67,7 +67,12 @@ import Tilia.Doc
     wrap,
     pattern Cat,
   )
-import Tilia.Doc.Combinators (blankLine, hardBreak, includeWhen)
+import Tilia.Doc.Combinators
+  ( DeclDelimiterStyle (..),
+    declDelimiter,
+    includeWhen,
+    newline,
+  )
 import Tilia.Source
   ( Lines,
     Written (..),
@@ -252,19 +257,27 @@ keptApart haddocks notes = snd . go Apart
       DLocated s x
         | Just c <- Map.lookup s notes ->
             let under = before == AHaddock && continuesHaddock c
-             in (ANote, DLocated s (includeWhen under blankLine <> x))
+             in ( ANote,
+                  DLocated
+                    s
+                    ( includeWhen under (newline <> declDelimiter DeclSeparate)
+                        <> x
+                    )
+                )
         | Set.member s haddocks ->
             ( AHaddock,
               DLocated
                 s
-                (includeWhen (before == ANote) blankLine <> snd (go Apart x))
+                ( includeWhen (before == ANote) (newline <> declDelimiter DeclSeparate)
+                    <> snd (go Apart x)
+                )
             )
       DText t
         | "--" `T.isPrefixOf` t,
           opensHaddock t,
           not (opensSectionHeading t),
           before == ANote ->
-            (Apart, blankLine <> DText t)
+            (Apart, newline <> declDelimiter DeclSeparate <> DText t)
       Cat a b ->
         let (between, a') = go before a
             (after, b') = go between b
@@ -408,7 +421,7 @@ pastTheEnd :: Span -> Span
 pastTheEnd s = s{spanEndColumn = farRight}
 
 -- | Space two conditionals that come one right after the other as the
--- author spaced them, where a hard break rather than a group's break keeps
+-- author spaced them, where a newline rather than a group's break keeps
 -- them apart.
 spacedApart ::
   -- | The module as written.
@@ -427,9 +440,10 @@ spacedApart written = go
           (spacing@(_ : _), y : rest') <- span onlySpacing rest,
           Just _ <- ownLines y ->
             x
-              : ( if blankAt (to + 1) written && DHardBreak `elem` spacing
-                    then blankLine
-                    else hardBreak
+              : ( if blankAt (to + 1) written
+                    && any (`elem` [DNewline, DDeclDelimiter DeclSeparate]) spacing
+                    then newline <> declDelimiter DeclSeparate
+                    else newline
                 )
               : apart (y : rest')
       x : rest -> x : apart rest
@@ -508,7 +522,9 @@ restoreConditional written doc gs =
     guards = fmap guardText (gsGuards gs)
     shell =
       DCppChoice [c] [(g, mempty) | g <- guards] mempty
-        <> includeWhen (blankAt (closing + 1) written) blankLine
+        <> includeWhen
+          (blankAt (closing + 1) written)
+          (newline <> declDelimiter DeclSeparate)
 
 -- | Put a directive back where it was written.
 putDirective :: Lines -> Doc -> Directive -> Either CppError Doc
@@ -523,7 +539,7 @@ putDirective written doc d
       DCppDirective (dSpan d) (dText d)
         <> includeWhen
           (any (`blankAt` written) [dLastLine d, dLastLine d + 1])
-          blankLine
+          (newline <> declDelimiter DeclSeparate)
 
 -- | Put a line using a macro back where it was written, at the indentation
 -- of the code around it, since what it stands for is code.
@@ -544,8 +560,10 @@ putMacroLine written quoted doc (n, t)
       Right (placeAt (const False) (Just written) n body nestedLike doc)
   where
     body =
-      DLocated (mkSpan (n, 1) (n, 1)) (DCloseLine <> DText t <> DCloseLine)
-        <> includeWhen (blankAt (n + 1) written) blankLine
+      DLocated (mkSpan (n, 1) (n, 1)) (DNewline <> DText t <> DNewline)
+        <> includeWhen
+          (blankAt (n + 1) written)
+          (newline <> declDelimiter DeclSeparate)
 
 -- | Does the code under a line open with a comma, before which the line
 -- cannot be put back?
@@ -658,7 +676,7 @@ placeAt present written n body continuing = among []
                   then
                     mconcat
                       ( before
-                          <> [includeWhen (blankAt (n - 1) ls) blankLine, putBefore after]
+                          <> [includeWhen (blankAt (n - 1) ls) (newline <> declDelimiter DeclSeparate), putBefore after]
                           <> after
                       )
                   else

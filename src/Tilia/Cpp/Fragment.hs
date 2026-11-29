@@ -29,7 +29,8 @@ import Tilia.Cpp.Directives
     droppedFor,
   )
 import Tilia.Doc
-  ( Doc (..),
+  ( DeclDelimiterStyle (..),
+    Doc (..),
     Layout (..),
     foldRegions,
     printedFrom,
@@ -100,7 +101,7 @@ bodyOf doc = do
 runsOf :: [Doc] -> [Run]
 runsOf items = mapMaybe asRun (pieces (zip [0 ..] items))
   where
-    pieces xs = case break ((== DBreak) . snd) xs of
+    pieces xs = case break ((== DDeclDelimiter DeclSeparate) . snd) xs of
       (piece, []) -> [piece]
       (piece, _ : rest) -> piece : pieces rest
     asRun piece = case [(i, e) | (i, d) <- piece, Just e <- [extent d]] of

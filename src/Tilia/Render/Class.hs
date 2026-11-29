@@ -25,6 +25,7 @@ import GHC.Hs
 import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.Name.Reader (RdrName (..))
 import GHC.Types.SrcLoc (GenLocated (..), getLoc, unLoc)
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
@@ -84,7 +85,7 @@ classDecl
       wholeHeadSpan = foldMap spanOf ctxt <> headSpan <> spansOf fdeps
 
       head' =
-        breakOrSpace
+        break
           <> indent
             1
             (ptr keyword)
@@ -95,13 +96,13 @@ classDecl
                    )
                 <> includeWhen
                   (isJust whereSpan)
-                  (breakOrSpace <> keywordAt whereSpan "where")
+                  (break <> keywordAt whereSpan "where")
             )
 
       classHead
         | isCTuple (unLoc tyCon) (length hsq_explicit) =
             layoutFrom ctx headSpan
-              . layoutWithin ctx (spanOf tyCon) (spansOf hsq_explicit)
+              . layoutFrom ctx (spansOf hsq_explicit)
               $ parens
                 tupleParens
                 ( insideBrackets
@@ -130,7 +131,7 @@ classDecl
       body =
         includeUnless (null members && isNothing whereSpan)
           . indent 1 (ptr keyword)
-          $ breakOrSpace <> knotDecls (ctxKnot ctx) ctx Associated members
+          $ break <> knotDecls (ctxKnot ctx) ctx Associated members
 
       members =
         inSourceOrder
@@ -150,7 +151,7 @@ isCTuple _ _ = False
 funDeps :: Ctx -> [LHsFunDep GhcPs] -> Doc
 funDeps _ [] = mempty
 funDeps ctx fdeps =
-  breakOrSpace
+  break
     <> commaSepAfter
       (ctxCommaStyle ctx)
       "|"
@@ -181,24 +182,24 @@ clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
     whereSpan = spanOf (acid_where anns)
 
     head' =
-      breakOrSpace
+      break
         <> indent
           1
           (ptr keyword)
-          ( foldMap (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> breakOrSpace) warning
-              <> foldMap (<> breakOrSpace) (overlapMode ctx cid_overlap_mode)
+          ( foldMap (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break) warning
+              <> foldMap (<> break) (overlapMode ctx cid_overlap_mode)
               <> ( maybe id located typeSpan $
                      layoutFrom ctx typeSpan (hsSigTypeBody ctx (unLoc cid_poly_ty))
                        <> includeWhen
                          (isJust whereSpan)
-                         (breakOrSpace <> keywordAt whereSpan "where")
+                         (break <> keywordAt whereSpan "where")
                  )
           )
 
     body =
       includeUnless (null members && isNothing whereSpan)
         . indent 1 (ptr keyword)
-        $ breakOrSpace <> knotDecls (ctxKnot ctx) ctx Associated members
+        $ break <> knotDecls (ctxKnot ctx) ctx Associated members
 
     members =
       inSourceOrder
@@ -223,12 +224,12 @@ standaloneDerivDecl
       keyword = refAt (spanOf derivTok) (txt "deriving")
       instanceWord = keywordAt (spanOf instTok) "instance"
       instanceHead from =
-        breakOrSpace
+        break
           <> indent
             1
             (ptr from)
-            ( foldMap (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> breakOrSpace) warning
-                <> foldMap (<> breakOrSpace) (overlapMode ctx deriv_overlap_mode)
+            ( foldMap (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break) warning
+                <> foldMap (<> break) (overlapMode ctx deriv_overlap_mode)
                 <> hsSigType ctx (hswc_body deriv_type)
             )
 
@@ -240,25 +241,22 @@ standaloneDerivDecl
           NewtypeStrategy tok -> named tok "newtype"
           ViaStrategy (XViaStrategyPs tok sigTy) ->
             indent 1 (ptr keyword) (keywordAt (spanOf tok) "via")
-              <> breakOrSpace
+              <> break
               <> indent 1 (ptr keyword) (hsSigType ctx sigTy)
-              <> breakOrSpace
+              <> break
               <> indent
                 1
                 (ptr keyword)
                 (ref instanceWord <> instanceHead instanceWord)
         where
           named tok kw =
-            indent 1 (ptr keyword) (keywordAt (spanOf tok) kw <> gap tok <> instanceWord)
+            indent 1 (ptr keyword) (keywordAt (spanOf tok) kw <> space <> instanceWord)
               <> instanceHead keyword
-          gap tok
-            | remarkOnEachLine ctx (spanOf tok) (spanOf instTok) = hardBreak
-            | otherwise = space
 
 -- | A type family instance.
 tyFamInstDecl :: Ctx -> FamilyStyle -> TyFamInstDecl GhcPs -> Doc
 tyFamInstDecl ctx style TyFamInstDecl{..} =
-  txt keyword >+> breakOrSpace <> tyFamInstEqn ctx tfid_eqn
+  txt keyword >+> break <> tyFamInstEqn ctx tfid_eqn
   where
     keyword = case style of
       Associated -> "type"
@@ -284,7 +282,7 @@ dataFamInstDecl ctx style (DataFamInstDecl FamEqn{..}) =
     outerBinders =
       outerBndrs
         ctx
-        breakOrSpace
+        break
         (spanOf feqn_tycon <> foldMap typeArgSpan feqn_pats)
         feqn_bndrs
 
@@ -320,7 +318,7 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
 
     head' =
       indent 1 (ptr keywords) . layoutFrom ctx headAndSigSpan $
-        breakOrSpace
+        break
           <> ( if isNothing resultSig && isNothing fdInjectivityAnn
                  then familyHead
                  else
@@ -331,7 +329,7 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
                          ((space <>) . at_ ctx (injectivityAnn ctx))
                          fdInjectivityAnn
              )
-          <> foldMap (const (breakOrSpace <> txt "where")) closedEqns
+          <> foldMap (const (break <> txt "where")) closedEqns
 
     familyHead =
       typeHead
@@ -353,12 +351,12 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
           Nothing -> space <> txt ".."
           Just given ->
             includeUnless (null given) $
-              hardBreak
+              newline
                 <> indent
                   1
                   (ptr keywords)
                   ( sepBy
-                      hardBreak
+                      newline
                       (fmap (at_ ctx (tyFamInstEqn ctx)) given)
                   )
 
@@ -376,11 +374,11 @@ familyResultSig ctx headSpan (L _ sig) = case sig of
   NoSig NoExtField -> Nothing
   KindSig NoExtField k ->
     Just
-      ( joinedByArrow ctx breakOrSpace headSpan (spanOf k) (reserved ctx "::")
+      ( joinedByArrow ctx break headSpan (spanOf k) (reserved ctx "::")
           <> hsType ctx k
       )
   TyVarSig NoExtField bndr ->
-    Just (txt "=" <> breakOrSpace <> at ctx bndr (tyVarBndr ctx))
+    Just (txt "=" <> break <> at ctx bndr (tyVarBndr ctx))
 
 -- | The injectivity annotation of a type family, as in @| r -> a@.
 injectivityAnn :: Ctx -> InjectivityAnn GhcPs -> Doc
@@ -402,7 +400,7 @@ tyFamInstEqn ::
 tyFamInstEqn ctx FamEqn{..} =
   if hasBinders then binders >+> lhs >+> rhs else binders <> (lhs >+> rhs)
   where
-    binders = outerBndrs ctx breakOrSpace headSpan feqn_bndrs
+    binders = outerBndrs ctx break headSpan feqn_bndrs
     headSpan = spanOf feqn_tycon <> foldMap typeArgSpan feqn_pats
     hasBinders = case feqn_bndrs of
       HsOuterExplicit _ (_ : _) -> True
@@ -424,16 +422,16 @@ tyFamInstEqn ctx FamEqn{..} =
         <> layoutFrom
           ctx
           (fmap endOf headSpan <> spanOf feqn_rhs)
-          (breakOrSpace <> hsType ctx feqn_rhs)
+          (break <> hsType ctx feqn_rhs)
 
 -- | A @type role@ declaration.
 roleAnnot :: Ctx -> RoleAnnotDecl GhcPs -> Doc
 roleAnnot ctx (RoleAnnotDecl _ tyCon roles) =
   txt "type role"
-    >+> breakOrSpace
+    >+> break
       <> ( name ctx tyCon
-             >+> breakOrSpace
-               <> align (sepBy breakOrSpace (fmap (align . at_ ctx role) roles))
+             >+> break
+               <> align (sepBy break (fmap (align . at_ ctx role) roles))
          )
   where
     role = maybe (txt "_") $ \case

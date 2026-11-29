@@ -21,6 +21,7 @@ import GHC.Data.FastString (FastString, unpackFS)
 import GHC.Hs (GhcPs, HsLit (..))
 import GHC.Parser.CharClass (is_space)
 import GHC.Types.SourceText (SourceText (..), StringLiteral (..))
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Render.Layout (Position (..), positioned)
@@ -57,7 +58,7 @@ renderLiteral literal =
       Multiline -> verbatimLines AtIndent KeepWhitespace (litParts literal)
     onOneLine = txt (joinParts (litParts literal))
     acrossLines =
-      sepBy breakOrSpace (fmap continued (positioned (litParts literal)))
+      sepBy break (fmap continued (positioned (litParts literal)))
     continued (position, s) = case position of
       Only -> txt s
       First -> txt s <> txt "\\"

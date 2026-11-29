@@ -29,6 +29,7 @@ import GHC.Hs
 import GHC.LanguageExtensions.Type (Extension (..))
 import GHC.Types.PkgQual (RawPkgQual (..))
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
+import Prelude hiding (break)
 
 import Tilia.Comments (Comment (..), commentPragma)
 import Tilia.Doc.Combinators
@@ -144,7 +145,9 @@ takeStackHeader ::
   [Comment] ->
   (Doc, [Comment])
 takeStackHeader prologue = \case
-  (c : cs) | isStackHeader c -> (reproduce c <> blankLine, cs)
+  (c : cs)
+    | isStackHeader c ->
+        (reproduce c <> newline <> declDelimiter DeclSeparate, cs)
   cs -> (mempty, cs)
   where
     isStackHeader c =
@@ -204,7 +207,7 @@ pragmaBlock =
           ]
       | otherwise = [p]
 
-    render p = located (hpSpan p) (written p) <> hardBreak
+    render p = located (hpSpan p) (written p) <> newline
     written p = case hpWritten p of
       Nothing ->
         txt "{-# "
@@ -253,14 +256,16 @@ hsModule ::
   Doc
 hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
   pragmaBlock pragmas
-    <> hardBreak
+    <> newline
+    <> declDelimiter DeclSeparate
     <> moduleLine
-    <> hardBreak
+    <> newline
+    <> declDelimiter DeclSeparate
     <> foldMap anchor mcOpening
     <> importLines mcHeadings False imports
     <> includeUnless
       (null hsmodDecls && null mcMagicCommentRanges)
-      ( hardBreak
+      ( declDelimiter DeclSeparate
           <> declarationsStart
           <> declarationLayout
             (topLevelDecls ctx mcMagicCommentRanges hsmodDecls)
@@ -279,11 +284,11 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
       [] : runs -> importLines pending True runs
       (i : is) : runs ->
         foldMap anchor above
-          <> includeWhen later hardBreak
+          <> includeWhen later (declDelimiter DeclSeparate)
           <> at ctx i (importDecl ctx)
           <> foldMap anchor (IntMap.lookup start mcUnderImports)
           <> includeWhen (null is && null runs) (foldMap anchor mcBelowImports)
-          <> hardBreak
+          <> newline
           <> importLines rest False (is : runs)
         where
           start = maybe 0 spanStartLine (spanOf i)
@@ -306,16 +311,16 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
         documentation
           <> ref (at ctx modName (moduleHeadName ctx))
           <> headerLayout
-            ( breakOrSpace
+            ( break
                 <> foldMap (warning modName) hsmodDeprecMessage
                 <> foldMap (exports' modName) hsmodExports
             )
           <> keywordAt (spanOf (am_where (anns hsmodAnn))) "where"
-          <> hardBreak
+          <> newline
     documentation = foldMap (haddock ctx Pipe Closed) hsmodHaddockModHeader
     warning modName w =
       at ctx w (indent 1 (ptr (headName modName)) . warningTxt ctx (warningSquares w))
-        <> breakOrSpace
+        <> break
     exports' modName l@(L ann _) =
       at
         ctx
@@ -323,7 +328,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
         ( indent 1 (ptr (headName modName))
             . exportList ctx (spanOf l) (bracketSpans (al_brackets (anns ann)))
         )
-        <> breakOrSpace
+        <> break
     headName modName = at ctx modName (moduleHeadName ctx)
 
 -- | The parenthesised list after a module name.
@@ -360,7 +365,7 @@ importExportItems ctx xs = case ctxCommaStyle ctx of
     previous = Nothing : fmap Just xs
     afterItem = scanl (||) False (fmap (not . isDocEntry . unLoc) xs)
     laidOut broken' =
-      sepBy breakOrSpace (zipWith (item broken') previous (positioned xs))
+      sepBy break (zipWith (item broken') previous (positioned xs))
     item broken' before (position, x) =
       gapAbove before x <> entry (comma' broken' position) x
     commaLed before afterAnItem x = case before of
@@ -369,23 +374,22 @@ importExportItems ctx xs = case ctxCommaStyle ctx of
         | afterAnItem,
           not (isDocEntry (unLoc x)) ->
             separatingComma LeadingCommas <> entry False x
-      _ -> breakOrSpace <> gapAbove before x <> entry False x
+      _ -> break <> gapAbove before x <> entry False x
     entry withComma x@(L _ ie) =
       align . atSpan ctx (spanOf (widenToDoc x)) $
         ieItem ctx (spanOf x) ie
           <> includeWhen (withComma && not (isDocEntry ie)) comma
           <> foldMap
-            (\d -> breakOrSpace <> haddock ctx Caret Open d)
+            (\d -> break <> haddock ctx Caret Open d)
             (itemDoc ie)
     gapAbove before x@(L _ here) = case before of
       Nothing -> mempty
       Just p
-        | isSection here,
-          not (remarkUnder ctx (spanOf p) (spanOf x)) ->
-            hardBreak
+        | isSection here ->
+            declDelimiter DeclSeparate
         | isPipe here,
           runsOn (unLoc p) || separatedByBlank ctx (spanOf p) (spanOf x) ->
-            hardBreak
+            declDelimiter DeclSeparate
         | otherwise -> mempty
     isSection = \case
       IEGroup{} -> True
@@ -434,11 +438,10 @@ ieItem ctx here = \case
     region . align $
       ( exportWarning warning
           <> ( at ctx n (wrappedName ctx)
-                 >+> layoutWithin
+                 >+> layoutFrom
                    ctx
-                   here
                    (spanOf open <> spanOf close <|> here)
-                   ( breakOrSpace
+                   ( break
                        <> parens
                          (spanOf open, spanOf close)
                          (insideBrackets here listed)
@@ -469,7 +472,7 @@ ieItem ctx here = \case
     region = maybe id located here
     exportWarning =
       foldMap
-        (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> breakOrSpace)
+        (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break)
 
 -- | The documentation written with an export list item, if any.
 itemDoc :: IE GhcPs -> Maybe (ExportDoc GhcPs)
@@ -548,9 +551,9 @@ importDecl ctx ImportDecl{..} =
               keywordAt (spanOf (fst (al_rest (anns listLoc)))) "hiding"
           listSpan = spanOfSrcSpan (locA listLoc)
           parensSpan = bracketsSpan (al_brackets (anns listLoc)) <|> listSpan
-       in layoutWithin ctx listSpan parensSpan $
+       in layoutFrom ctx parensSpan $
             hidden
-              <> breakOrSpace
+              <> break
               <> fence
                 parensSpan
                 ( parens

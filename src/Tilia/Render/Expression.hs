@@ -42,6 +42,7 @@ import GHC.Types.SrcLoc
     unLoc,
   )
 import Language.Haskell.Syntax.Basic (field_label)
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Fixity
@@ -89,7 +90,7 @@ exprBody ctx site here = \case
   HsApp _ f x -> application ctx site f x
   HsAppType at' e a ->
     hsExprIn ctx (leftmost site) e
-      >+> breakOrSpace
+      >+> break
         <> atSpan
           ctx
           (spanOf at' <> spanOf (hswc_body a))
@@ -101,7 +102,7 @@ exprBody ctx site here = \case
         <> includeWhen (startsWithSymbol e) space
         <> hsExpr ctx e
   HsPar tokens e ->
-    layoutWithin ctx here (spanOf e) $
+    layoutFrom ctx (spanOf e) $
       bracketWith
         (closingFor site)
         (pairSpans tokens)
@@ -117,8 +118,8 @@ exprBody ctx site here = \case
         _ -> d
       unboxedParens =
         extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums
-  SectionL _ x op -> hsExpr ctx x >+> breakOrSpace <> hsExpr ctx op
-  SectionR _ op x -> hsExpr ctx op >+> breakOrSpace <> hsExpr ctx x
+  SectionL _ x op -> hsExpr ctx x >+> break <> hsExpr ctx op
+  SectionR _ op x -> hsExpr ctx op >+> break <> hsExpr ctx x
   ExplicitTuple brackets args boxity ->
     tuple ctx here (closingFor site) (pairSpans brackets) boxity args
   ExplicitSum ann tag arity e ->
@@ -135,7 +136,7 @@ exprBody ctx site here = \case
     indent
       (underSite site)
       (refAt (spanOf ifToken) (txt "if"))
-      (breakOrSpace <> sepBy breakOrSpace (fmap alternative (NE.toList guards)))
+      (break <> sepBy break (fmap alternative (NE.toList guards)))
     where
       alternative =
         guardedRhs ctx Normal (siteBracing site) (ExprBody ctx) RightArrow
@@ -179,7 +180,7 @@ exprBody ctx site here = \case
         | otherwise = infrangible
   RecordCon{..} ->
     name ctx rcon_con
-      >+> breakOrNothing
+      >+> break'
         <> bracketWith
           0
           (pairSpans rcon_ext)
@@ -200,7 +201,7 @@ exprBody ctx site here = \case
         Nothing -> []
   RecordUpd{..} ->
     hsExprIn ctx (leftmost site) rupd_expr
-      >+> breakOrNothing
+      >+> break'
         <> bracketWith
           0
           (pairSpans rupd_ext)
@@ -235,7 +236,7 @@ exprBody ctx site here = \case
       if endsWithBlock (unLoc x)
         then
           subject
-            <> breakOrSpace
+            <> break
             <> (txt (reserved ctx "::") >+> space <> hsSigType ctx hswc_body)
         else subject >+> typeAscription ctx (spanOf x) hswc_body
     where
@@ -259,7 +260,7 @@ exprBody ctx site here = \case
   HsUntypedSplice _ splice -> untypedSplice ctx DollarSplice splice
   HsProc _ p e ->
     ( txt "proc"
-        >+> layoutFrom ctx (spanOf p) (breakOrSpace <> infrangible (hsPat ctx p))
+        >+> layoutFrom ctx (spanOf p) (break <> infrangible (hsPat ctx p))
           <> space
           <> txt (reserved ctx "->")
     )
@@ -267,14 +268,14 @@ exprBody ctx site here = \case
         (CmdTopBody ctx (withBracing (siteBracing site) plainSite) e)
   HsStatic _ e ->
     txt "static"
-      >+> breakOrSpace
+      >+> break
         <> hsExprIn ctx (withBracing (siteBracing site) plainSite) e
   HsPragE _ prag x -> case prag of
     HsPragSCC _ n ->
       indent
         (if siteInBlock site then 1 else 0)
         (txt "{-# SCC " <> writtenString n <> txt " #-}")
-        ( breakOrSpace
+        ( break
             <> hsExprIn ctx (withBracing (siteBracing site) plainSite) x
         )
   HsEmbTy _ HsWC{hswc_body} -> txt "type" <> space <> hsType ctx hswc_body
@@ -283,7 +284,7 @@ exprBody ctx site here = \case
     HoleError ->
       error "Tilia: a nameless hole cannot come from a successful parse"
   HsForAll _ tele e ->
-    forallTelescope ctx breakOrSpace (spanOf e) tele <> hsExpr ctx e
+    forallTelescope ctx break (spanOf e) tele <> hsExpr ctx e
   HsQual _ qs e ->
     at
       ctx
@@ -298,7 +299,7 @@ exprBody ctx site here = \case
       )
       <> joinedByArrow
         ctx
-        breakOrSpace
+        break
         (spanOf qs)
         (spanOf e)
         (reserved ctx "=>")
@@ -313,7 +314,7 @@ exprBody ctx site here = \case
       <> joinedByFunctionArrow
         ctx
         (hsExpr ctx)
-        breakOrSpace
+        break
         (spanOf x)
         (spanOf y)
         multAnn
@@ -356,7 +357,7 @@ application ctx site f x =
   case placement of
     Normal ->
       mayBraceWhenFlat (siteBracing site) headAndInit
-        <> indent 1 headPtr (breakOrSpace <> lastArgDoc)
+        <> indent 1 headPtr (break <> lastArgDoc)
     Hanging ->
       infrangible (layoutFrom ctx initSpan (headAndInit MayBrace))
         <> indent 1 headPtr (attach Hanging lastArgDoc)
@@ -384,7 +385,7 @@ application ctx site f x =
       ref (funcDoc bracing)
         <> foldMap
           ( indent (if placement == Hanging then 0 else 1) headPtr
-              . (breakOrSpace <>)
+              . (break <>)
               . hsExprIn ctx (withBracing bracing plainSite)
           )
           initArgs
@@ -442,19 +443,19 @@ arithSeq ::
   ArithSeqInfo GhcPs ->
   Doc
 arithSeq ctx here closing brackets = \case
-  From from -> wrap (hsExpr ctx from <> breakOrSpace <> txt "..")
+  From from -> wrap (hsExpr ctx from <> break <> txt "..")
   FromThen from next ->
     wrap
       ( commaSep (ctxCommaStyle ctx) (fmap (hsExpr ctx) [from, next])
-          <> breakOrSpace
+          <> break
           <> txt ".."
       )
   FromTo from to ->
-    wrap (hsExpr ctx from <> breakOrSpace <> txt ".." <> space <> hsExpr ctx to)
+    wrap (hsExpr ctx from <> break <> txt ".." <> space <> hsExpr ctx to)
   FromThenTo from next to ->
     wrap $
       commaSep (ctxCommaStyle ctx) (fmap (hsExpr ctx) [from, next])
-        <> breakOrSpace
+        <> break
         <> txt ".."
         <> space
         <> hsExpr ctx to
@@ -557,13 +558,14 @@ operatorChain ctx outerSite mkBody isDo =
       Operand e -> printBody (mkBody site e)
       chain@(Chain operands@(firstOne :| _) operators) ->
         layoutFrom ctx (chainSpan spanOf chain) $
-          if operatorsTrail
-            then laidOut MayBrace
-            else
-              mayBraceWhenFlat
-                (if placement == Hanging then MayBrace else NoBrace)
-                laidOut
+          if mayTrail
+            then laidOut True MayBrace
+            else leadingForm
         where
+          leadingForm =
+            mayBraceWhenFlat
+              (if placement == Hanging then MayBrace else NoBrace)
+              (laidOut False)
           placement
             | leadingDo && not (siteInBlock site) = Normal
             | otherwise =
@@ -575,7 +577,7 @@ operatorChain ctx outerSite mkBody isDo =
             Chain (Operand e :| _) _ -> doWithinAStep ctx isDo e
             Chain (first :| _) _ -> ledByDo first
             Operand _ -> False
-          laidOut bracing =
+          laidOut trails bracing =
             let first' =
                   infrangible
                     ( render
@@ -592,10 +594,11 @@ operatorChain ctx outerSite mkBody isDo =
                     (ptr first')
                 pieces = links operands operators
              in ref first'
-                  <> if operatorsTrail
+                  <> if trails
                     then
-                      fromFirst (foldr (piece bracing fromFirst) mempty pieces)
-                    else foldr (piece bracing fromFirst) mempty pieces
+                      fromFirst
+                        (foldr (piece trails bracing fromFirst) mempty pieces)
+                    else foldr (piece trails bracing fromFirst) mempty pieces
           followedBy next s =
             s{siteFollowed = maybe (siteFollowed site) isMinus next}
           -- A step would carry the operators on the last statement of a do
@@ -611,12 +614,11 @@ operatorChain ctx outerSite mkBody isDo =
             | otherwise = bracing
           operatorLine placing previous o operand rendered
             | leadingDo && not (siteInBlock site) =
-                breakOrSpace <> attachedWith Hanging
+                break <> attachedWith Hanging
             | otherwise = attachedWith placement
             where
               attachedWith p =
                 attachOperator
-                  ctx
                   p
                   placing
                   (chainSpan spanOf previous)
@@ -624,7 +626,7 @@ operatorChain ctx outerSite mkBody isDo =
                   (chainSpan spanOf operand)
                   (hsExpr ctx o)
                   rendered
-          piece bracing placing (previous, o, operand, next) rest' =
+          piece trails bracing placing (previous, o, operand, next) rest' =
             let isLast = isNothing next
                 operandSite =
                   followedBy next $
@@ -635,32 +637,21 @@ operatorChain ctx outerSite mkBody isDo =
                   | isLast = id
                   | otherwise = infrangible
                 rendered =
-                  kept (render (not operatorsTrail) operandSite operand)
-             in if operatorsTrail
+                  kept (render (not trails) operandSite operand)
+             in if trails
                   then
                     trailing (hsExpr ctx o)
                       >+> attach
-                        ( tailPlacement
-                            isLast
-                            (chainSpan spanOf previous)
-                            o
-                            operand
-                        )
+                        (tailPlacement isLast o operand)
                         (if isLast then rendered else rendered >+> rest')
                   else operatorLine placing previous o operand rendered <> rest'
-          tailPlacement isLast before o operand
+          tailPlacement isLast o operand
             | isLast,
-              not (maybe True isSingleLine (chainSpan spanOf operand)),
-              not (lineCommentWrittenBetween ctx before (spanOf o)) =
+              not (maybe True isSingleLine (chainSpan spanOf operand)) =
                 placementOf (spanOf o) operand
             | otherwise = Normal
-          commentedOperators =
-            or (zipWith commentedBefore (NE.toList operands) operators)
-          commentedBefore operand o =
-            commentPrintedBetween ctx (chainSpan spanOf operand) (spanOf o)
-          operatorsTrail =
+          mayTrail =
             (length operators == 1 || endsHanging)
-              && not commentedOperators
               && and (zipWith couldTrail (NE.toList operands) operators)
           endsHanging = hangs (lastOperand chain) == Hanging
           couldTrail previous o =
@@ -753,17 +744,17 @@ stmtBody ctx site mkBody = \case
     error "Tilia: ParStmt should have been unpacked"
   TransStmt{..} -> layoutFrom ctx own $ case (trS_form, trS_by) of
     (ThenForm, Nothing) ->
-      txt "then" >+> breakOrSpace <> hsExpr ctx trS_using
+      txt "then" >+> break <> hsExpr ctx trS_using
     (ThenForm, Just e) ->
-      (txt "then" >+> breakOrSpace <> hsExpr ctx trS_using)
-        <> breakOrSpace
-        <> (txt "by" >+> breakOrSpace <> hsExpr ctx e)
+      (txt "then" >+> break <> hsExpr ctx trS_using)
+        <> break
+        <> (txt "by" >+> break <> hsExpr ctx e)
     (GroupForm, Nothing) ->
-      txt "then group using" >+> breakOrSpace <> hsExpr ctx trS_using
+      txt "then group using" >+> break <> hsExpr ctx trS_using
     (GroupForm, Just e) ->
-      (txt "then group by" >+> breakOrSpace <> hsExpr ctx e)
-        <> breakOrSpace
-        <> (txt "using" >+> breakOrSpace <> hsExpr ctx trS_using)
+      (txt "then group by" >+> break <> hsExpr ctx e)
+        <> break
+        <> (txt "using" >+> break <> hsExpr ctx trS_using)
     where
       own =
         spanOf (ats_then trS_ext) <> spanOf trS_using <> foldMap spanOf trS_by
@@ -793,7 +784,7 @@ statements ctx site mkBody keyword es =
   indent
     (underSite site)
     keyword
-    (breakOrSpace <> stmtBlock ctx site mkBody es)
+    (break <> stmtBlock ctx site mkBody es)
 
 -- | The statements of a block, each laid out as an item of it.
 stmtBlock ::
@@ -840,7 +831,7 @@ comprehension ::
 comprehension ctx site here (o, c) es = align (variant onOneLine acrossLines)
   where
     onOneLine = opening <> body <> closing
-    acrossLines = opening <> space <> keepInside (body <> hardBreak <> closing)
+    acrossLines = opening <> space <> keepInside (body <> newline <> closing)
     opening = openingAt o "["
     closing = closingAt c "]"
     keepInside = if siteInBlock site then align else id
@@ -849,8 +840,8 @@ comprehension ctx site here (o, c) es = align (variant onOneLine acrossLines)
       Nothing -> error "Tilia: a comprehension always yields something"
       Just (stmts, yield) ->
         align (hsStmt ctx yield)
-          <> breakOrSpace
-          <> sepBy breakOrSpace (fmap section (comprehensionSections stmts))
+          <> break
+          <> sepBy break (fmap section (comprehensionSections stmts))
     section stmts =
       located'
         (spansOf stmts)
@@ -906,7 +897,7 @@ caseOf ctx site mkBody EpAnnHsCase{..} scrutinee mg =
     <> indent
       (underSite site)
       (ptr keyword)
-      (breakOrSpace <> matchGroup ctx (siteBracing site) mkBody CaseStyle mg)
+      (break <> matchGroup ctx (siteBracing site) mkBody CaseStyle mg)
   where
     keyword = keywordAt (spanOf hsCaseAnnCase) "case"
 
@@ -934,7 +925,7 @@ lambda ctx site variant' mkBody mg = case keyword of
     indent
       (underSite site)
       (txt kw)
-      ( breakOrSpace
+      ( break
           <> matchGroup ctx (siteBracing site) mkBody LambdaCaseStyle mg
       )
   where
@@ -957,9 +948,9 @@ ifThenElse ctx bodyOf AnnsIf{aiIf, aiThen, aiElse} condition thenBody elseBody =
   refAt (spanOf aiIf) (txt "if")
     >+> space
       <> hsExpr ctx condition
-      <> breakOrSpace
+      <> break
       <> branch (locA aiThen) "then" thenBody
-      <> breakOrSpace
+      <> break
       <> branch (locA aiElse) "else" elseBody
   where
     branch written word body =
@@ -971,10 +962,7 @@ ifThenElse ctx bodyOf AnnsIf{aiIf, aiThen, aiElse} condition thenBody elseBody =
             (attach placement (printBody (bodyOf body)))
       where
         keywordSpan = spanOfSrcSpan written
-        placement
-          | commentPrintedBetween ctx keywordSpan (spanOf body) = Normal
-          | remarkOnEachLine ctx keywordSpan (spanOf body) = Normal
-          | otherwise = bodyPlacement (bodyOf body)
+        placement = bodyPlacement (bodyOf body)
 
 -- | A @let@ expression or command, with @in@ ending its line where it is
 -- one of a chain written that way, and the next on the line under it.
@@ -997,11 +985,11 @@ letIn ctx bodyOf nested (letToken, inToken) binds body =
             <> foldMap (emptyAnchor . startOf) (spanOf inToken)
         )
       <> written (spanOf inToken) (separator <> txt "in")
-      <> (if chained then breakOrSpace else space)
+      <> (if chained then break else space)
       <> align (printBody (bodyOf body))
   where
     chained = nested && not (sameLine (spanOf inToken) (spanOf body))
-    separator = if chained then space else variant space (hardBreak <> txt " ")
+    separator = if chained then space else variant space (newline <> txt " ")
     written s d = if chained then fence s d else d
 
 -- | The bindings of a @let@ or a @where@.
@@ -1091,7 +1079,7 @@ cmdBody ctx site = \case
     let writtenFirst = if rightToLeft then body else input
         writtenSecond = if rightToLeft then input else body
      in hsExprIn ctx site writtenFirst
-          >+> breakOrSpace
+          >+> break
             <> ( txt (reserved ctx (arrowText arrow rightToLeft))
                    >+> attachBody
                      (bodyIn (ExprBody ctx) (siteBracing site) writtenSecond)
@@ -1109,16 +1097,16 @@ cmdBody ctx site = \case
         | null cmds = hsExpr ctx form
         | otherwise =
             hsExpr ctx form
-              >+> breakOrSpace
+              >+> break
                 <> sepBy
-                  breakOrSpace
+                  break
                   (fmap (printBody . CmdTopBody ctx plainSite) cmds)
   HsCmdArrForm _ form Infix [l, r] -> cmdChain ctx site l form r
   HsCmdArrForm _ _ Infix _ ->
     error "Tilia: an infix command form always has exactly two operands"
   HsCmdApp _ cmd e ->
     hsCmd ctx site{siteFollowed = True} cmd
-      >+> breakOrSpace
+      >+> break
         <> hsExprIn ctx (withBracing (siteBracing site) plainSite) e
   HsCmdLam _ variant' mg -> lambda ctx site variant' (CmdBody ctx) mg
   HsCmdPar tokens c ->
@@ -1234,12 +1222,13 @@ matchGroup ::
   -- | The equations.
   MatchGroup GhcPs (LocatedA body) ->
   Doc
-matchGroup ctx bracing mkBody style MG{..}
-  | isCaseStyle style, null (unLoc mg_alts) = txt "{}"
-  | otherwise =
-      itemsOrBraces (getLoc mg_alts) blockBracing (\_ _ -> False) $
-        [(spanOf m, rendered x) | x@(_, m) <- positioned (unLoc mg_alts)]
+matchGroup ctx bracing mkBody style MG{..} =
+  itemsOrBraces alternatives blockBracing (\_ _ -> False) $
+    [(spanOf m, rendered x) | x@(_, m) <- positioned (unLoc mg_alts)]
   where
+    alternatives
+      | isCaseStyle style, null (unLoc mg_alts) = withBraces (getLoc mg_alts)
+      | otherwise = getLoc mg_alts
     (blockBracing, lastBracing)
       | isCaseStyle style = (bracing, NoBrace)
       | otherwise = (NoBrace, bracing)
@@ -1353,8 +1342,8 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
     guarded = \case
       a : as
         | null pats && isCaseStyle style ->
-            a >+> foldMap (breakOrSpace <>) as
-      as -> attach placement (sepBy breakOrSpace as)
+            a >+> foldMap (break <>) as
+      as -> attach placement (sepBy break as)
 
     multAnnGap = case multAnn of
       HsUnannotated{} -> mempty
@@ -1381,16 +1370,16 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
                 ((if isInfix then 1 else 0) : repeat 0)
                 pats
             )
-        PatternBindStyle -> sepBy breakOrSpace rendered
-        CaseStyle -> sepBy breakOrSpace rendered
+        PatternBindStyle -> sepBy break rendered
+        CaseStyle -> sepBy break rendered
         LambdaStyle ->
-          txt "\\" <> lambdaGap headPat <> align (sepBy breakOrSpace rendered)
+          txt "\\" <> lambdaGap headPat <> align (sepBy break rendered)
         LambdaCaseStyle
           | null tailPats -> hsPat ctx headPat
           | otherwise ->
               hsPat ctx headPat
-                >+> breakOrSpace
-                  <> sepBy breakOrSpace (fmap (hsPat ctx) tailPats)
+                >+> break
+                  <> sepBy break (fmap (hsPat ctx) tailPats)
       where
         rendered = fmap (hsPat ctx) pats
         held = case style of
@@ -1449,11 +1438,11 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
     whereClause = case grhssLocalBinds of
       EmptyLocalBinds _ -> mempty
       binds
-        | isEmptyLocalBinds binds -> breakOrSpace <> whereKeyword
+        | isEmptyLocalBinds binds -> break <> whereKeyword
         | otherwise ->
-            breakOrSpace
+            break
               <> ( whereKeyword
-                     >+> breakOrSpace
+                     >+> break
                        <> localBinds ctx bracing binds
                  )
         where
@@ -1504,7 +1493,6 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
         headSpan
         ( heldBesideTheHead
             ( bar
-                <> space
                 <> equation (align (ref conditions))
                 <> indent 1 (ptr bar) (trailing (txt (reserved ctx separator)))
             )
@@ -1516,7 +1504,7 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
           )
   where
     GRHS EpAnn{anns = GrhsAnn{ga_vbar, ga_sep}} guards body = grhs
-    bar = refAt (spanOf =<< ga_vbar) (txt "|")
+    bar = refAt (spanOf =<< ga_vbar) (leading (txt "|"))
     conditions =
       commaSep
         (ctxCommaStyle ctx)
@@ -1535,9 +1523,7 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
       EqualsSign -> "="
       RightArrow -> "->"
     placement
-      | sameLine separatorSpan (spanOf body),
-        not (commentPrintedBetween ctx (spansOf guards) separatorSpan),
-        not (remarkOnEachLine ctx (spansOf guards) separatorSpan) =
+      | sameLine separatorSpan (spanOf body) =
           bodyPlacement bound
       | otherwise = Normal
     separatorSpan = either spanOf spanOf ga_sep
@@ -1558,9 +1544,15 @@ lastLetBraced guards = case unsnoc guards of
       HsValBinds ann bs -> HsValBinds (withBraces ann) bs
       HsIPBinds ann bs -> HsIPBinds (withBraces ann) bs
       bs -> bs
-    withBraces ann = case al_brackets (anns ann) of
-      ListBraces{} -> ann
-      _ -> ann{anns = (anns ann){al_brackets = ListBraces noAnn noAnn}}
+
+-- | A block's annotation, with braces where it was written without them.
+withBraces ::
+  -- | The annotation.
+  EpAnn (AnnList a) ->
+  EpAnn (AnnList a)
+withBraces ann = case al_brackets (anns ann) of
+  ListBraces{} -> ann
+  _ -> ann{anns = (anns ann){al_brackets = ListBraces noAnn noAnn}}
 
 -- | A pattern synonym binding.
 patSynBind ::
@@ -1586,7 +1578,7 @@ patSynBind ctx PSB{..} =
                >+> layoutAcross
                  ctx
                  (vars args)
-                 ( includeUnless (null args) breakOrNothing
+                 ( includeUnless (null args) break'
                      <> bracketWith
                        0
                        (spanOf (ap_openc psb_ext), spanOf (ap_closec psb_ext))
@@ -1612,7 +1604,6 @@ patSynBind ctx PSB{..} =
                   1
                   (ptr left)
                   ( attachOperator
-                      ctx
                       Normal
                       id
                       (spanOf l)
@@ -1625,7 +1616,7 @@ patSynBind ctx PSB{..} =
             <> indent 1 (ptr left) (definition (spanOf l <> spanOf r))
   where
     argsAfterName rendered isEmpty =
-      includeUnless isEmpty breakOrSpace <> align (sepBy breakOrSpace rendered)
+      includeUnless isEmpty break <> align (sepBy break rendered)
 
     definition argSpans =
       space <> case psb_dir of
@@ -1633,9 +1624,9 @@ patSynBind ctx PSB{..} =
         ImplicitBidirectional -> rhs "="
         ExplicitBidirectional mg ->
           rhs "<-"
-            <> breakOrSpace
+            <> break
             <> ( txt "where"
-                   >+> breakOrSpace
+                   >+> break
                      <> matchGroup
                        ctx
                        NoBrace
@@ -1646,7 +1637,7 @@ patSynBind ctx PSB{..} =
       where
         rhs arrow =
           layoutFrom ctx (fmap endOf headSpan <> spanOf psb_def) $
-            txt (reserved ctx arrow) <> breakOrSpace <> hsPat ctx psb_def
+            txt (reserved ctx arrow) <> break <> hsPat ctx psb_def
         headSpan =
           spanOf psb_id <> argSpans <> foldMap spanOf (ap_closec psb_ext)
 
@@ -1749,7 +1740,7 @@ quoted here (o, c) opener closer x body =
       <> gap
       <> closingAt c closer
   where
-    gap = if risky then breakOrSpace else breakOrNothing
+    gap = if risky then break else break'
     risky =
       any isStar (listify (const True :: HsType GhcPs -> Bool) x)
         || any isAbstract (listify (const True :: FamilyInfo GhcPs -> Bool) x)

@@ -17,6 +17,7 @@ module Tilia.Render.Layout
 where
 
 import Data.Choice (Choice, isTrue, pattern Without)
+import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
 import Tilia.Span
@@ -52,7 +53,7 @@ itemsSepBy semisWhenBroken bracing xs = case (bracing, xs) of
     closing = closingAt Nothing "}"
     joined = sepBy (txt ";" <> space) xs
     brokenForm =
-      sepBy (includeWhen (isTrue semisWhenBroken) (txt ";") <> hardBreak) xs
+      sepBy (includeWhen (isTrue semisWhenBroken) (txt ";") <> newline) xs
 
 -- | A block written between braces, which keeps them: its items separated
 -- by semicolons on one line, and across lines each after the first led by
@@ -66,7 +67,7 @@ braced ::
   [(Maybe Span, Doc)] ->
   Doc
 braced (o, c) blank = \case
-  [] -> openingAt o "{" <> closingAt c "}"
+  [] -> openingAt o "{" <> closing
   x : xs ->
     openingAt o "{"
       <> space
@@ -74,9 +75,10 @@ braced (o, c) blank = \case
         ( mconcat
             (keepBlanks blank (x : fmap led xs))
         )
-      <> breakOrSpace
-      <> closingAt c "}"
+      <> break
+      <> closing
   where
+    closing = foldMap (emptyAnchor . endOf) c <> closingAt c "}"
     led (here, d) = (here, separatingSemicolon <> d)
 
 -- | Put back the empty lines the author left between items.
@@ -88,7 +90,9 @@ keepBlanks ::
   [Doc]
 keepBlanks blank xs = zipWith gap (Nothing : fmap fst xs) xs
   where
-    gap previous (here, d) = includeWhen (blank previous here) hardBreak <> d
+    gap previous (here, d) =
+      includeWhen (blank previous here) (newline <> declDelimiter DeclSeparate)
+        <> d
 
 -- | Where an item sits among its siblings.
 data Position

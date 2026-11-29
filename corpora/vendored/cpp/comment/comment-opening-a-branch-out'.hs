@@ -6,8 +6,8 @@ import Data.List
     ( nub
     , sortOn
 #if defined(STRICT)
-    , -- strict, unlike foldl
-      foldl'
+      -- strict, unlike foldl
+    , foldl'
 #endif
     )
 

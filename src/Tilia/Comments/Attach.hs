@@ -16,10 +16,8 @@ import Control.Applicative ((<|>))
 import Data.Bifunctor (first)
 import Data.List (unsnoc)
 import Data.List.NonEmpty qualified as NE
-import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (listToMaybe)
-import Data.Monoid (Endo (..), First (..))
+import Data.Maybe (isJust, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 
@@ -29,8 +27,7 @@ import Tilia.Doc
   ( BracketSide (..),
     Doc (..),
     SeparatorSide (..),
-    Spill (..),
-    foldChildren,
+    foldlChildren',
     layoutInside,
     namesOnly,
     printsNothing,
@@ -84,15 +81,22 @@ attachScopedComments margin scopeOf cs doc =
   written <> closingComments margin (unplaced left)
   where
     (written, left) = walk margin placements doc
-    (regions, fences, openings) = markedSpans doc
-    leads = leadingRegions doc
+    found = regionsOf doc
+    regions = reverse (regionsLocated found)
+    fences = reverse (regionsFenced found)
+    openings = reverse (regionsOpenings found)
+    gaps = findingsGapped (regionsFindings found)
+    leads = Map.fromList (findingsLeading (regionsFindings found))
+    elsewhere = Set.fromList (findingsElsewhere (regionsFindings found))
     placements =
       foldMap
         ( \k ->
             placeComments
               (inScope k rs)
               leads
+              elsewhere
               openings
+              gaps
               (inScope k fs)
               (inScope k xs)
         )
@@ -113,36 +117,154 @@ closingComments ::
   Doc
 closingComments margin = foldMap $ \c -> commentDoc c (ownLines margin True c)
 
--- | The spans of every 'DLocated' in the document, of every 'DFence', and
--- of every opening bracket, in that order.
-markedSpans :: Doc -> ([Span], [Span], [Span])
-markedSpans d = go d ([], [], [])
-  where
-    go = \case
-      DLocated s x -> (\ ~(rs, fs, os) -> (s : rs, fs, os)) . go x
-      DFence s x -> (\ ~(rs, fs, os) -> (rs, s : fs, os)) . go x
-      DBracket OpeningBracket (Just s) x ->
-        (\ ~(rs, fs, os) -> (rs, fs, s : os)) . go x
-      x -> appEndo (foldChildren (Endo . go) x)
+-- | What attachment learns of the regions of a document, in one walk over
+-- it in the order it prints, each list most recent first.
+data Regions = Regions
+  { -- | Every 'DLocated'.
+    regionsLocated :: [Span],
+    -- | Every 'DFence'.
+    regionsFenced :: [Span],
+    -- | Every opening bracket.
+    regionsOpenings :: [Span],
+    -- | What the walk finds more seldom.
+    regionsFindings :: !Findings,
+    -- | The region that finished printing last, if no directive came since.
+    regionsAbove :: !(Maybe Span),
+    -- | Whether the declarations have begun.
+    regionsBegun :: !Bool,
+    -- | What the walk passed in the innermost region or fence.
+    regionsPassed :: !Passed
+  }
 
--- | The innermost region each region prints first, where that one was
--- written above it, as the Haddock of a constructor, a field or an argument
--- is.
-leadingRegions :: Doc -> Map Span Span
-leadingRegions = \case
-  DLocated s d
-    | Just h <- firstRegion d,
-      startPoint h < startPoint s ->
-        Map.insert s h (leadingRegions d)
-  d -> foldChildren leadingRegions d
+-- | What 'regionsOf' finds more seldom than a region, each list most recent
+-- first.
+data Findings = Findings
+  { -- | The region that finishes printing last before each
+    -- 'DDeclDelimiter' inside a region or among the declarations, where no
+    -- directive comes after it: the item an empty line is under, which the
+    -- parts of a module's header are not.
+    findingsGapped :: [Span],
+    -- | The innermost region each region prints first, where that one was
+    -- written above it, as the Haddock of a constructor, a field or an
+    -- argument is.
+    findingsLeading :: [(Span, Span)],
+    -- | The regions that do not print last what was written at their end,
+    -- where they print anything written that far, as a signature prints
+    -- the Haddock of its last argument under that argument.
+    findingsElsewhere :: [Span]
+  }
 
--- | The innermost region a document prints first.
-firstRegion :: Doc -> Maybe Span
-firstRegion = getFirst . go
+-- | What 'regionsOf' passed in the innermost region or fence.
+data Passed = Passed
+  { -- | The region printed last, and whether it prints what was written at
+    -- its end elsewhere.
+    passedLast :: !(Maybe (Span, Bool)),
+    -- | The region that ends furthest.
+    passedFurthest :: !(Maybe Span),
+    -- | The innermost region printed first, in the innermost region only:
+    -- a fence passes it on.
+    passedFirst :: !(Maybe Span)
+  }
+
+-- | What attachment learns of the regions of a document.
+regionsOf ::
+  -- | The document.
+  Doc ->
+  Regions
+regionsOf =
+  go False (Regions [] [] [] (Findings [] [] []) Nothing False nothingPassed)
   where
-    go = \case
-      DLocated s d -> First (firstRegion d <|> Just s)
-      d -> foldChildren go d
+    nothingPassed = Passed Nothing Nothing Nothing
+    go inRegion r = \case
+      DLocated s d -> region inRegion s d r
+      DFence s d ->
+        let outer = regionsPassed r
+            inner =
+              go
+                inRegion
+                r
+                  { regionsFenced = s : regionsFenced r,
+                    regionsPassed =
+                      nothingPassed{passedFirst = passedFirst outer}
+                  }
+                d
+            passed = regionsPassed inner
+         in inner
+              { regionsPassed =
+                  Passed
+                    (Just (s, endsElsewhere s passed))
+                    (furthest s outer passed)
+                    (passedFirst passed)
+              }
+      DBracket OpeningBracket (Just s) d ->
+        go inRegion r{regionsOpenings = s : regionsOpenings r} d
+      DCppChoice _ bs e ->
+        let branch r' =
+              go inRegion r'{regionsAbove = Nothing, regionsBegun = begun}
+            begun = regionsBegun r
+         in (foldl' branch r (fmap snd bs <> [e]))
+              { regionsAbove = Nothing,
+                regionsBegun = begun
+              }
+      DCppDirective{} -> r{regionsAbove = Nothing}
+      DDeclarationsStart -> r{regionsBegun = True}
+      DDeclDelimiter _
+        | inRegion || regionsBegun r,
+          Just above <- regionsAbove r ->
+            let f = regionsFindings r
+             in r
+                  { regionsFindings =
+                      f{findingsGapped = above : findingsGapped f}
+                  }
+      d -> foldlChildren' (go inRegion) r d
+    region inRegion s d r =
+      let gapped = not (zeroWidth s || isChoice d)
+          outer = regionsPassed r
+          inner =
+            go
+              (inRegion || gapped)
+              r
+                { regionsLocated = s : regionsLocated r,
+                  regionsPassed = nothingPassed
+                }
+              d
+          passed = regionsPassed inner
+          elsewhere = endsElsewhere s passed
+          led = case passedFirst passed of
+            Just h | startPoint h < startPoint s -> Just (s, h)
+            _ -> Nothing
+          f = regionsFindings inner
+       in inner
+            { regionsFindings =
+                if elsewhere || isJust led
+                  then
+                    f
+                      { findingsLeading =
+                          maybe id (:) led (findingsLeading f),
+                        findingsElsewhere =
+                          (if elsewhere then (s :) else id)
+                            (findingsElsewhere f)
+                      }
+                  else f,
+              regionsAbove = if gapped then Just s else regionsAbove inner,
+              regionsPassed =
+                Passed
+                  (Just (s, elsewhere))
+                  (furthest s outer passed)
+                  (passedFirst outer <|> passedFirst passed <|> Just s)
+            }
+    endsElsewhere s passed = case (passedLast passed, passedFurthest passed) of
+      (Just (l, further), Just f) ->
+        further || endPoint f >= endPoint s && endPoint l /= endPoint s
+      _ -> False
+    furthest s outer passed =
+      Just
+        $! maybe id endingLater (passedFurthest outer)
+        $ maybe id endingLater (passedFurthest passed) s
+    endingLater a b = if endPoint a <= endPoint b then b else a
+    isChoice = \case
+      DCppChoice{} -> True
+      _ -> False
 
 -- | Write the placed comments into the document, each one around the region
 -- it was given to. Taking is destructive: the 'Placements' is threaded
@@ -214,6 +336,12 @@ walk margin = go
                   <> joined a' b',
                 p''
               )
+      | Just o <- trailingRegion a,
+        Just s <- regionAfterBreak b <|> openingRegion b,
+        (passed@(_ : _), p0) <- claimOwnLines o p =
+          let (a', p') = go p0 a
+              (b', p'') = go (placedBefore s passed p') b
+           in (joined a' b', p'')
       | otherwise =
           let (a', p') = go p a
               (b', p'') = go p' b
@@ -231,21 +359,60 @@ alignsItself = \case
   DGroup _ d -> alignsItself d
   _ -> False
 
--- | Is this a separator hung left of the item it leads, alone or after the
--- place the line may break before it?
+-- | Is this a separator hung left of the item it leads, or a comma that
+-- leads one where the merge put it in front, alone or after the place the
+-- line may break before it?
 leadsAnItem ::
   -- | The document.
   Doc ->
   Bool
 leadsAnItem = \case
-  DCat DSoftBreak d -> hung d
-  d -> hung d
+  DCat DBreak' d -> leads d
+  d -> leads d
   where
-    hung = \case
+    leads = \case
       DSeparator LeadingSeparator (DAligned n _) _ -> n < 0
+      DSeparator LeadingSeparator l t ->
+        DSeparator TrailingSeparator l t == comma
       _ -> False
 
--- | The outermost region a document prints first.
+-- | The region of a separator that trails the part before it, as an
+-- operator does, whose comments on lines of their own go past it.
+trailingRegion ::
+  -- | The document.
+  Doc ->
+  Maybe Span
+trailingRegion = \case
+  DReferent _ d -> trailingRegion d
+  DSeparator TrailingSeparator l _ -> openingRegion l
+  _ -> Nothing
+
+-- | The outermost region that begins the line after the first place a
+-- document breaks, laid out broken.
+regionAfterBreak ::
+  -- | The document.
+  Doc ->
+  Maybe Span
+regionAfterBreak d = go False [d]
+  where
+    go broke = \case
+      [] -> Nothing
+      x : rest -> case x of
+        DLocated s y
+          | broke -> Just s
+          | otherwise -> go broke (y : rest)
+        DBreak -> go True rest
+        DBreak' -> go True rest
+        DNewline -> go True rest
+        DCat a b -> go broke (a : b : rest)
+        DIndented _ a b -> go broke (a : b : rest)
+        DVariant _ brokenD -> go broke (brokenD : rest)
+        _
+          | Just (_, y) <- unwrap x -> go broke (y : rest)
+          | otherwise -> go broke rest
+
+-- | The outermost region a document prints first, past any in front that
+-- print nothing, such as the anchor a branch opens with.
 openingRegion ::
   -- | The document.
   Doc ->
@@ -258,7 +425,7 @@ openingRegion = \case
   d -> openingRegion . snd =<< unwrap d
   where
     after a b
-      | printsNothing a = openingRegion a <|> openingRegion b
+      | printsNothing a = openingRegion b
       | otherwise = openingRegion a
 
 -- | Hold the last comment, if written as @--@ lines, off a Haddock about to
@@ -283,11 +450,9 @@ opensWithHaddock d = case listToMaybe (fst (firstLine Broken d)) of
       DCat a b -> both layout a b
       DIndented _ a b | not (namesOnly a) -> both layout a b
       DVariant a b -> firstLine layout (case layout of Broken -> b; _ -> a)
-      DHardBreak -> ([], True)
-      DCloseLine -> ([], True)
-      DCloseLineUnlessAfterOpener _ -> ([], True)
+      DNewline -> ([], True)
       DBreak -> ([], layout == Broken)
-      DSoftBreak -> ([], layout == Broken)
+      DBreak' -> ([], layout == Broken)
       y
         | Just (w, x) <- unwrap y -> firstLine (layoutInside layout w) x
         | otherwise -> ([], False)
@@ -308,22 +473,28 @@ writtenAs ::
   Doc
 writtenAs margin atTheEnd position c = commentDoc c $ case shapeOf position c of
   InPlace -> case position of
-    Before -> includeUnless glued space <> body <> includeUnless atTheEnd space
-    _ -> space <> body
-  EndsTheLine -> space <> body <> DCloseLine <> gapBelow
-  HeldBack spill ->
-    foldMap (uncurry (heldBack spill)) (numbered c)
-      <> includeWhen (commentJoined c || gapLeft) (DHoldBack spill "")
-  OnItsOwnLines -> ownLines margin atTheEnd c
+    Before ->
+      includeUnless glued space
+        <> DComment InPlace (commentSpan c) body
+        <> includeUnless atTheEnd space
+    _ -> space <> DComment InPlace (commentSpan c) body
+  EndsTheLine -> DComment EndsTheLine (commentSpan c) body <> gapBelow
+  shape@(HeldBack _) ->
+    DComment
+      shape
+      (commentSpan c)
+      (body <> includeWhen gapLeft (DVerbatimBreak AtIndent TrimWhitespace))
+  OnItsOwnLines _ -> ownLines margin atTheEnd c
   where
-    heldBack spill n x
-      | marginLine margin n = DHoldBack SpillAtMargin x
-      | otherwise = DHoldBack spill x
     glued = commentTrailing c && (not atTheEnd || commentFirstInBrackets c)
     body = commentText margin c
-    gapBelow = includeWhen (commentGapBelow c && not atTheEnd) blankLine
+    gapBelow =
+      includeWhen
+        (commentGapBelow c && not atTheEnd)
+        (declDelimiter DeclSeparate)
     gapLeft =
       not (commentTrailing c)
+        && not (commentJoined c)
         && commentGapBelow c
         && all ((> spanEndLine (commentSpan c) + 1) . fst) (commentNextLine c)
 
@@ -338,10 +509,13 @@ ownLines ::
   Comment ->
   Doc
 ownLines margin atTheEnd c =
-  DCloseLineUnlessAfterOpener (commentGapAbove c)
-    <> commentText margin c
-    <> DCloseLine
-    <> includeWhen (commentGapBelow c && not atTheEnd) blankLine
+  DComment
+    (OnItsOwnLines (commentGapAbove c))
+    (commentSpan c)
+    (commentText margin c)
+    <> includeWhen
+      (commentGapBelow c && not atTheEnd)
+      (declDelimiter DeclSeparate)
 
 -- | A comment, and the spacing that goes with it, as one region.
 commentDoc :: Comment -> Doc -> Doc

@@ -44,6 +44,7 @@ import Data.Text qualified as T
 import Tilia.Cpp.Directives (Guard, Varied (..), guardText, untouched)
 import Tilia.Doc
   ( Conditional (..),
+    DeclDelimiterStyle (..),
     Doc (..),
     Layout (..),
     SeparatorSide (..),
@@ -511,7 +512,7 @@ merge written conditionals guards varied settledOthers = go Broken
       _ -> xs
 
     gluedTo glue = \case
-      d : DHardBreak : rest -> d : DHardBreak : glue <> rest
+      d : DNewline : rest -> d : DNewline : glue <> rest
       rest -> glue <> rest
 
     alongsideHeads layout ss = do
@@ -818,47 +819,42 @@ spanWithHaddock s d = maybe s (<> s) (firstMarked d)
 data Space = Space !Int !Bool
   deriving (Eq, Ord)
 
--- | Read a run of space, in the wrappers it is printed in, the way
--- 'Tilia.Doc.Internal.breakLine' does.
+-- | Read a run of space, in the wrappers it is printed in, the way the
+-- engine prints it: line breaks in a row come to one, and a delimiter that
+-- keeps two declarations apart is one more, leaving an empty line after
+-- one.
 spaceOf ::
   -- | The layout of the group it is printed in.
   Layout ->
   -- | The run.
   [Doc] ->
   Space
-spaceOf layout = go 0 False False
+spaceOf layout = go 0 False
   where
-    go ended closed apart = \case
-      [] -> Space (min 2 ended) (apart && ended == 0)
+    go ended apart = \case
+      [] -> Space ended (apart && ended == 0)
       d : ds -> case d of
-        DSpace -> go ended closed True ds
-        DCloseLine
-          | closed -> go ended closed apart ds
-          | otherwise -> go (ended + 1) True apart ds
-        DCloseLineUnlessAfterOpener _
-          | closed -> go ended closed apart ds
-          | otherwise -> go (ended + 1) True apart ds
-        DHardBreak -> broke ds
+        DSpace -> go ended True ds
+        DNewline -> go (max 1 ended) apart ds
         DBreak
-          | layout == Broken -> broke ds
-          | otherwise -> go ended closed True ds
-        DSoftBreak
-          | layout == Broken -> broke ds
-          | otherwise -> go ended closed apart ds
+          | layout == Broken -> go (max 1 ended) apart ds
+          | otherwise -> go ended True ds
+        DBreak'
+          | layout == Broken -> go (max 1 ended) apart ds
+          | otherwise -> go ended apart ds
+        DDeclDelimiter DeclSeparate
+          | layout == Broken -> go (min 2 (ended + 1)) apart ds
+          | otherwise -> go ended True ds
         _
           | Just wrapped <- unwrap d ->
-              go ended closed apart (resolved layout wrapped <> ds)
-          | otherwise -> go ended closed apart ds
-        where
-          broke rest
-            | closed = go ended False apart rest
-            | otherwise = go (ended + 1) False apart rest
+              go ended apart (resolved layout wrapped <> ds)
+          | otherwise -> go ended apart ds
     resolved l (w, x) = concatMap printed (spineAt inside x)
       where
         inside = layoutInside l w
         printed = \case
-          DBreak -> [if inside == Broken then DHardBreak else DSpace]
-          DSoftBreak -> [DHardBreak | inside == Broken]
+          DBreak -> [if inside == Broken then DNewline else DSpace]
+          DBreak' -> [DNewline | inside == Broken]
           d -> maybe [d] (resolved inside) (unwrap d)
 
 -- | Put several documents' differences from a baseline into one document.
@@ -1134,7 +1130,7 @@ plain = \case
   where
     layoutFree = \case
       DBreak -> False
-      DSoftBreak -> False
+      DBreak' -> False
       DVariant{} -> False
       DCppChoice{} -> False
       DGroup{} -> True
@@ -1144,7 +1140,6 @@ plain = \case
       DLocated{} -> False
       DFence{} -> False
       DText t -> not (T.null t)
-      DHoldBack{} -> True
       d -> getAny (foldChildren (Any . bare) d)
 
 -- | Where a part of a run of documents begins.
@@ -1265,11 +1260,10 @@ opensWithBreak layout d = case dropWhile (== DSpace) (spineAt layout d) of
   x : _
     | Just (w, y) <- unwrap x -> opensWithBreak (layoutInside layout w) y
     | otherwise -> case x of
-        DHardBreak -> True
-        DCloseLine -> True
-        DCloseLineUnlessAfterOpener _ -> True
+        DNewline -> True
+        DDeclDelimiter DeclSeparate -> layout == Broken
         DBreak -> layout == Broken
-        DSoftBreak -> layout == Broken
+        DBreak' -> layout == Broken
         DCppDirective _ _ -> True
         DCppChoice{} -> True
         _ -> False
@@ -1305,7 +1299,6 @@ weigh layout = go
       DCppChoice _ bs e -> sum (fmap (go . snd) bs) + go e
       DText t -> T.length t
       DCppDirective _ t -> T.length t
-      DHoldBack _ t -> T.length t
       d
         | Just (w, x) <- unwrap d -> weigh (layoutInside layout w) x
         | otherwise -> 0
