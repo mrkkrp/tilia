@@ -68,7 +68,8 @@ sigDecl ctx = \case
       (spelledAsWritten "SPECIALIZE" "SPECIALISE" src <> " instance")
       (hsSigType ctx sigType)
   MinimalSig _ formula ->
-    at ctx formula (pragma "MINIMAL" . booleanFormula ctx)
+    layoutFrom ctx (spanOf formula) . pragma "MINIMAL" $
+      at ctx formula (booleanFormula ctx)
   CompleteMatchSig _ names ty -> completeSig ctx names ty
   SCCFunSig _ n literal -> sccSig ctx n literal
 

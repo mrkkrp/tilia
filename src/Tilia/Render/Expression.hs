@@ -85,7 +85,7 @@ exprBody ctx site here = \case
   HsIPVar _ (HsIPName n) -> txt "?" <> outputable n
   HsOverLit _ v -> outputable (ol_val v)
   HsLit _ lit -> hsLit lit
-  HsLam _ variant' mg -> lambda ctx site variant' (ExprBody ctx) mg
+  HsLam ann variant' mg -> lambda ctx site ann variant' (ExprBody ctx) mg
   HsApp _ f x -> application ctx site f x
   HsAppType at' e a ->
     hsExprIn ctx (leftmost site) e
@@ -138,7 +138,7 @@ exprBody ctx site here = \case
     (if siteFollowed site then broken else id) $
       indent
         (underSite site)
-        (refAt (spanOf ifToken) (txt "if"))
+        (keywordAt (spanOf ifToken) "if")
         (break <> sepBy break (fmap alternative (NE.toList guards)))
     where
       alternative =
@@ -782,18 +782,24 @@ stmtBody ctx site mkBody = \case
     error "Tilia: ParStmt should have been unpacked"
   TransStmt{..} -> layoutFrom ctx own $ case (trS_form, trS_by) of
     (ThenForm, Nothing) ->
-      txt "then" >+> break <> hsExpr ctx trS_using
+      then' >+> break <> hsExpr ctx trS_using
     (ThenForm, Just e) ->
-      (txt "then" >+> break <> hsExpr ctx trS_using)
+      (then' >+> break <> hsExpr ctx trS_using)
         <> break
-        <> (txt "by" >+> break <> hsExpr ctx e)
+        <> (by >+> break <> hsExpr ctx e)
     (GroupForm, Nothing) ->
-      txt "then group using" >+> break <> hsExpr ctx trS_using
+      (then' <> space <> group <> space <> using)
+        >+> break
+          <> hsExpr ctx trS_using
     (GroupForm, Just e) ->
-      (txt "then group by" >+> break <> hsExpr ctx e)
+      (then' <> space <> group <> space <> by >+> break <> hsExpr ctx e)
         <> break
-        <> (txt "using" >+> break <> hsExpr ctx trS_using)
+        <> (using >+> break <> hsExpr ctx trS_using)
     where
+      then' = keywordAt (spanOf (ats_then trS_ext)) "then"
+      group = keywordAt (spanOf =<< ats_group trS_ext) "group"
+      by = keywordAt (spanOf =<< ats_by trS_ext) "by"
+      using = keywordAt (spanOf =<< ats_using trS_ext) "using"
       own =
         spanOf (ats_then trS_ext) <> spanOf trS_using <> foldMap spanOf trS_by
   RecStmt{..} ->
@@ -950,6 +956,8 @@ lambda ::
   Ctx ->
   -- | Where it stands.
   Site ->
+  -- | Where its keyword was written.
+  EpAnnLam ->
   -- | Which of the three spellings.
   HsLamVariant ->
   -- | Each body, as the alternatives hand it on.
@@ -957,12 +965,12 @@ lambda ::
   -- | The alternatives.
   MatchGroup GhcPs (LocatedA body) ->
   Doc
-lambda ctx site variant' mkBody mg = case keyword of
+lambda ctx site ann variant' mkBody mg = case keyword of
   Nothing -> matchGroup ctx (siteBracing site) mkBody LambdaStyle mg
   Just kw ->
     indent
       (underSite site)
-      (txt kw)
+      (keywordAt (spanOf (epl_lambda ann) <> spanOf (epl_case ann)) kw)
       ( break
           <> matchGroup ctx (siteBracing site) mkBody LambdaCaseStyle mg
       )
@@ -1148,7 +1156,7 @@ cmdBody ctx site = \case
     hsCmd ctx site{siteFollowed = True} cmd
       >+> break
         <> hsExprIn ctx (withBracing (siteBracing site) plainSite) e
-  HsCmdLam _ variant' mg -> lambda ctx site variant' (CmdBody ctx) mg
+  HsCmdLam ann variant' mg -> lambda ctx site ann variant' (CmdBody ctx) mg
   HsCmdPar tokens c ->
     bracketWith
       (closingFor site)
@@ -1665,7 +1673,9 @@ patSynBind ctx PSB{..} =
         ExplicitBidirectional mg ->
           rhs "<-"
             <> break
-            <> ( txt "where"
+            <> ( keywordAt
+                   (spanOf (al_rest (anns (getLoc (mg_alts mg)))))
+                   "where"
                    >+> break
                      <> matchGroup
                        ctx

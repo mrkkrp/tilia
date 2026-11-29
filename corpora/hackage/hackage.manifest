@@ -102,7 +102,7 @@ formatted       9d30f16474b3  Agda-2.8.0/src/full/Agda/Syntax/Abstract/Name.hs
 formatted       1c79078a5fb9  Agda-2.8.0/src/full/Agda/Syntax/Abstract/Pattern.hs
 formatted       8316d8428308  Agda-2.8.0/src/full/Agda/Syntax/Abstract/PatternSynonyms.hs
 formatted       e3dd5c96d23b  Agda-2.8.0/src/full/Agda/Syntax/Abstract/Pretty.hs
-formatted       15e6dcbe6c48  Agda-2.8.0/src/full/Agda/Syntax/Abstract/UsedNames.hs
+formatted       f8d4c077cefe  Agda-2.8.0/src/full/Agda/Syntax/Abstract/UsedNames.hs
 formatted       bf6215d3331a  Agda-2.8.0/src/full/Agda/Syntax/Abstract/Views.hs
 formatted       026f0e0360c1  Agda-2.8.0/src/full/Agda/Syntax/Builtin.hs
 formatted       a37d88e45a8a  Agda-2.8.0/src/full/Agda/Syntax/Common.hs
@@ -120,7 +120,7 @@ formatted       7e1f7f1b450f  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Fixity.hs
 formatted       2b367fb2a26b  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Generic.hs
 formatted       781460305ee7  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Glyph.hs
 formatted       f7413daeeabe  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Name.hs
-formatted       8e988e9085bb  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Operators.hs
+formatted       3ae6f99075ed  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Operators.hs
 formatted       ac8e63360955  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Operators/Parser.hs
 formatted       6c8b6ee138eb  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Operators/Parser/Monad.hs
 formatted       179a62f15f49  Agda-2.8.0/src/full/Agda/Syntax/Concrete/Pattern.hs
@@ -296,7 +296,7 @@ formatted       8b66f8b237b0  Agda-2.8.0/src/full/Agda/TypeChecking/Primitive/Cu
 formatted       bbe25517c1d2  Agda-2.8.0/src/full/Agda/TypeChecking/ProjectionLike.hs
 formatted       87b81152c03b  Agda-2.8.0/src/full/Agda/TypeChecking/ProjectionLike.hs-boot
 formatted       1ace04f0e602  Agda-2.8.0/src/full/Agda/TypeChecking/Quote.hs
-formatted       e749acff5966  Agda-2.8.0/src/full/Agda/TypeChecking/ReconstructParameters.hs
+formatted       6373a6881964  Agda-2.8.0/src/full/Agda/TypeChecking/ReconstructParameters.hs
 formatted       4260bd504170  Agda-2.8.0/src/full/Agda/TypeChecking/RecordPatterns.hs
 formatted       11eb5efc6614  Agda-2.8.0/src/full/Agda/TypeChecking/Records.hs
 formatted       7ad52225967c  Agda-2.8.0/src/full/Agda/TypeChecking/Records.hs-boot
@@ -349,7 +349,7 @@ formatted       1189e3723b09  Agda-2.8.0/src/full/Agda/TypeChecking/SizedTypes/S
 formatted       5e614cb16dfb  Agda-2.8.0/src/full/Agda/TypeChecking/SizedTypes/Utils.hs
 formatted       ea3f7a6a4738  Agda-2.8.0/src/full/Agda/TypeChecking/SizedTypes/WarshallSolver.hs
 formatted       9039331a3711  Agda-2.8.0/src/full/Agda/TypeChecking/Sort.hs
-formatted       5f44bc6f6bc5  Agda-2.8.0/src/full/Agda/TypeChecking/Substitute.hs
+formatted       14ab4a2b0d65  Agda-2.8.0/src/full/Agda/TypeChecking/Substitute.hs
 formatted       c0b948d8c61d  Agda-2.8.0/src/full/Agda/TypeChecking/Substitute/Class.hs
 formatted       121fac7e8df6  Agda-2.8.0/src/full/Agda/TypeChecking/Substitute/DeBruijn.hs
 formatted       7d6a2bef585a  Agda-2.8.0/src/full/Agda/TypeChecking/SyntacticEquality.hs
@@ -551,7 +551,7 @@ formatted       e048ffa25767  aeson-2.3.1.0/src/Data/Aeson/Internal/Prelude.hs
 formatted       67fdf321a62f  aeson-2.3.1.0/src/Data/Aeson/Internal/Scientific.hs
 formatted       d5ed81ee3591  aeson-2.3.1.0/src/Data/Aeson/Internal/TH.hs
 formatted       41288cb193ed  aeson-2.3.1.0/src/Data/Aeson/Internal/Text.hs
-formatted       e5402377d82a  aeson-2.3.1.0/src/Data/Aeson/Internal/Unescape.hs
+formatted       194150b05ec6  aeson-2.3.1.0/src/Data/Aeson/Internal/Unescape.hs
 formatted       b15fcfbf6133  aeson-2.3.1.0/src/Data/Aeson/Internal/UnescapeFromText.hs
 formatted       1052e9d7d311  aeson-2.3.1.0/src/Data/Aeson/Key.hs
 formatted       860a9be834b2  aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs

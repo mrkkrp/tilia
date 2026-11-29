@@ -153,9 +153,16 @@ occurrence :: OccName -> Doc
 occurrence = txt . T.pack . occNameString
 
 -- | The name in a module header, with the keyword that introduces it.
-moduleHeadName :: Ctx -> ModuleName -> Doc
-moduleHeadName ctx mname =
-  txt keyword <> space <> outputable mname
+moduleHeadName ::
+  -- | The context.
+  Ctx ->
+  -- | Where the keyword was written.
+  Maybe Span ->
+  -- | The name.
+  LocatedA ModuleName ->
+  Doc
+moduleHeadName ctx keywordSpan mname =
+  keywordAt keywordSpan keyword <> space <> at ctx mname outputable
   where
     keyword = case ctxSourceType ctx of
       ModuleSource -> "module"
