@@ -383,7 +383,7 @@ formatted       2a9a6f8c52b8  Agda-2.8.0/src/full/Agda/Utils/Float.hs
 formatted       c532c30220fd  Agda-2.8.0/src/full/Agda/Utils/Function.hs
 formatted       ab684f7003c1  Agda-2.8.0/src/full/Agda/Utils/Functor.hs
 formatted       394e3a8d2938  Agda-2.8.0/src/full/Agda/Utils/GetOpt.hs
-formatted       e880be36b071  Agda-2.8.0/src/full/Agda/Utils/Graph/AdjacencyMap/Unidirectional.hs
+formatted       13ad2b99d0e1  Agda-2.8.0/src/full/Agda/Utils/Graph/AdjacencyMap/Unidirectional.hs
 formatted       f94a2c1fbc52  Agda-2.8.0/src/full/Agda/Utils/Graph/TopSort.hs
 formatted       5170f5f19eb9  Agda-2.8.0/src/full/Agda/Utils/Hash.hs
 formatted       77f500da778b  Agda-2.8.0/src/full/Agda/Utils/HashTable.hs
@@ -494,7 +494,7 @@ formatted       fd5f6a30f8df  QuickCheck-2.18.0.0/tests/WithProgress.hs
 formatted       39b49c32183c  ShellCheck-0.11.0/shellcheck.hs
 formatted       2431cd28fa3c  ShellCheck-0.11.0/src/ShellCheck/AST.hs
 formatted       71e71a1b4060  ShellCheck-0.11.0/src/ShellCheck/ASTLib.hs
-formatted       4a879eb1d620  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
+formatted       aa1a3838d268  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
 formatted       b1aa0d5d99af  ShellCheck-0.11.0/src/ShellCheck/Analyzer.hs
 formatted       f4983ecf52b6  ShellCheck-0.11.0/src/ShellCheck/AnalyzerLib.hs
 formatted       00d3b3161769  ShellCheck-0.11.0/src/ShellCheck/CFG.hs
@@ -1485,7 +1485,7 @@ formatted       fcdf76bb1401  brittany-0.14.0.2/source/library/Language/Haskell/
 formatted       189669d58d17  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/ParseModule.hs
 formatted       79e767ee3e91  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Prelude.hs
 formatted       17d210fc06cd  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/PreludeUtils.hs
-formatted       72b07b175f56  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Alt.hs
+formatted       ffac7a0af3fb  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Alt.hs
 formatted       533774d6a2e6  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Columns.hs
 formatted       c61b5e2d6a72  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Floating.hs
 formatted       02dca655c839  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Indent.hs
@@ -1998,7 +1998,7 @@ formatted       c9e858d3a9de  esqueleto-3.6.0.3/src/Database/Esqueleto/PostgreSQ
 formatted       ec0e9182e059  esqueleto-3.6.0.3/src/Database/Esqueleto/PostgreSQL/JSON/Instances.hs
 formatted       ba76e53e832d  esqueleto-3.6.0.3/src/Database/Esqueleto/Record.hs
 formatted       167fa1cef38a  esqueleto-3.6.0.3/src/Database/Esqueleto/SQLite.hs
-formatted       556a5e6bd52f  esqueleto-3.6.0.3/test/Common/Record.hs
+formatted       a2c26e696f4a  esqueleto-3.6.0.3/test/Common/Record.hs
 formatted       86b1bd817b8c  esqueleto-3.6.0.3/test/Common/Test.hs
 formatted       55b316d9bbe0  esqueleto-3.6.0.3/test/Common/Test/CTE.hs
 formatted       4aca3ba95697  esqueleto-3.6.0.3/test/Common/Test/Import.hs
@@ -2816,7 +2816,7 @@ formatted       2ff1274b36cc  idris-1.3.4/src/IRTS/Simplified.hs
 formatted       15dce8aa119e  idris-1.3.4/src/IRTS/System.hs
 formatted       8982c567e5cb  idris-1.3.4/src/Idris/ASTUtils.hs
 formatted       cb3de0e702ad  idris-1.3.4/src/Idris/AbsSyntax.hs
-formatted       e559de1e00e5  idris-1.3.4/src/Idris/AbsSyntaxTree.hs
+formatted       b38da18e3376  idris-1.3.4/src/Idris/AbsSyntaxTree.hs
 formatted       7a9bdee823f9  idris-1.3.4/src/Idris/Apropos.hs
 formatted       2d06c142da99  idris-1.3.4/src/Idris/CaseSplit.hs
 formatted       c59ff53ade33  idris-1.3.4/src/Idris/Chaser.hs
@@ -2840,9 +2840,9 @@ formatted       7a5c564b9243  idris-1.3.4/src/Idris/Coverage.hs
 formatted       ed5fbae1936b  idris-1.3.4/src/Idris/DSL.hs
 formatted       53d2a7dd2479  idris-1.3.4/src/Idris/DataOpts.hs
 formatted       8f602f7292c6  idris-1.3.4/src/Idris/DeepSeq.hs
-formatted       fef58af47240  idris-1.3.4/src/Idris/Delaborate.hs
+formatted       e2a0c2b0f8ed  idris-1.3.4/src/Idris/Delaborate.hs
 formatted       9e3f1076241a  idris-1.3.4/src/Idris/Directives.hs
-formatted       f4e548595109  idris-1.3.4/src/Idris/Docs.hs
+formatted       6ab5141c35dd  idris-1.3.4/src/Idris/Docs.hs
 formatted       910c8bbf5772  idris-1.3.4/src/Idris/Docstrings.hs
 formatted       b1dd4dfd6424  idris-1.3.4/src/Idris/Elab/AsPat.hs
 formatted       f98096a5b073  idris-1.3.4/src/Idris/Elab/Clause.hs
@@ -2890,7 +2890,7 @@ formatted       0ca6b36194c6  idris-1.3.4/src/Idris/Primitives.hs
 formatted       6735c48094f5  idris-1.3.4/src/Idris/ProofSearch.hs
 formatted       cae09c6b724c  idris-1.3.4/src/Idris/Prover.hs
 formatted       4bef8a3dda3c  idris-1.3.4/src/Idris/Providers.hs
-formatted       38eea6d733cd  idris-1.3.4/src/Idris/REPL.hs
+formatted       f6a3c2d50de8  idris-1.3.4/src/Idris/REPL.hs
 formatted       ee2dc7ad549d  idris-1.3.4/src/Idris/REPL/Browse.hs
 formatted       586418ee0cf6  idris-1.3.4/src/Idris/REPL/Commands.hs
 formatted       9f4dff7240d9  idris-1.3.4/src/Idris/REPL/Parser.hs
@@ -3276,8 +3276,8 @@ formatted       dca74121a5f0  pandoc-3.10.2/src/Text/Pandoc/Readers/DokuWiki.hs
 formatted       3dd599e73bb1  pandoc-3.10.2/src/Text/Pandoc/Readers/EPUB.hs
 formatted       6c738846e7c8  pandoc-3.10.2/src/Text/Pandoc/Readers/EndNote.hs
 formatted       79da7a04dca1  pandoc-3.10.2/src/Text/Pandoc/Readers/FB2.hs
-formatted       83d5259000ee  pandoc-3.10.2/src/Text/Pandoc/Readers/HTML.hs
-formatted       8e5735ba7b6e  pandoc-3.10.2/src/Text/Pandoc/Readers/HTML/Parsing.hs
+formatted       9591beb6e6aa  pandoc-3.10.2/src/Text/Pandoc/Readers/HTML.hs
+formatted       a2c40f5764b0  pandoc-3.10.2/src/Text/Pandoc/Readers/HTML/Parsing.hs
 formatted       2b3195c86782  pandoc-3.10.2/src/Text/Pandoc/Readers/HTML/Table.hs
 formatted       d02eee6a5e0a  pandoc-3.10.2/src/Text/Pandoc/Readers/HTML/TagCategories.hs
 formatted       46339685a35b  pandoc-3.10.2/src/Text/Pandoc/Readers/HTML/Types.hs
@@ -3300,7 +3300,7 @@ formatted       c4366f0401d5  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc.hs
 formatted       2427270f552f  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc/Lex.hs
 formatted       728f79b431ec  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc/Macros.hs
 formatted       1a3b54c227b9  pandoc-3.10.2/src/Text/Pandoc/Readers/Mdoc/Standards.hs
-formatted       b18c0ee6089b  pandoc-3.10.2/src/Text/Pandoc/Readers/MediaWiki.hs
+formatted       4126277efc65  pandoc-3.10.2/src/Text/Pandoc/Readers/MediaWiki.hs
 formatted       8c596dd45eeb  pandoc-3.10.2/src/Text/Pandoc/Readers/Metadata.hs
 formatted       7c6a47827a46  pandoc-3.10.2/src/Text/Pandoc/Readers/Muse.hs
 formatted       89c9a79747b3  pandoc-3.10.2/src/Text/Pandoc/Readers/Native.hs
@@ -3346,7 +3346,7 @@ formatted       1e5d773c9635  pandoc-3.10.2/src/Text/Pandoc/Readers/Txt2Tags.hs
 formatted       d9255edae325  pandoc-3.10.2/src/Text/Pandoc/Readers/Typst.hs
 formatted       4f93ff89c54f  pandoc-3.10.2/src/Text/Pandoc/Readers/Typst/Math.hs
 formatted       fb53e71c5ee0  pandoc-3.10.2/src/Text/Pandoc/Readers/Typst/Parsing.hs
-formatted       a6cb93ad02a6  pandoc-3.10.2/src/Text/Pandoc/Readers/Vimwiki.hs
+formatted       6102404b14d2  pandoc-3.10.2/src/Text/Pandoc/Readers/Vimwiki.hs
 formatted       57e0ee4018dc  pandoc-3.10.2/src/Text/Pandoc/Readers/XML.hs
 formatted       d965564304e1  pandoc-3.10.2/src/Text/Pandoc/Readers/Xlsx.hs
 formatted       a932d1554b0d  pandoc-3.10.2/src/Text/Pandoc/Readers/Xlsx/Cells.hs
@@ -3380,7 +3380,7 @@ formatted       b6847b220c15  pandoc-3.10.2/src/Text/Pandoc/Writers/ConTeXt.hs
 formatted       9e64ca3d36f5  pandoc-3.10.2/src/Text/Pandoc/Writers/CslJson.hs
 formatted       b8dba8541361  pandoc-3.10.2/src/Text/Pandoc/Writers/Djot.hs
 formatted       edc9b3bf1279  pandoc-3.10.2/src/Text/Pandoc/Writers/DocBook.hs
-formatted       7b156d417d91  pandoc-3.10.2/src/Text/Pandoc/Writers/Docx.hs
+formatted       595704fd8419  pandoc-3.10.2/src/Text/Pandoc/Writers/Docx.hs
 formatted       cf69cf8e96b1  pandoc-3.10.2/src/Text/Pandoc/Writers/Docx/OpenXML.hs
 formatted       05b164f88151  pandoc-3.10.2/src/Text/Pandoc/Writers/Docx/StyleMap.hs
 formatted       254bced121a8  pandoc-3.10.2/src/Text/Pandoc/Writers/Docx/Table.hs
@@ -3405,7 +3405,7 @@ formatted       e89e979a29e1  pandoc-3.10.2/src/Text/Pandoc/Writers/LaTeX/Lang.h
 formatted       8c164dd5cc9c  pandoc-3.10.2/src/Text/Pandoc/Writers/LaTeX/Notes.hs
 formatted       292bc843d54c  pandoc-3.10.2/src/Text/Pandoc/Writers/LaTeX/Table.hs
 formatted       96fa35e040a3  pandoc-3.10.2/src/Text/Pandoc/Writers/LaTeX/Types.hs
-formatted       ad46402b76a9  pandoc-3.10.2/src/Text/Pandoc/Writers/LaTeX/Util.hs
+formatted       233f0e56314a  pandoc-3.10.2/src/Text/Pandoc/Writers/LaTeX/Util.hs
 formatted       a801346968ca  pandoc-3.10.2/src/Text/Pandoc/Writers/Man.hs
 formatted       9972a8b4e3d3  pandoc-3.10.2/src/Text/Pandoc/Writers/Markdown.hs
 formatted       d04a41af8454  pandoc-3.10.2/src/Text/Pandoc/Writers/Markdown/Inline.hs
@@ -3414,7 +3414,7 @@ formatted       12c093fd1e0a  pandoc-3.10.2/src/Text/Pandoc/Writers/Markdown/Typ
 formatted       aec5b0f5293f  pandoc-3.10.2/src/Text/Pandoc/Writers/Math.hs
 formatted       730dd7eead10  pandoc-3.10.2/src/Text/Pandoc/Writers/MediaWiki.hs
 formatted       08a16269016d  pandoc-3.10.2/src/Text/Pandoc/Writers/Ms.hs
-formatted       0836579ec7a3  pandoc-3.10.2/src/Text/Pandoc/Writers/Muse.hs
+formatted       827778c0f628  pandoc-3.10.2/src/Text/Pandoc/Writers/Muse.hs
 formatted       b39b25f4e8c1  pandoc-3.10.2/src/Text/Pandoc/Writers/Native.hs
 formatted       94cc262b663e  pandoc-3.10.2/src/Text/Pandoc/Writers/ODT.hs
 formatted       31cfb11439af  pandoc-3.10.2/src/Text/Pandoc/Writers/OOXML.hs
@@ -3422,7 +3422,7 @@ formatted       f1fb2c221789  pandoc-3.10.2/src/Text/Pandoc/Writers/OPML.hs
 formatted       fe40ce38c8b8  pandoc-3.10.2/src/Text/Pandoc/Writers/OpenDocument.hs
 formatted       0b7105c44505  pandoc-3.10.2/src/Text/Pandoc/Writers/Org.hs
 formatted       b8a09a65662a  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint.hs
-formatted       e389d0dd0956  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint/Output.hs
+formatted       9fcd34707399  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint/Output.hs
 formatted       e26f85f372e1  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint/Presentation.hs
 formatted       8182633adc1b  pandoc-3.10.2/src/Text/Pandoc/Writers/RST.hs
 formatted       ea4264045a19  pandoc-3.10.2/src/Text/Pandoc/Writers/RTF.hs
@@ -3552,7 +3552,7 @@ formatted       4c8d2a95f361  persistent-2.18.1.0/Database/Persist/Class/Persist
 formatted       7443ef7597f0  persistent-2.18.1.0/Database/Persist/Class/PersistField.hs
 formatted       70a476904eb3  persistent-2.18.1.0/Database/Persist/Class/PersistQuery.hs
 formatted       79574cf50fbb  persistent-2.18.1.0/Database/Persist/Class/PersistStore.hs
-formatted       536ba3c9abe8  persistent-2.18.1.0/Database/Persist/Class/PersistUnique.hs
+formatted       338484a2c159  persistent-2.18.1.0/Database/Persist/Class/PersistUnique.hs
 formatted       8411f5f4d556  persistent-2.18.1.0/Database/Persist/Compatible.hs
 formatted       b8aa053ba3e7  persistent-2.18.1.0/Database/Persist/Compatible/TH.hs
 formatted       8271ddf9b011  persistent-2.18.1.0/Database/Persist/Compatible/Types.hs
@@ -3563,7 +3563,7 @@ formatted       ab8743cef9ef  persistent-2.18.1.0/Database/Persist/FieldDef/Inte
 formatted       af58f8fe6178  persistent-2.18.1.0/Database/Persist/ImplicitIdDef.hs
 formatted       85a3d6cbc6c3  persistent-2.18.1.0/Database/Persist/ImplicitIdDef/Internal.hs
 formatted       322b536a4871  persistent-2.18.1.0/Database/Persist/Names.hs
-formatted       4ba7b3a90e11  persistent-2.18.1.0/Database/Persist/PersistValue.hs
+formatted       9a9a625620ba  persistent-2.18.1.0/Database/Persist/PersistValue.hs
 formatted       3b8981721873  persistent-2.18.1.0/Database/Persist/Quasi.hs
 formatted       50ce9dc3f2f1  persistent-2.18.1.0/Database/Persist/Quasi/Internal.hs
 formatted       050bad6b1510  persistent-2.18.1.0/Database/Persist/Quasi/Internal/ModelParser.hs
@@ -3672,7 +3672,7 @@ formatted       4a547dec3a41  postgrest-9.0.1/src/PostgREST/Query/Statements.hs
 formatted       7d83276a4311  postgrest-9.0.1/src/PostgREST/RangeQuery.hs
 formatted       6427d974a933  postgrest-9.0.1/src/PostgREST/Request/ApiRequest.hs
 formatted       25e2f3363ef8  postgrest-9.0.1/src/PostgREST/Request/DbRequestBuilder.hs
-formatted       b4b2c133d9fb  postgrest-9.0.1/src/PostgREST/Request/Parsers.hs
+formatted       ed1ab405ee20  postgrest-9.0.1/src/PostgREST/Request/Parsers.hs
 formatted       754179bb774e  postgrest-9.0.1/src/PostgREST/Request/Preferences.hs
 formatted       24779449465c  postgrest-9.0.1/src/PostgREST/Request/Types.hs
 formatted       17c1a18cfc8c  postgrest-9.0.1/src/PostgREST/Unix.hs
@@ -3851,7 +3851,7 @@ formatted       f116b5c05c7d  purescript-0.15.15/src/Language/PureScript/Ide/Ree
 formatted       14452803577b  purescript-0.15.15/src/Language/PureScript/Ide/SourceFile.hs
 formatted       45ac85955c04  purescript-0.15.15/src/Language/PureScript/Ide/State.hs
 formatted       9ae78da2404d  purescript-0.15.15/src/Language/PureScript/Ide/Types.hs
-formatted       565aa9d211cf  purescript-0.15.15/src/Language/PureScript/Ide/Usage.hs
+formatted       e1ebc30140de  purescript-0.15.15/src/Language/PureScript/Ide/Usage.hs
 formatted       de2bbf4ad12d  purescript-0.15.15/src/Language/PureScript/Ide/Util.hs
 formatted       e8a70597dd72  purescript-0.15.15/src/Language/PureScript/Interactive.hs
 formatted       d01a40e60d32  purescript-0.15.15/src/Language/PureScript/Interactive/Completion.hs
@@ -3937,7 +3937,7 @@ formatted       b37fdc97a5d4  purescript-0.15.15/tests/Language/PureScript/Ide/T
 formatted       5b34c60252ac  purescript-0.15.15/tests/Language/PureScript/Ide/UsageSpec.hs
 formatted       b52aea5d4f3d  purescript-0.15.15/tests/Main.hs
 formatted       ed333c67c3b1  purescript-0.15.15/tests/PscIdeSpec.hs
-formatted       775fbe0fe76f  purescript-0.15.15/tests/TestAst.hs
+formatted       a35c30f4348a  purescript-0.15.15/tests/TestAst.hs
 formatted       8fb61d443f83  purescript-0.15.15/tests/TestCompiler.hs
 formatted       f828082380c6  purescript-0.15.15/tests/TestCoreFn.hs
 formatted       42ee862e6dbf  purescript-0.15.15/tests/TestCst.hs
@@ -4239,10 +4239,10 @@ formatted       246ec28e1830  servant-0.20.3.0/src/Servant/Types/SourceT.hs
 formatted       8c53a8e0c4e9  servant-0.20.3.0/test/Servant/API/ContentTypesSpec.hs
 formatted       66a1917bbe3e  servant-0.20.3.0/test/Servant/API/ResponseHeadersSpec.hs
 formatted       8b1bd008fd01  servant-0.20.3.0/test/Servant/API/StreamSpec.hs
-formatted       6051920bfc5c  servant-0.20.3.0/test/Servant/LinksSpec.hs
+formatted       e4d6731cd772  servant-0.20.3.0/test/Servant/LinksSpec.hs
 formatted       2fbd14b119a4  servant-0.20.3.0/test/Spec.hs
 formatted       e865ae48f11b  servant-server-0.20.3.0/Setup.hs
-formatted       d7d92d13cc9f  servant-server-0.20.3.0/example/greet.hs
+formatted       f8e09bce370c  servant-server-0.20.3.0/example/greet.hs
 formatted       6c49b4364650  servant-server-0.20.3.0/src/Servant.hs
 formatted       bef7e1fdeba3  servant-server-0.20.3.0/src/Servant/Server.hs
 formatted       0105b86e1d64  servant-server-0.20.3.0/src/Servant/Server/Experimental/Auth.hs
@@ -4264,15 +4264,15 @@ formatted       8e178eac7168  servant-server-0.20.3.0/src/Servant/Server/UVerb.h
 formatted       d43150f68994  servant-server-0.20.3.0/src/Servant/Utils/StaticFiles.hs
 formatted       9592f96130b1  servant-server-0.20.3.0/test/Servant/ArbitraryMonadServerSpec.hs
 formatted       3255e48e4afc  servant-server-0.20.3.0/test/Servant/HoistSpec.hs
-formatted       9ec4bc47639a  servant-server-0.20.3.0/test/Servant/Server/ErrorSpec.hs
+formatted       a868a4e62c1c  servant-server-0.20.3.0/test/Servant/Server/ErrorSpec.hs
 formatted       d5132be4b1b1  servant-server-0.20.3.0/test/Servant/Server/Internal/ContextSpec.hs
 formatted       7c0a444b3554  servant-server-0.20.3.0/test/Servant/Server/Internal/RoutingApplicationSpec.hs
-formatted       a38e4b8a18e7  servant-server-0.20.3.0/test/Servant/Server/RouterSpec.hs
+formatted       07d6fee8f79c  servant-server-0.20.3.0/test/Servant/Server/RouterSpec.hs
 formatted       bc26d42f0c9a  servant-server-0.20.3.0/test/Servant/Server/StaticFilesSpec.hs
 formatted       20ba4027bc68  servant-server-0.20.3.0/test/Servant/Server/StreamingSpec.hs
-formatted       f2f733e1305a  servant-server-0.20.3.0/test/Servant/Server/UsingContextSpec.hs
+formatted       817dcb40fae6  servant-server-0.20.3.0/test/Servant/Server/UsingContextSpec.hs
 formatted       7e0ade1ccb48  servant-server-0.20.3.0/test/Servant/Server/UsingContextSpec/TestCombinators.hs
-formatted       152084123b66  servant-server-0.20.3.0/test/Servant/ServerSpec.hs
+formatted       78cad2983611  servant-server-0.20.3.0/test/Servant/ServerSpec.hs
 formatted       2fbd14b119a4  servant-server-0.20.3.0/test/Spec.hs
 formatted       e865ae48f11b  shake-0.19.9/Setup.hs
 formatted       99d6aa77ded4  shake-0.19.9/docs/manual/Shakefile.hs
@@ -4442,7 +4442,7 @@ formatted       8601a284cf72  stack-9.9.9/src/Stack/Build/Types.hs
 formatted       9480ce0d18ed  stack-9.9.9/src/Stack/BuildPlan.hs
 formatted       fc59468827fd  stack-9.9.9/src/Stack/Config.hs
 formatted       5ed0ed47730d  stack-9.9.9/src/Stack/Constants.hs
-formatted       d1161e4b7368  stack-9.9.9/src/Stack/Docker.hs
+formatted       7ecc2e6d6a1d  stack-9.9.9/src/Stack/Docker.hs
 formatted       8a93e8d7e9fc  stack-9.9.9/src/Stack/Docker/GlobalDB.hs
 formatted       7a8ae911c26e  stack-9.9.9/src/Stack/Dot.hs
 formatted       004dc989b34b  stack-9.9.9/src/Stack/Exec.hs
@@ -4581,8 +4581,8 @@ formatted       d71d272f220f  swagger2-2.9.1/src/Data/Swagger.hs
 formatted       a93d5941b687  swagger2-2.9.1/src/Data/Swagger/Declare.hs
 formatted       65ac5578477d  swagger2-2.9.1/src/Data/Swagger/Internal.hs
 formatted       11d7b862d89b  swagger2-2.9.1/src/Data/Swagger/Internal/AesonUtils.hs
-formatted       450e2599ea7e  swagger2-2.9.1/src/Data/Swagger/Internal/ParamSchema.hs
-formatted       24bfc52c9400  swagger2-2.9.1/src/Data/Swagger/Internal/Schema.hs
+formatted       443146f7c925  swagger2-2.9.1/src/Data/Swagger/Internal/ParamSchema.hs
+formatted       61049adcb403  swagger2-2.9.1/src/Data/Swagger/Internal/Schema.hs
 formatted       f724d15becf2  swagger2-2.9.1/src/Data/Swagger/Internal/Schema/Validation.hs
 formatted       0ebd5dfe130a  swagger2-2.9.1/src/Data/Swagger/Internal/TypeShape.hs
 formatted       e6760aa4eecc  swagger2-2.9.1/src/Data/Swagger/Internal/Utils.hs
@@ -5224,7 +5224,7 @@ formatted       1f556ad8e8a4  xmonad-0.18.1/tests/Properties/Focus.hs
 formatted       987828ad9770  xmonad-0.18.1/tests/Properties/GreedyView.hs
 formatted       97b2d04b0c76  xmonad-0.18.1/tests/Properties/Insert.hs
 formatted       0bc4273eba41  xmonad-0.18.1/tests/Properties/Layout/Full.hs
-formatted       8942aae84436  xmonad-0.18.1/tests/Properties/Layout/Tall.hs
+formatted       ef24fe4e11d6  xmonad-0.18.1/tests/Properties/Layout/Tall.hs
 formatted       7fd882b103b5  xmonad-0.18.1/tests/Properties/Screen.hs
 formatted       a84901059a9f  xmonad-0.18.1/tests/Properties/Shift.hs
 formatted       d6fbe0b0ce91  xmonad-0.18.1/tests/Properties/Stack.hs

@@ -55,6 +55,10 @@
 * A record that is a data declaration's only constructor is laid out as one
   of several is: lined up after an `=` that begins a line, with its braces
   one step in from it. [PR 581].
+* In a chain of operators broken over lines, a tighter chain written first
+  puts its operators a step further in than the looser ones after it where
+  a tighter chain follows one of them, as that chain does, unless a block
+  leads it. [PR 588].
 * Several layouts that did not parse, or that GHC read as another program,
   are no longer printed. [PR 428], [PR 522], [PR 548], [PR 549].
 
@@ -238,6 +242,7 @@
 [PR 579]: https://github.com/mrkkrp/tilia/pull/579
 [PR 581]: https://github.com/mrkkrp/tilia/pull/581
 [PR 582]: https://github.com/mrkkrp/tilia/pull/582
+[PR 588]: https://github.com/mrkkrp/tilia/pull/588
 
 ## Tilia 0.1.4.0
 

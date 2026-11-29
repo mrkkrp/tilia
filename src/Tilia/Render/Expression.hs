@@ -551,10 +551,15 @@ operatorChain ::
   (NonEmpty a, [LHsExpr GhcPs]) ->
   Doc
 operatorChain ctx outerSite mkBody isDo =
-  render False outerSite . uncurry (associate (fixityOf ctx))
+  render False 1 outerSite . uncurry (associate (fixityOf ctx))
   where
     hangs = bodyPlacement . mkBody plainSite
-    render afterOperator site = \case
+    -- A chain that is the first operand of another, a later operand of which
+    -- is a chain too, puts its operators a step further in than that chain's,
+    -- as the later one does. Not where that chain separates, as ($) does, so
+    -- that a pipeline keeps its shape, nor where a block leads it, as the
+    -- step would carry them onto its last line.
+    render afterOperator steps site = \case
       Operand e -> printBody (mkBody site e)
       chain@(Chain operands@(firstOne :| _) operators) ->
         layoutFrom ctx (chainSpan spanOf chain) $
@@ -574,15 +579,21 @@ operatorChain ctx outerSite mkBody isDo =
             | ledByDo operand = Normal
             | otherwise = chainPlacement hangs leader operand
           ledByDo = \case
-            Chain (Operand e :| _) _ -> doWithinAStep ctx isDo e
-            Chain (first :| _) _ -> ledByDo first
             Operand _ -> False
+            c -> doWithinAStep ctx isDo (firstOperand c)
+          firstSteps
+            | any isChain (NE.tail operands),
+              not (any (isSeparator . fixityOf ctx) operators),
+              hangs (firstOperand firstOne) /= Hanging =
+                steps + 1
+            | otherwise = steps
           laidOut trails bracing =
             let first' =
                   heldIf
                     (trails || leadingDo || placement == Hanging)
                     ( render
                         afterOperator
+                        firstSteps
                         ( followedBy
                             (listToMaybe operators)
                             (withBracing (firstBracing bracing) site)
@@ -591,7 +602,7 @@ operatorChain ctx outerSite mkBody isDo =
                     )
                 fromFirst =
                   indent
-                    (if leadingDo && not (siteInBlock site) then 0 else 1)
+                    (if leadingDo && not (siteInBlock site) then 0 else steps)
                     (ptr first')
                 pieces = links operands operators
              in ref first'
@@ -638,7 +649,7 @@ operatorChain ctx outerSite mkBody isDo =
                 rendered =
                   heldIf
                     ((trails || placement == Hanging) && not isLast)
-                    (render (not trails) operandSite operand)
+                    (render (not trails) 1 operandSite operand)
              in if trails
                   then
                     trailing (hsExpr ctx o)

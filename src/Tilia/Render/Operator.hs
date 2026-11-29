@@ -8,6 +8,8 @@ module Tilia.Render.Operator
     associate,
     chainSpan,
     links,
+    isChain,
+    firstOperand,
     lastOperand,
     isSeparator,
   )
@@ -138,6 +140,18 @@ chainSpan :: (a -> Maybe Span) -> OpChain a op -> Maybe Span
 chainSpan spanOfOperand = \case
   Operand x -> spanOfOperand x
   Chain xs _ -> foldMap (chainSpan spanOfOperand) xs
+
+-- | Is this a chain of operators rather than a lone operand?
+isChain :: OpChain a op -> Bool
+isChain = \case
+  Chain{} -> True
+  Operand _ -> False
+
+-- | The leftmost operand of a chain.
+firstOperand :: OpChain a op -> a
+firstOperand = \case
+  Operand x -> x
+  Chain xs _ -> firstOperand (NE.head xs)
 
 -- | The rightmost operand of a chain.
 lastOperand :: OpChain a op -> a

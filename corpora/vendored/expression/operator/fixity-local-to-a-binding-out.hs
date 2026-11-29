@@ -9,7 +9,7 @@ data Setting = Number Int | Switch Bool | Word String
 parsed :: String -> Maybe Setting
 parsed input =
   Number
-    <$> readMaybe input
+      <$> readMaybe input
     <!> Switch
       <$> readMaybe input
     <!> pure (Word input)
