@@ -468,7 +468,7 @@ data PlanComponent = PlanComponent
   }
   deriving (Eq, Ord, Show)
 
--- | A component as it would be written on the command line.
+-- | A component as a plan names it, after its package.
 spellPlanComponent :: PlanComponent -> Text
 spellPlanComponent c = pcPackage c <> ":" <> pcName c
 
