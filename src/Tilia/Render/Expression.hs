@@ -1099,10 +1099,12 @@ whereKeywordSpan =
     HsIPBinds EpAnn{anns = AnnList{al_rest}} _ -> locA al_rest
     EmptyLocalBinds _ -> noSrcSpan
 
--- | Does this @let@ or @where@ bind nothing at all?
-isEmptyLocalBinds :: HsLocalBinds GhcPs -> Bool
+-- | Is this a @where@ written with nothing under it?
+isEmptyLocalBinds ::
+  -- | The bindings.
+  HsLocalBinds GhcPs ->
+  Bool
 isEmptyLocalBinds = \case
-  EmptyLocalBinds _ -> True
   HsValBinds _ (ValBinds _ binds sigs) -> null binds && null sigs
   _ -> False
 
