@@ -51,6 +51,7 @@ import Tilia.Format
     newSession,
     planSourceFor,
   )
+import Tilia.Ignore (isIgnoredInProject)
 import Tilia.Palette (Color (Bad), Palette, paletteFor)
 import Tilia.Parser (ghcLibParserVersion)
 import Tilia.Run
@@ -117,11 +118,15 @@ formatComponents palette opts@Opts{..} target = do
       >>= either (dieFormatting palette) pure
   formatWith palette opts session (`runOver` files)
 
--- | Format the module read from standard input as the given file, and say
--- what became of it, together with the module as it was read.
+-- | Format the module read from standard input as the given file, unless
+-- the project's @.tiliaignore@ files exclude it, and say what became of it,
+-- together with the module as it was read.
 formatStdin ::
+  -- | The palette of standard error.
   Palette ->
+  -- | The command line options.
   Opts ->
+  -- | The file.
   FilePath ->
   IO (Text, [(FilePath, Outcome)])
 formatStdin palette opts@Opts{..} file = do
@@ -129,20 +134,26 @@ formatStdin palette opts@Opts{..} file = do
   case asUtf8 input of
     Left why -> pure ("", [(file, Failed (Unreadable file why))])
     Right before -> do
+      excluded <-
+        maybe (pure False) ((`isIgnoredInProject` file) . prPath)
+          =<< findProjectRoot file
       outcomes <-
-        editorSession
-          file
-          optBuildPlan
-          optUseCache
-          optDownload
-          optCheckAst
-          optCheckIdempotence
-          optDebugFixity
-          >>= \case
-            Left e -> pure [(file, Failed e)]
-            Right session ->
-              formatWith palette opts session $ \s ->
-                pure . (file,) <$> formatBuffer s file before
+        if excluded
+          then pure [(file, Unchanged)]
+          else
+            editorSession
+              file
+              optBuildPlan
+              optUseCache
+              optDownload
+              optCheckAst
+              optCheckIdempotence
+              optDebugFixity
+              >>= \case
+                Left e -> pure [(file, Failed e)]
+                Right session ->
+                  formatWith palette opts session $ \s ->
+                    pure . (file,) <$> formatBuffer s file before
       pure (before, outcomes)
 
 -- | Format with a session and print how it settled fixities, counting a
