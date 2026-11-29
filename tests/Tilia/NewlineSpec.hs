@@ -26,7 +26,9 @@ spec = do
       setNewlineStyle Lf "a\r\nb\r\n" `shouldBe` "a\nb\n"
 
     it "can be told to set the style already there, and change nothing" $
-      fmap (\(style, t) -> setNewlineStyle style t) [(CrLf, "a\r\nb\r\n"), (Lf, "a\nb\n")]
+      fmap
+        (\(style, t) -> setNewlineStyle style t)
+        [(CrLf, "a\r\nb\r\n"), (Lf, "a\nb\n")]
         `shouldBe` ["a\r\nb\r\n", "a\nb\n"]
 
     it "brings a text whose endings disagree to one of them" $ do
@@ -42,7 +44,9 @@ spec = do
         `shouldBe` ["module A where", "module A where"]
 
     it "takes a text out and back unchanged, whichever style it began in" $
-      [setNewlineStyle style (setNewlineStyle Lf t) | (style, t) <- [(CrLf, crlf), (Lf, lf)]]
+      [ setNewlineStyle style (setNewlineStyle Lf t)
+      | (style, t) <- [(CrLf, crlf), (Lf, lf)]
+      ]
         `shouldBe` [crlf, lf]
   where
     crlf = "module A where\r\n\r\nf :: Int\r\n"

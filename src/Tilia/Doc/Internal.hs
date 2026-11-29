@@ -749,9 +749,15 @@ go env = \case
                 }
         steps =
           [ [directive type' ("#" <> guard'), alternative taken]
-          | (type', guard', (_, taken)) <- zip3 (CppDirectiveOpens : repeat CppDirectiveContinues) guards branches
+          | (type', guard', (_, taken)) <-
+              zip3
+                (CppDirectiveOpens : repeat CppDirectiveContinues)
+                guards
+                branches
           ]
-            <> [ [directive CppDirectiveContinues ("#else" <> afterElse), alternative fallback]
+            <> [ [ directive CppDirectiveContinues ("#else" <> afterElse),
+                   alternative fallback
+                 ]
                | not (printsNothing fallback && T.null afterElse)
                ]
             <> [[directive CppDirectiveCloses ("#endif" <> afterEndif)]]

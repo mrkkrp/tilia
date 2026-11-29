@@ -1277,7 +1277,10 @@ settlesEverything established =
 -- of a name unsettled.
 unsettledThrough :: Established -> (Namespace, OpName) -> [[Text]]
 unsettledThrough established name =
-  [chain | (chain, names) <- Map.toList (establishedUnsettled established), Set.member name names]
+  [ chain
+  | (chain, names) <- Map.toList (establishedUnsettled established),
+    Set.member name names
+  ]
     <> [ chain
        | Set.notMember name (certainNames (establishedCertain established)),
          chain <- Set.toList (establishedUntold established)

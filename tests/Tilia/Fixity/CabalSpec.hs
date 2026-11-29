@@ -220,7 +220,10 @@ spec = do
       textOf
         "."
         "Parser"
-        [("t-0/Parser.lhs", "A parser.\n\n> module Parser where\n>\n#if A\n> f = 1\n#endif\n")]
+        [ ( "t-0/Parser.lhs",
+            "A parser.\n\n> module Parser where\n>\n#if A\n> f = 1\n#endif\n"
+          )
+        ]
         `shouldBe` Just "\n\n  module Parser where\n \n#if A\n  f = 1\n#endif\n"
 
     it "is the code of a literate module written in code blocks" $
@@ -268,7 +271,8 @@ spec = do
         `shouldSatisfy` Set.notMember LambdaCase
 
     it "takes one back that the .cabal turns off" $
-      extensions "library\n  default-extensions: ImplicitPrelude, NoImplicitPrelude\n"
+      extensions
+        "library\n  default-extensions: ImplicitPrelude, NoImplicitPrelude\n"
         `shouldSatisfy` Set.notMember ImplicitPrelude
 
     it "starts from what the language edition puts in force" $ do

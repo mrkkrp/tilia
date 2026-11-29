@@ -21,7 +21,8 @@ spec :: Spec
 spec = do
   describe "what a module declares" $ do
     it "reads a fixity line" $
-      declares "exports:\n  !\n  !?\n  \\\\\nfixities infixl 9 !, infixl 9 !?, infixl 9 \\\\\n"
+      declares
+        "exports:\n  !\n  !?\n  \\\\\nfixities infixl 9 !, infixl 9 !?, infixl 9 \\\\\n"
         `shouldBe` [ (OpName "!", Fixity LeftAssoc 9),
                      (OpName "!?", Fixity LeftAssoc 9),
                      (OpName "\\\\", Fixity LeftAssoc 9)
@@ -42,7 +43,8 @@ spec = do
                    ]
 
     it "reads every direction, and a name used in backticks" $
-      declares "exports:\n  div\n  ===\n  .&&.\nfixities infixl 7 div, infix 4 ===, infixr 1 .&&.\n"
+      declares
+        "exports:\n  div\n  ===\n  .&&.\nfixities infixl 7 div, infix 4 ===, infixr 1 .&&.\n"
         `shouldBe` [ (OpName ".&&.", Fixity RightAssoc 1),
                      (OpName "===", Fixity NoAssoc 4),
                      (OpName "div", Fixity LeftAssoc 7)
@@ -59,7 +61,8 @@ spec = do
                    ]
 
     it "passes over an entry it cannot read, and keeps the rest" $
-      declares "exports:\n  ?\n  !\nfixities infixl notadigit ?, infixl 9 !, infixl\n"
+      declares
+        "exports:\n  ?\n  !\nfixities infixl notadigit ?, infixl 9 !, infixl\n"
         `shouldBe` [(OpName "!", Fixity LeftAssoc 9)]
 
     it "says nothing for a module that declares nothing" $
@@ -82,7 +85,8 @@ spec = do
                    ]
 
     it "takes a record field written after a bar, and not its type" $
-      passesOn "exports:\n  Data.Aeson.Encoding.Internal.Encoding'|{Data.Aeson.Encoding.Internal.fromEncoding}\n"
+      passesOn
+        "exports:\n  Data.Aeson.Encoding.Internal.Encoding'|{Data.Aeson.Encoding.Internal.fromEncoding}\n"
         `shouldBe` [("Data.Aeson.Encoding.Internal", OpName "fromEncoding")]
 
     it "keeps a type apart from the module holding it" $
@@ -104,43 +108,52 @@ spec = do
         `shouldBe` [("GHC.Internal.Data.Type.Bool", OpName "||")]
 
     it "reads them among the members of a type exported without itself" $
-      passesOn "exports:\n  GHC.Internal.Bits.Bits|{GHC.Internal.Bits..&. GHC.Internal.Bits..|. GHC.Internal.Bits.complement}\n"
+      passesOn
+        "exports:\n  GHC.Internal.Bits.Bits|{GHC.Internal.Bits..&. GHC.Internal.Bits..|. GHC.Internal.Bits.complement}\n"
         `shouldBe` [ ("GHC.Internal.Bits", OpName ".&."),
                      ("GHC.Internal.Bits", OpName ".|."),
                      ("GHC.Internal.Bits", OpName "complement")
                    ]
 
     it "takes them as the members of such a type" $
-      members "exports:\n  GHC.Internal.Base.Alternative|{GHC.Internal.Base.<|> GHC.Internal.Base.empty}\n"
+      members
+        "exports:\n  GHC.Internal.Base.Alternative|{GHC.Internal.Base.<|> GHC.Internal.Base.empty}\n"
         `shouldBe` [(OpName "Alternative", [OpName "<|>", OpName "empty"])]
 
   describe "which namespace a fixity governs" $ do
     it "gives one to types where the module declares a type of that name" $
-      declaresIn "exports:\n  :~:\nfixities infix 4 :~:\nab12\n  data (:~:) a b where\n"
+      declaresIn
+        "exports:\n  :~:\nfixities infix 4 :~:\nab12\n  data (:~:) a b where\n"
         `shouldBe` [((InTypes, OpName ":~:"), Fixity NoAssoc 4)]
 
     it "gives one to terms where nothing declares a type of that name" $
-      declaresIn "exports:\n  !\nfixities infixl 9 !\nab12\n  (!) :: Int -> Int -> Int\n"
+      declaresIn
+        "exports:\n  !\nfixities infixl 9 !\nab12\n  (!) :: Int -> Int -> Int\n"
         `shouldBe` [((InTerms, OpName "!"), Fixity LeftAssoc 9)]
 
     it "reads a type synonym as a type" $
-      declaresIn "exports:\n  :+\nfixities infixr 5 :+\nab12\n  type (:+) :: * -> * -> *\n"
+      declaresIn
+        "exports:\n  :+\nfixities infixr 5 :+\nab12\n  type (:+) :: * -> * -> *\n"
         `shouldBe` [((InTypes, OpName ":+"), Fixity RightAssoc 5)]
 
     it "reads a type family as a type" $
-      declaresIn "exports:\n  ==\nfixities infixl 6 ==\nab12\n  type family (==) a b where\n"
+      declaresIn
+        "exports:\n  ==\nfixities infixl 6 ==\nab12\n  type family (==) a b where\n"
         `shouldBe` [((InTypes, OpName "=="), Fixity LeftAssoc 6)]
 
     it "reads a class as a type" $
-      declaresIn "exports:\n  <%>\nfixities infixl 4 <%>\nab12\n  class (<%>) a where\n"
+      declaresIn
+        "exports:\n  <%>\nfixities infixl 4 <%>\nab12\n  class (<%>) a where\n"
         `shouldBe` [((InTypes, OpName "<%>"), Fixity LeftAssoc 4)]
 
     it "takes a role declaration as saying the name is a type" $
-      declaresIn "exports:\n  !\nfixities infixl 9 !\nab12\n  type role (!) nominal\n"
+      declaresIn
+        "exports:\n  !\nfixities infixl 9 !\nab12\n  type role (!) nominal\n"
         `shouldBe` [((InTypes, OpName "!"), Fixity LeftAssoc 9)]
 
     it "is not misled by declarations of other names" $
-      declaresIn "exports:\n  !\nfixities infixl 9 !\nab12\n  data Other a b where\n  (!) :: Int\n"
+      declaresIn
+        "exports:\n  !\nfixities infixl 9 !\nab12\n  data Other a b where\n  (!) :: Int\n"
         `shouldBe` [((InTerms, OpName "!"), Fixity LeftAssoc 9)]
 
     it "gives a type and a constructor of one name each its own" $
@@ -198,7 +211,16 @@ spec = do
     it "is every name it exports, by namespace, and the members of each type" $
       fmap
         interfaceExports
-        (fromHiFile "M" (HiFile "M" [AvailTC (inM InTypes "T") [inM InTypes "T", inM InTerms "C"], Avail (inM InTerms "f")] []))
+        ( fromHiFile
+            "M"
+            ( HiFile
+                "M"
+                [ AvailTC (inM InTypes "T") [inM InTypes "T", inM InTerms "C"],
+                  Avail (inM InTerms "f")
+                ]
+                []
+            )
+        )
         `shouldBe` Right
           ( Just
               ( Certain
@@ -217,13 +239,19 @@ spec = do
     it "gives a type exported without its members none" $
       fmap
         interfaceMembers
-        (fromHiFile "M" (HiFile "M" [AvailTC (inM InTypes "T") [inM InTypes "T"]] []))
+        ( fromHiFile
+            "M"
+            (HiFile "M" [AvailTC (inM InTypes "T") [inM InTypes "T"]] [])
+        )
         `shouldBe` Right (Map.fromList [(OpName "T", Set.empty)])
 
     it "does not take a type for exported where only its field is" $
       fmap
         (fmap certainNames . interfaceExports)
-        (fromHiFile "M" (HiFile "M" [AvailTC (inM InTypes "T") [inM InTerms "field"]] []))
+        ( fromHiFile
+            "M"
+            (HiFile "M" [AvailTC (inM InTypes "T") [inM InTerms "field"]] [])
+        )
         `shouldBe` Right (Just (Set.fromList [(InTerms, OpName "field")]))
 
     it "passes on the members of a type exported without itself" $
@@ -265,7 +293,8 @@ spec = do
         `shouldBe` Right []
 
     it "is left out of what ghc --show-iface prints" $
-      declares "exports:\n  <+>\n  parser\nfixities infixl 3 <+>, infixr 2 <~>\n"
+      declares
+        "exports:\n  <+>\n  parser\nfixities infixl 3 <+>, infixr 2 <~>\n"
         `shouldBe` [(OpName "<+>", Fixity LeftAssoc 3)]
 
     it "is left out for a type a bar says is exported without itself" $
@@ -303,7 +332,9 @@ spec = do
         `shouldBe` Nothing
 
     it "refuses an interface for a different module" $
-      parseInterface "Data.Map.Strict" (header "Data.Map.Lazy" <> "fixities infixl 9 !\n")
+      parseInterface
+        "Data.Map.Strict"
+        (header "Data.Map.Lazy" <> "fixities infixl 9 !\n")
         `shouldBe` Nothing
 
     it "reads one that names the module asked for" $
@@ -340,7 +371,9 @@ passesOn =
 -- | The members of each exported name, in a settled order.
 members :: Text -> [(OpName, [OpName])]
 members =
-  maybe [] (fmap (fmap (Set.toList . Set.map snd)) . Map.toList . interfaceMembers)
+  maybe
+    []
+    (fmap (fmap (Set.toList . Set.map snd)) . Map.toList . interfaceMembers)
     . parseInterface "M"
     . (header "M" <>)
 

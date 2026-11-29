@@ -81,7 +81,15 @@ spec = withEachSettings $ \settings -> do
       out (stepIn (txt "  a" <> held "-- x" <> underPrevious "-- y" <> newline))
         `shouldBe` step 1 <> "  a -- x\n" <> step 1 <> "    -- y\n"
     it "lines it up with what was held back before it where that spilled too" $
-      out (stepIn (txt "  a" <> held "-- x" <> held "-- y" <> underPrevious "-- z" <> newline))
+      out
+        ( stepIn
+            ( txt "  a"
+                <> held "-- x"
+                <> held "-- y"
+                <> underPrevious "-- z"
+                <> newline
+            )
+        )
         `shouldBe` step 1
           <> "  a -- x\n"
           <> step 1
@@ -99,10 +107,26 @@ spec = withEachSettings $ \settings -> do
 
   describe "margin notes" $ do
     it "go to the margin right above a directive" $
-      out (stepIn (txt "a" <> newline <> DCppMarginNote (txt "-- x") <> newline <> directive))
+      out
+        ( stepIn
+            ( txt "a"
+                <> newline
+                <> DCppMarginNote (txt "-- x")
+                <> newline
+                <> directive
+            )
+        )
         `shouldBe` step 1 <> "a\n-- x\n#if X\n"
     it "go to the margin together when several are right above a directive" $
-      out (stepIn (DCppMarginNote (txt "-- x") <> newline <> DCppMarginNote (txt "-- y") <> newline <> directive))
+      out
+        ( stepIn
+            ( DCppMarginNote (txt "-- x")
+                <> newline
+                <> DCppMarginNote (txt "-- y")
+                <> newline
+                <> directive
+            )
+        )
         `shouldBe` "-- x\n-- y\n#if X\n"
     it "stay indented when a blank line is between them and a directive" $
       out (stepIn (DCppMarginNote (txt "-- x") <> apart <> directive))
@@ -111,10 +135,26 @@ spec = withEachSettings $ \settings -> do
       out (stepIn (DCppMarginNote (txt "-- x") <> newline <> txt "a"))
         `shouldBe` step 1 <> "-- x\n" <> step 1 <> "a\n"
     it "stay where they are on a line something else began" $
-      out (stepIn (txt "a" <> space <> DCppMarginNote (txt "-- x") <> newline <> directive))
+      out
+        ( stepIn
+            ( txt "a"
+                <> space
+                <> DCppMarginNote (txt "-- x")
+                <> newline
+                <> directive
+            )
+        )
         `shouldBe` step 1 <> "a -- x\n#if X\n"
     it "stay indented when something else follows them on their line" $
-      out (stepIn (DCppMarginNote (txt "{- x -}") <> space <> txt "a" <> newline <> directive))
+      out
+        ( stepIn
+            ( DCppMarginNote (txt "{- x -}")
+                <> space
+                <> txt "a"
+                <> newline
+                <> directive
+            )
+        )
         `shouldBe` step 1 <> "{- x -} a\n#if X\n"
 
 -- | A step in from an empty part placed right before it, so from the

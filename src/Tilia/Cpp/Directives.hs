@@ -547,7 +547,8 @@ ruledOutBranch source = do
       concat
         [ [ opening
           | Just j <- [Map.lookup (gsGuards gs) asked],
-            (i, opening, r) <- zip3 [0 :: Int ..] (gsOwnLines gs) (gsBranches gs),
+            (i, opening, r) <-
+              zip3 [0 :: Int ..] (gsOwnLines gs) (gsBranches gs),
             i /= j,
             not (blankAcross r written)
           ]
@@ -763,7 +764,9 @@ directives = go 1 "" . T.lines
                         dLastLine = next - 1,
                         dKeyword = keyword,
                         dText =
-                          T.intercalate "\n" (fmap T.stripEnd (body : continued))
+                          T.intercalate
+                            "\n"
+                            (fmap T.stripEnd (body : continued))
                       }
                       : go next "" rest
         | otherwise -> go (n + 1) l ls
@@ -796,7 +799,10 @@ readConditionals =
               | otherwise ->
                   go
                     []
-                    ( o{oLater = d : oLater o, oEarlier = reverse done : oEarlier o}
+                    ( o
+                        { oLater = d : oLater o,
+                          oEarlier = reverse done : oEarlier o
+                        }
                         : rest
                     )
                     ds

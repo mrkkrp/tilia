@@ -319,7 +319,10 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
           <> newline
     documentation = foldMap (haddock ctx Pipe Closed) hsmodHaddockModHeader
     warning modName w =
-      at ctx w (indent 1 (ptr (headName modName)) . warningTxt ctx (warningSquares w))
+      at
+        ctx
+        w
+        (indent 1 (ptr (headName modName)) . warningTxt ctx (warningSquares w))
         <> break
     exports' modName l@(L ann _) =
       at
@@ -502,7 +505,9 @@ importDecl ctx ImportDecl{..} =
       ( space
           <> includeWhen (ideclSource == IsBoot) (txt "{-# SOURCE #-}")
           <> space
-          <> includeWhen ideclSafe (keywordAt (spanOf =<< importDeclAnnSafe annotation) "safe")
+          <> includeWhen
+            ideclSafe
+            (keywordAt (spanOf =<< importDeclAnnSafe annotation) "safe")
           <> space
           <> levelBefore
           <> space

@@ -237,7 +237,9 @@ newResolverWith routes cache installed tarballs packageReader plan = do
                       nextTo
                       path
                       (haskellIn path (snd (byteOrderMark source)))
-                  fromSummaries (reach visiting (importable (Just path))) modName
+                  fromSummaries
+                    (reach visiting (importable (Just path)))
+                    modName
                     =<< summariesOf (Left path) modName unread text
         Elsewhere package modName
           | Just original <- heldBy package modName reexported,
@@ -872,7 +874,10 @@ withReexports reach modName summary =
                 (summaryFixities summary)
                 ( foldMap
                     (certainNames . establishedCertain . snd)
-                    (filter (ownQualifier . writtenUnder . fst) (zip items parts))
+                    ( filter
+                        (ownQualifier . writtenUnder . fst)
+                        (zip items parts)
+                    )
                 ),
             establishedMembers = summaryListedMembers summary
           }
@@ -937,7 +942,10 @@ withReexports reach modName summary =
                 kids =
                   Map.findWithDefault Nothing (qualifier, parent) reexported
              in found
-                  <> mempty{establishedUntold = Map.keysSet (establishedUnsettled found)}
+                  <> mempty
+                    { establishedUntold =
+                        Map.keysSet (establishedUnsettled found)
+                    }
                   <> untoldIf (unseen answers qualifier (InTypes, parent))
                   <> foldMap
                     (member answers qualifier parent)
@@ -946,7 +954,9 @@ withReexports reach modName summary =
                     Nothing ->
                       certainly (Set.singleton (InTypes, parent)) Map.empty
                     Just known ->
-                      withMembers parent (certainMembersOf answers qualifier parent)
+                      withMembers
+                        parent
+                        (certainMembersOf answers qualifier parent)
                         <> mempty
                           { establishedMembers = Map.singleton parent known
                           }
@@ -960,7 +970,9 @@ withReexports reach modName summary =
                 ((`elem` kids) . snd)
                 ( fromMaybe
                     (certainMembersOf answers qualifier parent)
-                    (guard (ownQualifier qualifier) *> Map.lookup parent declared)
+                    ( guard (ownQualifier qualifier)
+                        *> Map.lookup parent declared
+                    )
                 )
                 <> Set.fromList
                   [ (InTerms, kid)

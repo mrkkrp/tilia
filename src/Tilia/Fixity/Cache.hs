@@ -277,7 +277,9 @@ renderSummaries = \case
       ExportModule m -> ["export", "module", m]
     under qualifier ops = fromMaybe "-" qualifier : [op | OpName op <- ops]
     renderImport i =
-      (["import", importModule i, qualification i, importAlias i] <> toList (importPackage i))
+      ( ["import", importModule i, qualification i, importAlias i]
+          <> toList (importPackage i)
+      )
         : case importNames i of
           Nothing -> []
           Just (hiding, items) ->

@@ -18,7 +18,9 @@ spec = do
       flatten split (Apply (Apply (Leaf 'a') '+' (Leaf 'b')) '*' (Leaf 'c'))
         `shouldBe` (Leaf 'a' :| [Leaf 'b', Leaf 'c'], ['+', '*'])
     it "does not go inside a leaf" $
-      flatten split (Apply (Leaf 'a') '+' (Opaque (Apply (Leaf 'b') '*' (Leaf 'c'))))
+      flatten
+        split
+        (Apply (Leaf 'a') '+' (Opaque (Apply (Leaf 'b') '*' (Leaf 'c'))))
         `shouldBe` ( Leaf 'a' :| [Opaque (Apply (Leaf 'b') '*' (Leaf 'c'))],
                      ['+']
                    )

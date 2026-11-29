@@ -268,7 +268,9 @@ keptApart haddocks notes = snd . go Apart
             ( AHaddock,
               DLocated
                 s
-                ( includeWhen (before == ANote) (newline <> declDelimiter DeclSeparate)
+                ( includeWhen
+                    (before == ANote)
+                    (newline <> declDelimiter DeclSeparate)
                     <> snd (go Apart x)
                 )
             )
@@ -441,7 +443,9 @@ spacedApart written = go
           Just _ <- ownLines y ->
             x
               : ( if blankAt (to + 1) written
-                    && any (`elem` [DNewline, DDeclDelimiter DeclSeparate]) spacing
+                    && any
+                      (`elem` [DNewline, DDeclDelimiter DeclSeparate])
+                      spacing
                     then newline <> declDelimiter DeclSeparate
                     else newline
                 )
@@ -676,7 +680,11 @@ placeAt present written n body continuing = among []
                   then
                     mconcat
                       ( before
-                          <> [includeWhen (blankAt (n - 1) ls) (newline <> declDelimiter DeclSeparate), putBefore after]
+                          <> [ includeWhen
+                                 (blankAt (n - 1) ls)
+                                 (newline <> declDelimiter DeclSeparate),
+                               putBefore after
+                             ]
                           <> after
                       )
                   else

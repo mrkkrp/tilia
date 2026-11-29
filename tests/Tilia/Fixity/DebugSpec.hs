@@ -31,7 +31,9 @@ spec :: Spec
 spec = do
   describe "what each import brought" $ do
     it "counts the operators a module was read for" $
-      notesFor [("Prelude", Just []), ("Data.Map", Just [("!", infixl' 9)])] "import Data.Map\n"
+      notesFor
+        [("Prelude", Just []), ("Data.Map", Just [("!", infixl' 9)])]
+        "import Data.Map\n"
         >>= (`shouldContain'` "· Data.Map: 1 operator")
 
     it "says so when a module could not be read" $
@@ -39,7 +41,9 @@ spec = do
         >>= (`shouldContain'` "· Criterion.Main: could not be read")
 
     it "keeps the alias a qualified import goes under" $
-      notesFor [("Prelude", Just []), ("Data.Map", Just [])] "import qualified Data.Map as M\n"
+      notesFor
+        [("Prelude", Just []), ("Data.Map", Just [])]
+        "import qualified Data.Map as M\n"
         >>= (`shouldContain'` "· Data.Map qualified as M: 0 operators")
 
     it "names the Prelude, which nobody wrote but everybody imports" $
@@ -243,7 +247,9 @@ notesThrough chains world = notesAgainst answerOf
           }
     exportsOf m = do
       declared <- lookup m world
-      inBothNamespaces . Map.fromList . fmap (\(op, fixity) -> (OpName op, fixity))
+      inBothNamespaces
+        . Map.fromList
+        . fmap (\(op, fixity) -> (OpName op, fixity))
         <$> declared
 
 -- | The account given of a module, against what reading each module it

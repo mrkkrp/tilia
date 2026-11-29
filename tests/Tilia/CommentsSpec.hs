@@ -121,28 +121,46 @@ spec = do
 
   describe "pragmas" $ do
     it "recognises one" $
-      (commentPragma <$> commentsIn "{-# LANGUAGE CPP #-}\nmodule M where\nx = 1\n")
+      ( commentPragma
+          <$> commentsIn "{-# LANGUAGE CPP #-}\nmodule M where\nx = 1\n"
+      )
         `shouldBe` [Just (Pragma "LANGUAGE" "CPP" False)]
     it "reads a language pragma past the comments in it, as GHC does" $
-      (commentPragma <$> commentsIn "{-# LANGUAGE\n    CPP -- for the version\n  , {- c -} LambdaCase\n  #-}\nmodule M where\n")
+      ( commentPragma
+          <$> commentsIn
+            "{-# LANGUAGE\n    CPP -- for the version\n  , {- c -} LambdaCase\n  #-}\nmodule M where\n"
+      )
         `shouldBe` [Just (Pragma "LANGUAGE" "CPP , LambdaCase" True)]
     it "leaves a comment's dashes in an options pragma, which GHC reads" $
-      (fmap pragmaBody . commentPragma <$> commentsIn "{-# OPTIONS_GHC -Wall -- no #-}\nmodule M where\n")
+      ( fmap pragmaBody . commentPragma
+          <$> commentsIn "{-# OPTIONS_GHC -Wall -- no #-}\nmodule M where\n"
+      )
         `shouldBe` [Just "-Wall -- no"]
     it "puts one space between the words of its body" $
-      (fmap pragmaBody . commentPragma <$> commentsIn "{-# OPTIONS_GHC  -Wall   -Wno-orphans\n    -Werror #-}\nmodule M where\n")
+      ( fmap pragmaBody . commentPragma
+          <$> commentsIn
+            "{-# OPTIONS_GHC  -Wall   -Wno-orphans\n    -Werror #-}\nmodule M where\n"
+      )
         `shouldBe` [Just "-Wall -Wno-orphans -Werror"]
     it "keeps the spaces in a string literal among the flags" $
-      (fmap pragmaBody . commentPragma <$> commentsIn "{-# OPTIONS_GHC \"-DX=\\\"a  b\\\"\"  -Wall #-}\nmodule M where\n")
+      ( fmap pragmaBody . commentPragma
+          <$> commentsIn
+            "{-# OPTIONS_GHC \"-DX=\\\"a  b\\\"\"  -Wall #-}\nmodule M where\n"
+      )
         `shouldBe` [Just "\"-DX=\\\"a  b\\\"\" -Wall"]
     it "upper-cases the name" $
-      (fmap pragmaName . commentPragma <$> commentsIn "{-# language CPP #-}\nmodule M where\nx = 1\n")
+      ( fmap pragmaName . commentPragma
+          <$> commentsIn "{-# language CPP #-}\nmodule M where\nx = 1\n"
+      )
         `shouldBe` [Just "LANGUAGE"]
     it "is not fooled by an ordinary block comment" $
-      (commentPragma <$> commentsIn "module M where\n{- not a pragma -}\nx = 1\n")
+      ( commentPragma
+          <$> commentsIn "module M where\n{- not a pragma -}\nx = 1\n"
+      )
         `shouldBe` [Nothing]
     it "reports the header boundary at the module line" $
-      headerLine "{-# LANGUAGE CPP #-}\nmodule M where\nimport Data.List\nx = 1\n"
+      headerLine
+        "{-# LANGUAGE CPP #-}\nmodule M where\nimport Data.List\nx = 1\n"
         `shouldBe` Just 2
     it "reports it where a module without a module line begins" $
       headerLine "{-# LANGUAGE CPP #-}\nimport Data.List\nx = 1\n"
@@ -211,7 +229,11 @@ spec = do
       let cs = commentsIn "module M where\n-- a\nx = 1 -- b\n-- c\ny = 2\n"
           d = located (mkSpan (3, 1) (5, 6)) (txt "code")
           out = render (attachComments cs d)
-       in (length cs, countOf "-- a" out, countOf "-- b" out, countOf "-- c" out)
+       in ( length cs,
+            countOf "-- a" out,
+            countOf "-- b" out,
+            countOf "-- c" out
+          )
             `shouldBe` (3, 1, 1, 1)
 
 ----------------------------------------------------------------------------

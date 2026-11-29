@@ -263,7 +263,9 @@ documentedBelow settings hsMod = fields <> arguments
       foldMap
         (foldMap withDoc . documentedParts . sig_body . unLoc)
         (listify (const True :: LHsSigType GhcPs -> Bool) hsMod)
-        <> foldMap gadtParts (listify (const True :: ConDecl GhcPs -> Bool) hsMod)
+        <> foldMap
+          gadtParts
+          (listify (const True :: ConDecl GhcPs -> Bool) hsMod)
         <> foldMap
           synonymParts
           (listify (const True :: TyClDecl GhcPs -> Bool) hsMod)

@@ -40,7 +40,11 @@ spec = do
 
   describe "a unified diff" $ do
     it "shows a changed line with the lines around it" $
-      diffInFull Plain "A.hs" "a\nb\nc\nd\ne\nf\ng\nh\n" "a\nb\nc\nd\nE\nf\ng\nh\n"
+      diffInFull
+        Plain
+        "A.hs"
+        "a\nb\nc\nd\ne\nf\ng\nh\n"
+        "a\nb\nc\nd\nE\nf\ng\nh\n"
         `shouldBe` T.intercalate
           "\n"
           [ "diff --git a/A.hs b/A.hs",
@@ -89,7 +93,18 @@ spec = do
           ["--- x", "+++ y", "@@ -1,2 +0,0 @@", "-", "-"]
 
     it "keeps changes far apart in hunks of their own" $
-      length (filter (T.isPrefixOf "@@") (T.lines (diff Plain ("x", "y") far (T.replace "k" "K" (T.replace "b" "B" far)))))
+      length
+        ( filter
+            (T.isPrefixOf "@@")
+            ( T.lines
+                ( diff
+                    Plain
+                    ("x", "y")
+                    far
+                    (T.replace "k" "K" (T.replace "b" "B" far))
+                )
+            )
+        )
         `shouldBe` 2
   where
     far = T.unlines ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]

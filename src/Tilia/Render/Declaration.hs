@@ -528,7 +528,9 @@ foreignImport ctx (CImport src callConv safety _ _) =
   ( txt "foreign import"
       <> space
       <> at ctx callConv outputable
-      <> includeWhen (isGoodSrcSpan (getLocA safety)) (space <> outputable safety)
+      <> includeWhen
+        (isGoodSrcSpan (getLocA safety))
+        (space <> outputable safety)
   )
     >+> at
       ctx

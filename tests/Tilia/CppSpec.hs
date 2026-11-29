@@ -58,7 +58,9 @@ spec = do
   describe "matching configurations before and after formatting" $ do
     it "does not mistake different whitespace for another configuration" $ do
       let input = "module M where\n#if FLAG\nf=1\n#else\nf = 1\n#endif\n"
-      (said (correspondingBranches input "module M where\nf = 1\n") >>= mapM_ sameBranch)
+      ( said (correspondingBranches input "module M where\nf = 1\n")
+          >>= mapM_ sameBranch
+        )
         `shouldBe` Right ()
     it "keeps branch identity when sorting the source text would swap it" $ do
       let input = "module M where\n#if FLAG\nf=1\n#else\nf = 2\n#endif\n"
@@ -109,7 +111,9 @@ spec = do
 
     it "has one more configuration than it has directives" $
       let balanced c = length (cfgTexts c) == length (cfgGuards c) + 1
-       in fmap (fmap balanced . configurations) [atDeclarations, withoutElse, withElif]
+       in fmap
+            (fmap balanced . configurations)
+            [atDeclarations, withoutElse, withElif]
             `shouldBe` [Just True, Just True, Just True]
 
     it "finds every directive of an #elif chain, in order" $
@@ -203,7 +207,9 @@ spec = do
       said (countLeaves guardAtTwoDepths) `shouldBe` Right 4
 
     it "counts what enumerating them produces" $
-      (said (countLeaves guardAtTwoDepths), said (toInteger . length <$> leaves guardAtTwoDepths))
+      ( said (countLeaves guardAtTwoDepths),
+        said (toInteger . length <$> leaves guardAtTwoDepths)
+      )
         `shouldSatisfy` uncurry (==)
 
     it "is never answered one way at the top and the other way inside" $
@@ -268,7 +274,9 @@ spec = do
       said (length <$> leaves askedTwoWays) `shouldBe` Right 3
 
     it "are left out of what is compared before and after formatting" $
-      (all parses . concatMap (maybeToList . fst) <$> said (correspondingBranches askedTwoWays askedTwoWays))
+      ( all parses . concatMap (maybeToList . fst)
+          <$> said (correspondingBranches askedTwoWays askedTwoWays)
+      )
         `shouldBe` Right True
 
     it "are not taken to cover a branch" $
@@ -282,7 +290,11 @@ spec = do
     it "gives one per branch of a conditional" $ do
       said (length <$> branchLeaves "module M where\n#if A\nx = 1\n#endif\n")
         `shouldBe` Right 2
-      said (length <$> branchLeaves "module M where\n#if A\nx = 1\n#else\nx = 2\n#endif\n")
+      said
+        ( length
+            <$> branchLeaves
+              "module M where\n#if A\nx = 1\n#else\nx = 2\n#endif\n"
+        )
         `shouldBe` Right 2
 
     -- A module written on Windows ends every line with a carriage return,
@@ -290,11 +302,17 @@ spec = do
     -- module unsplittable. Every module of @crypton-pem@ is written this
     -- way, and refusing them refused everything that reads a certificate.
     it "gives one per branch when the lines end in a carriage return" $
-      said (length <$> branchLeaves "module M where\r\n#if A\r\nx = 1\r\n#else\r\nx = 2\r\n#endif\r\n")
+      said
+        ( length
+            <$> branchLeaves
+              "module M where\r\n#if A\r\nx = 1\r\n#else\r\nx = 2\r\n#endif\r\n"
+        )
         `shouldBe` Right 2
 
     it "is their sum where enumerating them would be their product" $
-      (said (length <$> branchLeaves (sideBySide 20)), said (countLeaves (sideBySide 20)))
+      ( said (length <$> branchLeaves (sideBySide 20)),
+        said (countLeaves (sideBySide 20))
+      )
         `shouldBe` (Right 21, Right (2 ^ (20 :: Int)))
 
   describe "covering every branch in few configurations" $ do

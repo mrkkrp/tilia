@@ -56,11 +56,13 @@ spec = do
         `shouldBe` [(OpName "<+>", Fixity LeftAssoc 6)]
 
     it "reads one a class makes about its own method" $
-      declaredIn "module M where\nclass C a where\n  infixr 8 .=\n  (.=) :: a -> a -> Int\n"
+      declaredIn
+        "module M where\nclass C a where\n  infixr 8 .=\n  (.=) :: a -> a -> Int\n"
         `shouldBe` [(OpName ".=", Fixity RightAssoc 8)]
 
     it "reads those at the margin and in a class together" $
-      declaredIn "module M where\ninfixl 1 <+>\nclass C a where\n  infixr 8 .=\n  (.=) :: a -> a -> Int\n"
+      declaredIn
+        "module M where\ninfixl 1 <+>\nclass C a where\n  infixr 8 .=\n  (.=) :: a -> a -> Int\n"
         `shouldBe` [ (OpName ".=", Fixity RightAssoc 8),
                      (OpName "<+>", Fixity LeftAssoc 1)
                    ]
@@ -71,7 +73,8 @@ spec = do
 
   describe "which namespace a declaration governs" $ do
     it "gives a type operator's fixity to types" $
-      declaredWithNamespaces "module M where\ninfixr 4 :>\ndata a :> b = Sub a b\n"
+      declaredWithNamespaces
+        "module M where\ninfixr 4 :>\ndata a :> b = Sub a b\n"
         `shouldBe` [((InTypes, OpName ":>"), Fixity RightAssoc 4)]
 
     it "gives a value operator's fixity to terms" $
@@ -104,7 +107,8 @@ spec = do
                    ]
 
     it "gives both to a name the module declares in both" $
-      declaredWithNamespaces "module M where\ninfixr 4 :>\ndata a :> b = a :> b\n"
+      declaredWithNamespaces
+        "module M where\ninfixr 4 :>\ndata a :> b = a :> b\n"
         `shouldBe` [ ((InTypes, OpName ":>"), Fixity RightAssoc 4),
                      ((InTerms, OpName ":>"), Fixity RightAssoc 4)
                    ]
@@ -118,11 +122,19 @@ spec = do
 
   describe "one spelling in two namespaces" $ do
     it "settles a type use against the type declaration" $
-      lookupFixity (scopeOfBoth "import Types\nimport Terms\n") InTypes Nothing (OpName ":>")
+      lookupFixity
+        (scopeOfBoth "import Types\nimport Terms\n")
+        InTypes
+        Nothing
+        (OpName ":>")
         `shouldBe` Resolved (Fixity RightAssoc 4) (DeclaredIn "Types")
 
     it "settles a term use against the term declaration" $
-      lookupFixity (scopeOfBoth "import Types\nimport Terms\n") InTerms Nothing (OpName ":>")
+      lookupFixity
+        (scopeOfBoth "import Types\nimport Terms\n")
+        InTerms
+        Nothing
+        (OpName ":>")
         `shouldBe` Resolved (Fixity LeftAssoc 5) (DeclaredIn "Terms")
 
     it "reports no ambiguity between them" $ do
@@ -131,7 +143,8 @@ spec = do
       reachAmbiguous (scopeInTerms scope) `shouldBe` Map.empty
 
     it "still reports one where both are in the same namespace" $
-      reachAmbiguous (scopeInTerms (scopeOfBoth "import Terms\nimport Other.Terms\n"))
+      reachAmbiguous
+        (scopeInTerms (scopeOfBoth "import Terms\nimport Other.Terms\n"))
         `shouldBe` Map.fromList [((Nothing, OpName ":>"), termsDisagreeing)]
 
     it "takes a promoted constructor's fixity from the terms" $
@@ -172,7 +185,9 @@ spec = do
   describe "an operator the module declares differently in its branches" $ do
     it "is ambiguous where the branches parse together" $
       disagreement
-        (scopeOfBoth "infixl 6 <+>\ninfixr 5 <+>\n(<+>) :: Int -> Int -> Int\na <+> b = a + b\n")
+        ( scopeOfBoth
+            "infixl 6 <+>\ninfixr 5 <+>\n(<+>) :: Int -> Int -> Int\na <+> b = a + b\n"
+        )
         InTerms
         Nothing
         (OpName "<+>")
@@ -204,19 +219,32 @@ spec = do
         `shouldBe` Resolved defaultFixity ReportDefault
 
     it "prefers the type it finds to the term it could fall back on" $
-      lookupFixity (scopeOfBoth "import Types\nimport Terms\n") InTypes Nothing (OpName ":>")
+      lookupFixity
+        (scopeOfBoth "import Types\nimport Terms\n")
+        InTypes
+        Nothing
+        (OpName ":>")
         `shouldBe` Resolved (Fixity RightAssoc 4) (DeclaredIn "Types")
 
     it "lets a module that writes the type be formatted" $
-      unsettledIn "module M where\nimport Types\nimport Terms\ntype T = Int :> Int\n"
+      unsettledIn
+        "module M where\nimport Types\nimport Terms\ntype T = Int :> Int\n"
         `shouldBe` []
 
     it "declines one that writes an operator both agree to disagree about" $
-      fmap snd (unsettledIn "module M where\nimport Terms\nimport Other.Terms\nf a b = a :> b\n")
+      fmap
+        snd
+        ( unsettledIn
+            "module M where\nimport Terms\nimport Other.Terms\nf a b = a :> b\n"
+        )
         `shouldBe` [Ambiguous termsDisagreeing]
 
     it "declines a type that writes a constructor they disagree about" $
-      fmap snd (unsettledIn "module M where\nimport Terms\nimport Other.Terms\ntype T = Int :> Int\n")
+      fmap
+        snd
+        ( unsettledIn
+            "module M where\nimport Terms\nimport Other.Terms\ntype T = Int :> Int\n"
+        )
         `shouldBe` [Ambiguous termsDisagreeing]
 
     it "settles a constructor written with its tick among the terms alone" $
@@ -254,11 +282,19 @@ spec = do
 
   describe "which unread module an unsettled operator is blamed on" $ do
     it "passes over one whose export list has no such operator" $
-      lookupFixity (scopeKnowing [("Opaque", ["<+>"])] usesUnknown) InTerms Nothing (OpName "<??>")
+      lookupFixity
+        (scopeKnowing [("Opaque", ["<+>"])] usesUnknown)
+        InTerms
+        Nothing
+        (OpName "<??>")
         `shouldBe` Resolved defaultFixity ReportDefault
 
     it "blames one whose export list names it" $
-      lookupFixity (scopeKnowing [("Opaque", ["<??>"])] usesUnknown) InTerms Nothing (OpName "<??>")
+      lookupFixity
+        (scopeKnowing [("Opaque", ["<??>"])] usesUnknown)
+        InTerms
+        Nothing
+        (OpName "<??>")
         `shouldBe` Unresolved (unreadOnly "Opaque")
 
     it "blames one that will not say what it exports" $
@@ -267,7 +303,10 @@ spec = do
 
     it "still passes over an import list that does not name it" $
       lookupFixity
-        (scopeKnowing [("Opaque", ["<??>"])] "module M where\nimport Opaque ((<+>))\n")
+        ( scopeKnowing
+            [("Opaque", ["<??>"])]
+            "module M where\nimport Opaque ((<+>))\n"
+        )
         InTerms
         Nothing
         (OpName "<??>")
@@ -275,7 +314,10 @@ spec = do
 
     it "blames only the ones that could supply it, of several unread" $
       lookupFixity
-        (scopeKnowing [("Opaque", ["<+>"]), ("Other.Opaque", ["<??>"])] twoUnread)
+        ( scopeKnowing
+            [("Opaque", ["<+>"]), ("Other.Opaque", ["<??>"])]
+            twoUnread
+        )
         InTerms
         Nothing
         (OpName "<??>")
@@ -295,7 +337,10 @@ spec = do
 
     it "passes over one whose import list names no such operator" $
       lookupFixity
-        (scopeSuspecting [("Opaque", [("T", ["<+>"])])] "import Opaque (T (..))\n")
+        ( scopeSuspecting
+            [("Opaque", [("T", ["<+>"])])]
+            "import Opaque (T (..))\n"
+        )
         InTerms
         Nothing
         (OpName "<??>")
@@ -303,7 +348,10 @@ spec = do
 
     it "blames one whose import list names it" $
       lookupFixity
-        (scopeSuspecting [("Opaque", [("T", ["<??>"])])] "import Opaque (T (..))\n")
+        ( scopeSuspecting
+            [("Opaque", [("T", ["<??>"])])]
+            "import Opaque (T (..))\n"
+        )
         InTerms
         Nothing
         (OpName "<??>")
@@ -319,7 +367,10 @@ spec = do
 
     it "passes over one that hides the operator along with its type" $
       lookupFixity
-        (scopeSuspecting [("Opaque", [("T", ["<??>"])])] "import Opaque hiding (T (..))\n")
+        ( scopeSuspecting
+            [("Opaque", [("T", ["<??>"])])]
+            "import Opaque hiding (T (..))\n"
+        )
         InTerms
         Nothing
         (OpName "<??>")
@@ -345,7 +396,9 @@ spec = do
 
     it "still blames one for a name bound inside the function of a view pattern" $
       lookupFixity
-        (fullScope "{-# LANGUAGE ViewPatterns #-}\nmodule M where\nimport Opaque\n((\\clamp -> clamp) -> n) = 1\n")
+        ( fullScope
+            "{-# LANGUAGE ViewPatterns #-}\nmodule M where\nimport Opaque\n((\\clamp -> clamp) -> n) = 1\n"
+        )
         InTerms
         Nothing
         (OpName "clamp")
@@ -357,7 +410,9 @@ spec = do
 
     it "still blames one for a use under the qualifier it is imported as" $
       lookupFixity
-        (fullScope "module M where\nimport qualified Opaque as O\nclamp = max\n")
+        ( fullScope
+            "module M where\nimport qualified Opaque as O\nclamp = max\n"
+        )
         InTerms
         (Just "O")
         (OpName "clamp")
@@ -372,16 +427,25 @@ spec = do
         `shouldBe` Unresolved (unreadOnly "Opaque")
 
     it "lets a file be formatted that uses what it defines itself" $
-      unknownOperators (fullScope definesItsOwn) (pure (pmGathered (parsed definesItsOwn)))
+      unknownOperators
+        (fullScope definesItsOwn)
+        (pure (pmGathered (parsed definesItsOwn)))
         `shouldBe` []
 
     it "passes over every one for a name an import it could read brings in" $
-      lookupFixity (scopeBringing preludeBringsMin "import Opaque\n") InTerms Nothing (OpName "min")
+      lookupFixity
+        (scopeBringing preludeBringsMin "import Opaque\n")
+        InTerms
+        Nothing
+        (OpName "min")
         `shouldBe` Resolved defaultFixity ReportDefault
 
     it "passes over every one for a name brought in under the qualifier used" $
       lookupFixity
-        (scopeBringing [("Data.List", [(InTerms, "isPrefixOf")])] "import qualified Data.List as L\nimport qualified Opaque as L\n")
+        ( scopeBringing
+            [("Data.List", [(InTerms, "isPrefixOf")])]
+            "import qualified Data.List as L\nimport qualified Opaque as L\n"
+        )
         InTerms
         (Just "L")
         (OpName "isPrefixOf")
@@ -389,7 +453,10 @@ spec = do
 
     it "still blames one for a name brought in only under another qualifier" $
       lookupFixity
-        (scopeBringing [("Data.List", [(InTerms, "isPrefixOf")])] "import qualified Data.List as L\nimport Opaque\n")
+        ( scopeBringing
+            [("Data.List", [(InTerms, "isPrefixOf")])]
+            "import qualified Data.List as L\nimport Opaque\n"
+        )
         InTerms
         Nothing
         (OpName "isPrefixOf")
@@ -397,7 +464,10 @@ spec = do
 
     it "passes over every one for a variable an import list names" $
       lookupFixity
-        (scopeBringing [("Data.List", [(InTerms, "isPrefixOf")])] "import Data.List (isPrefixOf)\nimport Opaque\n")
+        ( scopeBringing
+            [("Data.List", [(InTerms, "isPrefixOf")])]
+            "import Data.List (isPrefixOf)\nimport Opaque\n"
+        )
         InTerms
         Nothing
         (OpName "isPrefixOf")
@@ -405,7 +475,10 @@ spec = do
 
     it "still blames one for a name an import list leaves out" $
       lookupFixity
-        (scopeBringing [("Data.List", [(InTerms, "isPrefixOf")])] "import Data.List (nub)\nimport Opaque\n")
+        ( scopeBringing
+            [("Data.List", [(InTerms, "isPrefixOf")])]
+            "import Data.List (nub)\nimport Opaque\n"
+        )
         InTerms
         Nothing
         (OpName "isPrefixOf")
@@ -413,7 +486,10 @@ spec = do
 
     it "still blames one for a name a hiding list may hide along with a type" $
       lookupFixity
-        (scopeBringing [("Readable", [(InTerms, ":|")])] "import Readable hiding (T (..))\nimport Opaque\n")
+        ( scopeBringing
+            [("Readable", [(InTerms, ":|")])]
+            "import Readable hiding (T (..))\nimport Opaque\n"
+        )
         InTerms
         Nothing
         (OpName ":|")
@@ -421,7 +497,10 @@ spec = do
 
     it "still blames one for a constructor brought in only as a type" $
       lookupFixity
-        (scopeBringing [("Readable", [(InTypes, ":+:")])] "import Readable\nimport Opaque\n")
+        ( scopeBringing
+            [("Readable", [(InTypes, ":+:")])]
+            "import Readable\nimport Opaque\n"
+        )
         InTerms
         Nothing
         (OpName ":+:")
@@ -494,7 +573,8 @@ spec = do
         `shouldBe` [((1, 7), defaultFixity)]
 
     it "takes the fixity the binding's group declares" $
-      capturedIn "f = 1 <+> 2 <+> 3\n  where\n    infixr 5 <+>\n    a <+> b = a * b\n"
+      capturedIn
+        "f = 1 <+> 2 <+> 3\n  where\n    infixr 5 <+>\n    a <+> b = a * b\n"
         `shouldBe` [ ((1, 7), Fixity RightAssoc 5),
                      ((1, 13), Fixity RightAssoc 5)
                    ]
@@ -544,15 +624,19 @@ spec = do
         `shouldBe` []
 
     it "is not captured where bindings of different fixities could each capture it" $
-      capturedIn "f op = let infixr 5 `op`\n           a `op` b = a in 1 `op` 2\n"
+      capturedIn
+        "f op = let infixr 5 `op`\n           a `op` b = a in 1 `op` 2\n"
         `shouldBe` []
 
     it "lets a file be formatted that uses it alongside an unread import" $
-      unsettledIn "module M where\nimport Opaque\nf = 1 `roundTo` 2\n  where\n    a `roundTo` b = a\n"
+      unsettledIn
+        "module M where\nimport Opaque\nf = 1 `roundTo` 2\n  where\n    a `roundTo` b = a\n"
         `shouldBe` []
 
     it "is still held against the unread import where nothing binds it" $
-      fmap fst (unsettledIn "module M where\nimport Opaque\nf = 1 `roundTo` 2\n")
+      fmap
+        fst
+        (unsettledIn "module M where\nimport Opaque\nf = 1 `roundTo` 2\n")
         `shouldBe` [(Nothing, OpName "roundTo")]
 
   describe "the members of a name" $ do
@@ -574,14 +658,16 @@ spec = do
                    ]
 
     it "takes a GADT's constructors, among terms" $
-      declaredMembersIn "module M where\ndata T where\n  A :: T\n  (:|) :: T -> T\n"
+      declaredMembersIn
+        "module M where\ndata T where\n  A :: T\n  (:|) :: T -> T\n"
         `shouldBe` [ ( OpName "T",
                        [(InTerms, OpName ":|"), (InTerms, OpName "A")]
                      )
                    ]
 
     it "takes a class's methods, among terms" $
-      declaredMembersIn "module M where\nclass C a where\n  (.=) :: a -> a -> Int\n  named :: a\n"
+      declaredMembersIn
+        "module M where\nclass C a where\n  (.=) :: a -> a -> Int\n  named :: a\n"
         `shouldBe` [ ( OpName "C",
                        [(InTerms, OpName ".="), (InTerms, OpName "named")]
                      )
@@ -652,24 +738,41 @@ spec = do
         `shouldBe` []
 
     it "hands on no members of a name exported without them" $
-      listedMembersIn "module M (T, U) where\nimport Elsewhere\ndata T = A | Int :| Int\n"
+      listedMembersIn
+        "module M (T, U) where\nimport Elsewhere\ndata T = A | Int :| Int\n"
         `shouldBe` [(OpName "T", []), (OpName "U", [])]
 
   describe "layer 2: imports" $ do
     it "brings in an operator among the members of a type" $
-      lookupFixity (scopeWithMembers "import Members (T (..))\n") InTerms Nothing (OpName ":|")
+      lookupFixity
+        (scopeWithMembers "import Members (T (..))\n")
+        InTerms
+        Nothing
+        (OpName ":|")
         `shouldBe` Resolved (Fixity RightAssoc 5) (DeclaredIn "Members")
 
     it "leaves out an operator not among the members of the type" $
-      lookupFixity (scopeWithMembers "import Members (T (..))\n") InTerms Nothing (OpName "<+>")
+      lookupFixity
+        (scopeWithMembers "import Members (T (..))\n")
+        InTerms
+        Nothing
+        (OpName "<+>")
         `shouldBe` Resolved defaultFixity ReportDefault
 
     it "hides an operator hidden along with its type" $
-      lookupFixity (scopeWithMembers "import Members hiding (T (..))\n") InTerms Nothing (OpName ":|")
+      lookupFixity
+        (scopeWithMembers "import Members hiding (T (..))\n")
+        InTerms
+        Nothing
+        (OpName ":|")
         `shouldBe` Resolved defaultFixity ReportDefault
 
     it "keeps what a hiding list leaves alone" $
-      lookupFixity (scopeWithMembers "import Members hiding (T (..))\n") InTerms Nothing (OpName "<+>")
+      lookupFixity
+        (scopeWithMembers "import Members hiding (T (..))\n")
+        InTerms
+        Nothing
+        (OpName "<+>")
         `shouldBe` Resolved (Fixity LeftAssoc 6) (DeclaredIn "Members")
 
     it "brings in one a T(..) may stand for, where its members are not known" $
@@ -750,7 +853,13 @@ spec = do
         importNames
         ( moduleImports
             (Isn't #implicitPrelude)
-            (pure (pmModule (parsed "{-# LANGUAGE ExplicitNamespaces, PatternSynonyms #-}\nmodule M where\nimport N (f, (<+>), T, (:+:), type (.++), pattern P, data (:|))\n")))
+            ( pure
+                ( pmModule
+                    ( parsed
+                        "{-# LANGUAGE ExplicitNamespaces, PatternSynonyms #-}\nmodule M where\nimport N (f, (<+>), T, (:+:), type (.++), pattern P, data (:|))\n"
+                    )
+                )
+            )
         )
         `shouldBe` [ Just
                        ( False,
@@ -766,15 +875,24 @@ spec = do
                    ]
 
     it "is a variable written on its own" $
-      certainlyBrings Map.empty (InTerms, OpName "f") (listing [ImportedName InTerms (OpName "f")])
+      certainlyBrings
+        Map.empty
+        (InTerms, OpName "f")
+        (listing [ImportedName InTerms (OpName "f")])
         `shouldBe` True
 
     it "is a type written on its own" $
-      certainlyBrings Map.empty (InTypes, OpName ".++") (listing [ImportedName InTypes (OpName ".++")])
+      certainlyBrings
+        Map.empty
+        (InTypes, OpName ".++")
+        (listing [ImportedName InTypes (OpName ".++")])
         `shouldBe` True
 
     it "is not a type the list writes among terms" $
-      certainlyBrings Map.empty (InTypes, OpName ".++") (listing [ImportedName InTerms (OpName ".++")])
+      certainlyBrings
+        Map.empty
+        (InTypes, OpName ".++")
+        (listing [ImportedName InTerms (OpName ".++")])
         `shouldBe` False
 
     it "is a member written out beside its type" $
@@ -785,19 +903,31 @@ spec = do
         `shouldBe` True
 
     it "is a member of a T(..) whose members are known" $
-      certainlyBrings nonEmptyMembers (InTerms, OpName ":|") (listing [ImportedAll (OpName "NonEmpty")])
+      certainlyBrings
+        nonEmptyMembers
+        (InTerms, OpName ":|")
+        (listing [ImportedAll (OpName "NonEmpty")])
         `shouldBe` True
 
     it "is not a member of a T(..) whose members are not known" $
-      certainlyBrings Map.empty (InTerms, OpName ":|") (listing [ImportedAll (OpName "NonEmpty")])
+      certainlyBrings
+        Map.empty
+        (InTerms, OpName ":|")
+        (listing [ImportedAll (OpName "NonEmpty")])
         `shouldBe` False
 
     it "is not a member of a type written on its own" $
-      certainlyBrings nonEmptyMembers (InTerms, OpName ":|") (listing [ImportedName InTypes (OpName "NonEmpty")])
+      certainlyBrings
+        nonEmptyMembers
+        (InTerms, OpName ":|")
+        (listing [ImportedName InTypes (OpName "NonEmpty")])
         `shouldBe` False
 
     it "is not what a T(..) has under it in the type namespace" $
-      certainlyBrings nonEmptyMembers (InTypes, OpName ":|") (listing [ImportedAll (OpName "NonEmpty")])
+      certainlyBrings
+        nonEmptyMembers
+        (InTypes, OpName ":|")
+        (listing [ImportedAll (OpName "NonEmpty")])
         `shouldBe` False
 
   describe "ambiguity" $ do
@@ -952,7 +1082,8 @@ spec = do
 
   describe "what could not be settled" $ do
     it "says which qualifier the unsettled use was written under" $
-      unsettledIn "module M where\nimport qualified Opaque as O\nf a b = a O.<+> b\n"
+      unsettledIn
+        "module M where\nimport qualified Opaque as O\nf a b = a O.<+> b\n"
         `shouldBe` [((Just "O", OpName "<+>"), NotRead (unreadOnly "Opaque"))]
 
     it "keeps a qualified use apart from an unqualified one" $
@@ -963,7 +1094,8 @@ spec = do
                    ]
 
     it "leaves a settled qualified use out, unread imports notwithstanding" $
-      unsettledIn "module M where\nimport qualified Data.Map as M\nimport Opaque\nf m = m M.! 1\n"
+      unsettledIn
+        "module M where\nimport qualified Data.Map as M\nimport Opaque\nf m = m M.! 1\n"
         `shouldBe` []
 
     it "holds an ambiguous operator against its unqualified use only" $
@@ -982,18 +1114,24 @@ spec = do
         `shouldBe` [((Just "M", OpName "!"), Ambiguous bangDisagreeing)]
 
     it "names a module imported twice once" $
-      unsettledIn "module M where\nimport Data.Map\nimport Data.Map ((!))\nimport Other\nf a b = a ! b\n"
+      unsettledIn
+        "module M where\nimport Data.Map\nimport Data.Map ((!))\nimport Other\nf a b = a ! b\n"
         `shouldBe` [((Nothing, OpName "!"), Ambiguous bangDisagreeing)]
 
     it "names every import that brings the operator in, agreeing or not" $
-      unsettledIn "module M where\nimport Data.Map\nimport Other\nimport Agreeing\nf a b = a ! b\n"
+      unsettledIn
+        "module M where\nimport Data.Map\nimport Other\nimport Agreeing\nf a b = a ! b\n"
         `shouldBe` [ ( (Nothing, OpName "!"),
                        Ambiguous (bangDisagreeing <> (("Agreeing", Fixity LeftAssoc 9) :| []))
                      )
                    ]
 
     it "spells a use the way the module wrote it" $
-      fmap (uncurry operatorSpelling . fst) (unsettledIn "module M where\nimport qualified Opaque as O\nf a b = a O.<+> b\n")
+      fmap
+        (uncurry operatorSpelling . fst)
+        ( unsettledIn
+            "module M where\nimport qualified Opaque as O\nf a b = a O.<+> b\n"
+        )
         `shouldBe` ["O.<+>"]
 
   describe "a module's configurations" $ do
@@ -1002,7 +1140,9 @@ spec = do
         `shouldBe` fullScope (blankCpp conditionalImports)
 
     it "do not take the Prelude implicitly where one of them imports it" $
-      fmap importModule (moduleImports (Is #implicitPrelude) (leavesOf conditionalImports))
+      fmap
+        importModule
+        (moduleImports (Is #implicitPrelude) (leavesOf conditionalImports))
         `shouldBe` ["Data.Map", "Data.Sequence", "Prelude", "Opaque"]
 
   describe "parsing with the module's own pragmas"

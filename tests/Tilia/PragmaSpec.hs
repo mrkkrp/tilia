@@ -192,7 +192,11 @@ spec = do
         `shouldBe` editionExtensions (Just GHC2024)
     it "keeps what the component switches on top of the module's edition" $
       effectiveExtensions
-        (defaultsOf False (editionExtensions (Just Haskell2010)) [On OverloadedStrings])
+        ( defaultsOf
+            False
+            (editionExtensions (Just Haskell2010))
+            [On OverloadedStrings]
+        )
         "{-# LANGUAGE GHC2021 #-}\nmodule M where\n"
         `shouldSatisfy` \es ->
           all (`Set.member` es) [OverloadedStrings, ImportQualifiedPost]
