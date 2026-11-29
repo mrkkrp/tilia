@@ -13,6 +13,7 @@ module Tilia.MagicComments
   )
 where
 
+import Data.Char (isSpace)
 import Data.Foldable (asum)
 import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -26,6 +27,7 @@ import Tilia.Parser (ParsedModule (..), moduleHeaderSpan)
 import Tilia.Source (Source, comments, isDirective, lineTexts, sourceLines)
 import Tilia.Span
 import Tilia.Span.Ghc (spanOf)
+import Tilia.Utils (opensLineComment)
 
 -- | A comment that turns formatting off or back on.
 data MagicComment
@@ -86,19 +88,37 @@ turnedOffThroughout ::
   Bool
 turnedOffThroughout written
   | not ("TILIA_OFF" `T.isInfixOf` written) = False
-  | otherwise = case break ((== Just TiliaOff) . magicCommentWritten) ls of
-      (above, _ : below) ->
-        all codeless (zip (scanl deeper 0 above) above)
-          && notElem (Just TiliaOn) (fmap magicCommentWritten below)
-      _ -> False
+  | otherwise = go 0 (T.lines written)
   where
-    ls = T.lines written
-    deeper :: Int -> Text -> Int
-    deeper depth l = max 0 (depth + T.count "{-" l - T.count "-}" l)
-    codeless (depth, l) =
-      depth > 0 || T.null t || any (`T.isPrefixOf` t) ["--", "{-", "#"]
-      where
-        t = T.strip l
+    go depth = \case
+      [] -> False
+      l : below
+        | depth == 0,
+          magicCommentWritten l == Just TiliaOff ->
+            notElem (Just TiliaOn) (fmap magicCommentWritten below)
+        | depth == 0,
+          "#" `T.isPrefixOf` T.stripStart l ->
+            go depth below
+        | otherwise -> maybe False (`go` below) (commentsOnly depth l)
+
+-- | How deep in block comments a line leaves a module, given how deep it
+-- begins, if the line holds nothing but comments and white space.
+commentsOnly ::
+  -- | How many block comments are open where the line begins.
+  Int ->
+  -- | The line.
+  Text ->
+  Maybe Int
+commentsOnly depth t = case T.uncons t of
+  Nothing -> Just depth
+  Just (c, rest)
+    | Just inner <- T.stripPrefix "{-" t -> commentsOnly (depth + 1) inner
+    | depth > 0,
+      Just after <- T.stripPrefix "-}" t ->
+        commentsOnly (depth - 1) after
+    | depth > 0 || isSpace c -> commentsOnly depth rest
+    | opensLineComment t -> Just depth
+    | otherwise -> Nothing
 
 -- | Why a magic comment is not honoured.
 data Misplacement
