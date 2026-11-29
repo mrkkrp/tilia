@@ -19,6 +19,6 @@ null (Path segments) = segments == []
 logs :: Path -> Path -> Path
 logs root home =
   root
-    ++ "var"
+      ++ "var"
     <> home
       ++ "log"

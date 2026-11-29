@@ -252,16 +252,23 @@ typeChain ctx x op y =
 
 -- | Print a chain of type operators once precedence has regrouped it.
 renderChain :: Ctx -> OpChain (LHsType GhcPs) (LocatedN RdrName) -> Doc
-renderChain ctx = \case
-  Operand t -> hsType ctx t
-  chain@(Chain operands@(firstOne :| _) operators) ->
-    layoutFrom ctx (chainSpan spanOf chain) $
-      let first' = renderChain ctx firstOne
-       in ref first'
-            <> foldMap
-              (piece (indent 1 (ptr first')))
-              (links operands operators)
+renderChain ctx = chainAt 1
   where
+    -- A chain that is the first operand of another, a later operand of which
+    -- is a chain too, puts its operators a step further in than that chain's,
+    -- as the later one does.
+    chainAt steps = \case
+      Operand t -> hsType ctx t
+      chain@(Chain operands@(firstOne :| _) operators) ->
+        layoutFrom ctx (chainSpan spanOf chain) $
+          let first' =
+                chainAt
+                  (if any isChain (NE.tail operands) then steps + 1 else steps)
+                  firstOne
+           in ref first'
+                <> foldMap
+                  (piece (indent steps (ptr first')))
+                  (links operands operators)
     piece placing (previous, op, operand, _) =
       attachOperator
         Normal
@@ -270,7 +277,7 @@ renderChain ctx = \case
         (spanOf op)
         (chainSpan spanOf operand)
         (name ctx op)
-        (renderChain ctx operand)
+        (chainAt 1 operand)
 
 -- | Gather a nest of applications into a head and its arguments.
 gatherAppArgs ::
