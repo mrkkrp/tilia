@@ -469,6 +469,10 @@ spec = do
       wrapTo 40 "first thing\nsecond thing"
         `shouldBe` ["first thing", "second thing"]
 
+    it "keeps a line indented as far as it is, and what it breaks into" $
+      wrapTo 12 "targets:\n  one two three"
+        `shouldBe` ["targets:", "  one two", "  three"]
+
     it "has nothing to say about nothing" $
       wrapTo 20 "" `shouldBe` []
 

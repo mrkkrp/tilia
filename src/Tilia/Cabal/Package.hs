@@ -122,21 +122,26 @@ data PackageProblem
   | -- | A @.cabal@ file that could not be read at all, and what went wrong.
     PackageUnreadable FilePath Text
   | -- | A @.cabal@ file that was read but did not parse, and everything the
-    -- parser had to say about it. One message per line, each already
-    -- carrying the position it refers to.
+    -- parser had to say about it: a message for each complaint, of one line
+    -- or more, carrying the position it refers to.
     PackageMalformed FilePath [Text]
   | -- | A @.cabal@ file naming no component whose @hs-source-dirs@ holds
     -- the module.
     FileUnclaimed FilePath
   deriving (Eq, Show)
 
--- | Say what went wrong, in one line.
-describePackageProblem :: PackageProblem -> Text
+-- | Say what went wrong.
+describePackageProblem ::
+  -- | The problem.
+  PackageProblem ->
+  Text
 describePackageProblem = \case
   NoPackageFile -> "no .cabal file above it"
   PackageUnreadable file why -> T.pack file <> " could not be read: " <> why
   PackageMalformed file complaints ->
-    T.pack file <> " does not parse:" <> foldMap ("\n  " <>) complaints
+    T.pack file
+      <> " does not parse:"
+      <> foldMap ("\n  " <>) (concatMap T.lines complaints)
   FileUnclaimed file ->
     T.pack file <> " names no component whose hs-source-dirs holds it"
 
