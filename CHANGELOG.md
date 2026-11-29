@@ -65,7 +65,8 @@
   a tighter chain follows one of them, as that chain does, unless a block
   leads it. [PR 588].
 * Several layouts that did not parse, or that GHC read as another program,
-  are no longer printed. [PR 428], [PR 522], [PR 548], [PR 549].
+  are no longer printed. [PR 428], [PR 522], [PR 548], [PR 549],
+  [PR 591].
 
 ### Imports
 
@@ -251,6 +252,7 @@
 [PR 582]: https://github.com/mrkkrp/tilia/pull/582
 [PR 588]: https://github.com/mrkkrp/tilia/pull/588
 [PR 590]: https://github.com/mrkkrp/tilia/pull/590
+[PR 591]: https://github.com/mrkkrp/tilia/pull/591
 
 ## Tilia 0.1.4.0
 
