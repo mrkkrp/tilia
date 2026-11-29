@@ -118,8 +118,20 @@ adorn ctx closing here x = go
         const (hollow o "(" c ")" id)
       NameAnnOnly{nann_adornment = NameSquare o c} ->
         const (hollow o "[" c "]" id)
-      NameAnnRArrow{nann_mopen = Just o, nann_mclose} ->
+      NameAnnCommas{nann_adornment = NameParens o c, nann_commas} ->
+        const (inParens (spanOf o) (spanOf c) (tokens "," nann_commas))
+      NameAnnCommas{nann_adornment = NameParensHash o c, nann_commas} ->
+        const (inBrackets o "(#" c "#)" (tokens "," nann_commas))
+      NameAnnBars{nann_parensh = (o, c), nann_bars} ->
+        const
+          ( inBrackets o "(#" c "#)" $
+              space
+                <> sepBy space [keywordAt (spanOf t) "|" | t <- nann_bars]
+                <> space
+          )
+      NameAnnRArrow{nann_mopen = Just o, nann_arrow, nann_mclose} ->
         inParens (spanOf o) (spanOf nann_mclose)
+          . atSpan ctx (spanOf nann_arrow)
       NameAnn{nann_adornment, nann_name} -> case nann_adornment of
         NameParens o c ->
           inParens (spanOf o) (spanOf c) . spaceOutHash . itsOwn nann_name
@@ -137,6 +149,9 @@ adorn ctx closing here x = go
         opening = openingAt (spanOf o) open
         closing' = closingAt (spanOf c) close
     inParens o c d = openingAt o "(" >+> d <> closingAt c ")"
+    inBrackets o open c close d =
+      openingAt (spanOf o) open >+> d <> closingAt (spanOf c) close
+    tokens t = foldMap (\tok -> keywordAt (spanOf tok) t)
     spaceOutHash d
       | extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums,
         Unqual (occNameString -> '#' : _) <- x =
