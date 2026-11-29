@@ -99,7 +99,7 @@ exprBody ctx site here = \case
     keywordAt (spanOf minus) "-"
       >+> includeWhen (isLiteral e) (negativeLiteralGap ctx)
         <> includeWhen (startsWithSymbol e) space
-        <> hsExpr ctx e
+        <> hsExprIn ctx (rightmost site) e
   HsPar tokens e ->
     layoutFrom ctx (spanOf e) $
       bracketWith
@@ -351,7 +351,16 @@ startsWithSymbol e = case unLoc e of
   _ -> False
 
 -- | A function applied to arguments.
-application :: Ctx -> Site -> LHsExpr GhcPs -> LHsExpr GhcPs -> Doc
+application ::
+  -- | The context.
+  Ctx ->
+  -- | Where it stands.
+  Site ->
+  -- | The function, applied to the arguments before the last.
+  LHsExpr GhcPs ->
+  -- | The last argument.
+  LHsExpr GhcPs ->
+  Doc
 application ctx site f x =
   case placement of
     Normal ->
@@ -364,14 +373,7 @@ application ctx site f x =
     (func, args) = gatherArgs f (x :| [])
     initArgs = NE.init args
     lastArg = NE.last args
-    lastArgDoc =
-      hsExprIn
-        ctx
-        plainSite
-          { siteFollowed = siteFollowed site,
-            siteBracing = siteBracing site
-          }
-        lastArg
+    lastArgDoc = hsExprIn ctx (rightmost site) lastArg
     initSpan = spanOf f <> (startOf <$> spanOf lastArg)
     placement
       | maybe False (writtenOnOneLine ctx) initSpan =
@@ -1845,6 +1847,14 @@ leftmost ::
   Site ->
   Site
 leftmost site = plainSite{siteInBlock = siteInBlock site}
+
+-- | The site of the part a node ends with, which whatever follows the node
+-- follows.
+rightmost ::
+  -- | The site of the node.
+  Site ->
+  Site
+rightmost site = site{siteInBlock = False}
 
 -- | How far right of the keyword that opens it a block goes: a step, or two
 -- where a line a step in follows.
