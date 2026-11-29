@@ -203,21 +203,36 @@ safeImportsOn defaults source =
         [pragmaFlags (pragmaName p) (pragmaBody p) | p <- headerPragmas source]
     modes = ["-XSafe", "-XTrustworthy", "-XUnsafe"]
 
--- | Whether a pragma of this name and body, with what it implies, last
--- turns each extension it switches on or off.
-switchedBy :: Text -> Text -> Map Extension Bool
-switchedBy name =
-  foldl' (switchWith (`Map.insert` True) (`Map.insert` False)) Map.empty
-    . switchesOf name
+-- | The edition a pragma of this name and body names last, if any, and
+-- whether it, with what it implies, last turns each extension it switches
+-- on or off.
+switchedBy ::
+  -- | The name.
+  Text ->
+  -- | The body.
+  Text ->
+  (Maybe GHC.Language, Map Extension Bool)
+switchedBy name body =
+  ( snd <$> unsnoc editions,
+    foldl'
+      (switchWith (`Map.insert` True) (`Map.insert` False))
+      Map.empty
+      switches
+  )
+  where
+    (editions, switches) = editionsAndSwitches name body
 
 -- | Do two pragmas, given by what they switch, put the same in force in
 -- either order?
-commute :: Map Extension Bool -> Map Extension Bool -> Bool
-commute a b = and (Map.intersectionWith (==) a b)
-
--- | What a pragma of this name and body turns on and off.
-switchesOf :: Text -> Text -> [GHC.OnOff Extension]
-switchesOf name = snd . editionsAndSwitches name
+commute ::
+  -- | What one of them switches.
+  (Maybe GHC.Language, Map Extension Bool) ->
+  -- | What the other switches.
+  (Maybe GHC.Language, Map Extension Bool) ->
+  Bool
+commute (editionA, a) (editionB, b) =
+  and (liftA2 (==) editionA editionB)
+    && and (Map.intersectionWith (==) a b)
 
 -- | The editions a pragma of this name and body names, and what it turns on
 -- and off.

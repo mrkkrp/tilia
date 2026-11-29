@@ -17,7 +17,7 @@ import Data.Choice (fromBool)
 import Data.Function (on)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
-import Data.List (delete, insert, minimumBy, sortOn)
+import Data.List (delete, insert, minimumBy, sortOn, tails)
 import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (isJust, isNothing)
@@ -163,7 +163,7 @@ takeStackHeader prologue = \case
 --
 -- The pragmas between two directives are sorted, but a pragma stays ahead of
 -- a later one that sorts alike or that it does not commute with, so that the
--- same extensions are left in force.
+-- same edition and extensions are left in force.
 pragmaBlock :: [HeaderPragma] -> Doc
 pragmaBlock =
   foldMap render
@@ -173,8 +173,8 @@ pragmaBlock =
     . concatMap split
   where
     sorted run
-      -- Where nothing turns an extension off, every two pragmas commute.
-      | all and switches = sortOn order run
+      | and [commute a b | a : later <- tails switches, b <- later] =
+          sortOn order run
       | otherwise = arrange (zip run switches)
       where
         switches = fmap switched run
