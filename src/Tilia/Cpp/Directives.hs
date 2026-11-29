@@ -16,8 +16,7 @@ module Tilia.Cpp.Directives
     describeCppError,
 
     -- * Splitting
-    Guard,
-    guardText,
+    Guard (..),
     guardOf,
     Configurations (..),
     configurationsOn,
