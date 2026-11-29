@@ -103,7 +103,7 @@ patBody ctx inParens closing here = \case
   SumPat ann p tag arity ->
     unboxedSum closing (pairSpans (sumPatParens ann)) tag arity (ref (recur p))
   ConPat braces con details ->
-    conPattern ctx inParens here (pairSpans braces) con details
+    conPattern ctx inParens closing here (pairSpans braces) con details
   ViewPat _ e p ->
     align $
       knotExpr (ctxKnot ctx) ctx e
@@ -137,6 +137,9 @@ conPattern ::
   Ctx ->
   -- | Is this inside parentheses?
   Choice "inParens" ->
+  -- | How many steps in from its opening bracket the closing one of a
+  -- constructor written as @()@ or @[]@ goes.
+  Int ->
   -- | Where the pattern was written.
   Maybe Span ->
   -- | Where the braces around its fields were written, if it has them.
@@ -146,8 +149,8 @@ conPattern ::
   -- | What it was applied to.
   HsConPatDetails GhcPs ->
   Doc
-conPattern ctx inParens here braces con details = case details of
-  PrefixCon [] -> align (name ctx con)
+conPattern ctx inParens closing here braces con details = case details of
+  PrefixCon [] -> align (nameClosing ctx closing con)
   PrefixCon _ ->
     align (name ctx con >+> break <> ref (align arguments))
   RecCon _ -> name ctx con >+> break' <> ref arguments

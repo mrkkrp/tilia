@@ -80,7 +80,7 @@ exprBody ::
   HsExpr GhcPs ->
   Doc
 exprBody ctx site here = \case
-  HsVar _ n -> name ctx n
+  HsVar _ n -> nameClosing ctx (closingFor site) n
   HsOverLabel src _ -> txt "#" <> sourceText src
   HsIPVar _ (HsIPName n) -> txt "?" <> outputable n
   HsOverLit _ v -> outputable (ol_val v)
@@ -1602,7 +1602,7 @@ patSynBind ::
   PatSynBind GhcPs GhcPs ->
   Doc
 patSynBind ctx PSB{..} =
-  txt "pattern" <> case psb_args of
+  keywordAt (spanOf (ap_pattern psb_ext)) "pattern" >+> case psb_args of
     PrefixCon args ->
       space
         <> ( name ctx psb_id
