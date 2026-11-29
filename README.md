@@ -1,5 +1,7 @@
 # Tilia
 
+*In memory of Alexander Esgen [@amesgen](https://github.com/amesgen)*
+
 * [Getting started](#getting-started)
 * [Settings](#settings)
 * [Magic comments](#magic-comments)
@@ -37,9 +39,9 @@ $ tilia check   [COMPONENT] # check that all files of COMPONENT are formatted
 
 `COMPONENT` may be omitted and in that case it defaults to `all`. To be
 precise, the kind of component we are talking about is exactly Cabal's
-notion of component: libraries, foreign libraries, executables, test
-suites, and benchmarks.
-For example, in the case of Tilia itself the valid choices are:
+notion of component: libraries, foreign libraries, executables, test suites,
+and benchmarks. For example, in the case of Tilia itself the valid choices
+are:
 
 * `all`
 * `tilia`, the package, which means every component of it
@@ -67,8 +69,8 @@ package in the tree that neither `packages` nor `optional-packages` names is
 not part of the project and will not be visited. Within a package, only the
 modules a component declares get formatted: its `exposed-modules`,
 `other-modules`, `signatures`, and `main-is`, in every conditional branch,
-found under its `hs-source-dirs` as `.hs`, `.hs-boot`, or `.hsig` files.
-A `Setup.hs` next to a package's `.cabal` file is formatted too.
+found under its `hs-source-dirs` as `.hs`, `.hs-boot`, or `.hsig` files. A
+`Setup.hs` next to a package's `.cabal` file is formatted too.
 
 If there is no build plan yet, or it is older than the `.cabal` and
 `cabal.project` files, or it says nothing about a component you asked for,
@@ -212,6 +214,11 @@ require("conform").setup({
 A program that would rather call Tilia as a library, such as a language
 server plugin, can use `editorSession` and `formatBuffer` from
 `Tilia.Editor`, which is what `for-editor` runs.
+
+Tilia also has an HLS plugin. The most interesting feature of this plugin is
+that it sources fixity info directly from the GHC session HLS already has.
+In this mode of operation it is just as precise, but also significantly
+faster because it does not need to work out fixities on its own.
 
 ## Comparison with other formatters
 
