@@ -70,12 +70,16 @@ activation = \case
   ActiveAfter _ n -> txt "[" <> outputable n <> txt "]"
   FinalActive -> error "Tilia: FinalActive is not expected in parsed source"
 
--- | Which flavour of inlining was asked for, @INLINABLE@ spelled as written.
-inlineSpec :: InlineSpec -> Doc
+-- | Which flavour of inlining was asked for, @INLINABLE@ and @NOINLINE@
+-- spelled as written.
+inlineSpec ::
+  -- | The flavour.
+  InlineSpec ->
+  Doc
 inlineSpec = \case
   Inline _ -> txt "INLINE"
   Inlinable src -> txt (spelledAsWritten "INLINABLE" "INLINEABLE" src)
-  NoInline _ -> txt "NOINLINE"
+  NoInline src -> txt (spelledAsWritten "NOINLINE" "NOTINLINE" src)
   Opaque _ -> txt "OPAQUE"
   NoUserInlinePrag -> mempty
 
