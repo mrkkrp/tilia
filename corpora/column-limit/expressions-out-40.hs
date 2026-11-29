@@ -56,7 +56,9 @@ shade colour = case colour of
 
 tightened spun =
   map (adjustTension tension) spun
-    ++ map (adjustTension (tension + 1)) (reverse spun)
+    ++ map
+      (adjustTension (tension + 1))
+      (reverse spun)
     ++ leftovers
 
 tension loom =

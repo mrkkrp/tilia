@@ -186,7 +186,9 @@ spec = do
         writeUtf8File
           (prPath root </> "proj" </> "cabal.project")
           ("packages: " <> entry <> "\n")
-        componentsOfTarget (ProjectRoot (prPath root </> "proj") ProjectFile) Everything
+        componentsOfTarget
+          (ProjectRoot (prPath root </> "proj") ProjectFile)
+          Everything
           >>= \case
             Left problem ->
               expectationFailure (T.unpack (describeTargetProblem problem))
@@ -519,7 +521,8 @@ spec = do
             files <- filesOfComponents root cs
             sort (map takeFileName files) `shouldBe` ["Keep.hs", "Runner.hs"]
 
-    it "uses the project ignore file for packages and explicit fixture source directories"
+    it
+      "uses the project ignore file for packages and explicit fixture source directories"
       $ withProject
         [ ("cabal.project", "packages: one two\n"),
           (".tiliaignore", "one/fixtures\n"),
@@ -568,7 +571,8 @@ spec = do
             expectationFailure (T.unpack (describeTargetProblem problem))
           Right cs -> filesOfComponents root cs `shouldReturn` []
 
-    it "takes the setup script under all and the package name, not under a component"
+    it
+      "takes the setup script under all and the package name, not under a component"
       $ withProject
         [ ("only.cabal", packageWith "only" ["src"] ["A"]),
           ("Setup.hs", "import Distribution.Simple\nmain = defaultMain\n"),

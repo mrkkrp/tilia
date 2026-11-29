@@ -199,7 +199,10 @@ conditional depth = do
 smaller :: [Item] -> [[Item]]
 smaller xs =
   [take i xs <> drop (i + 1) xs | i <- positions]
-    <> [take i xs <> branch <> drop (i + 1) xs | (i, Cond _ a b) <- indexed, branch <- [a, b]]
+    <> [ take i xs <> branch <> drop (i + 1) xs
+       | (i, Cond _ a b) <- indexed,
+         branch <- [a, b]
+       ]
     <> [ take i xs <> [x'] <> drop (i + 1) xs
        | (i, x) <- indexed,
          x' <- inside x
@@ -227,7 +230,10 @@ written = \case
   Cond g yes no ->
     ["#" <> g]
       <> concatMap written yes
-      <> (if null no && T.null (remark g) then [] else ("#else" <> remark g) : concatMap written no)
+      <> ( if null no && T.null (remark g)
+             then []
+             else ("#else" <> remark g) : concatMap written no
+         )
       <> ["#endif" <> remark g]
 
 -- | What a conditional asking this writes after its @#else@ and @#endif@,

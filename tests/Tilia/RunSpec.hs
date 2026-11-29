@@ -67,7 +67,8 @@ spec = do
 
   describe "the status a run leaves behind" $ do
     it "has none to give when nothing failed" $
-      exitCodeOf [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", Changed "a" "b")]
+      exitCodeOf
+        [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", Changed "a" "b")]
         `shouldBe` Nothing
 
     it "gives the code of the failure when there is one" $
@@ -80,7 +81,8 @@ spec = do
           (min (formatErrorExitCode unreadable) (formatErrorExitCode unclaimed))
 
     it "puts a failure of formatting itself before the lower code of another" $
-      exitCodeOf [("A.hs", failure), ("B.hs", Failed (NotEquivalent "B.hs" "x"))]
+      exitCodeOf
+        [("A.hs", failure), ("B.hs", Failed (NotEquivalent "B.hs" "x"))]
         `shouldBe` Just (formatErrorExitCode (NotEquivalent "B.hs" "x"))
 
     it "does not depend on the order the failures came back in" $
@@ -91,12 +93,18 @@ spec = do
       exitCodeOf [("A.hs", decline), ("B.hs", decline)] `shouldBe` Nothing
 
     it "gives the code of a refusal once refusing is not allowed" $
-      exitCodeOf [("A.hs", failIfDeclined decline), ("B.hs", failIfDeclined Unchanged)]
+      exitCodeOf
+        [("A.hs", failIfDeclined decline), ("B.hs", failIfDeclined Unchanged)]
         `shouldBe` Just (formatErrorExitCode (PositionPragmas "A.hs"))
 
   describe "the summary an inplace run prints" $ do
     it "counts the files it formatted, indented, by extension" $
-      reportOut (inplaceReport Plain Plain [("A.hs", Unchanged), ("B.hs", Changed "a" "b")])
+      reportOut
+        ( inplaceReport
+            Plain
+            Plain
+            [("A.hs", Unchanged), ("B.hs", Changed "a" "b")]
+        )
         `shouldBe` "  [✓] Formatted 2 .hs files\n"
 
     it "counts each extension on its own line, in a settled order" $
@@ -104,7 +112,10 @@ spec = do
         ( inplaceReport
             Plain
             Plain
-            [("C.hsig", Unchanged), ("A.hs", Unchanged), ("B.hs-boot", Unchanged)]
+            [ ("C.hsig", Unchanged),
+              ("A.hs", Unchanged),
+              ("B.hs-boot", Unchanged)
+            ]
         )
         `shouldBe` T.unlines
           [ "  [✓] Formatted 1 .hs file",
@@ -117,7 +128,12 @@ spec = do
         `shouldBe` "  [✓] Formatted 1 .hs file\n"
 
     it "counts neither a refusal nor a failure among the formatted" $
-      reportOut (inplaceReport Plain Plain [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", failure)])
+      reportOut
+        ( inplaceReport
+            Plain
+            Plain
+            [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", failure)]
+        )
         `shouldBe` "  [✓] Formatted 1 .hs file\n"
 
     it "says nothing at all about a run with no files" $
@@ -143,7 +159,11 @@ spec = do
 
     it "says what a file that would not settle did" $
       reportErr
-        (inplaceReport Plain Plain [("A.hs", Failed (NotIdempotent "A.hs" "line 12 differs"))])
+        ( inplaceReport
+            Plain
+            Plain
+            [("A.hs", Failed (NotIdempotent "A.hs" "line 12 differs"))]
+        )
         `shouldSatisfy` any
           (T.isInfixOf "A.hs is not idempotent: line 12 differs")
 
@@ -170,7 +190,15 @@ spec = do
         `shouldSatisfy` all (T.isPrefixOf "    · ")
 
     it "lines a wrapped case up with the text of its bullet" $
-      reportErr (inplaceReport Plain Plain [("A.hs", Failed (Unreadable "A.hs" (T.replicate 20 "and more words ")))])
+      reportErr
+        ( inplaceReport
+            Plain
+            Plain
+            [ ( "A.hs",
+                Failed (Unreadable "A.hs" (T.replicate 20 "and more words "))
+              )
+            ]
+        )
         `shouldSatisfy` \case
           (_tallyLine : opening : continuation : _) ->
             T.isPrefixOf "    · " opening
@@ -183,28 +211,52 @@ spec = do
           "the fixity of <|> may be declared in Criterion.Main, which this run could not read"
 
     it "counts the modules when the answer could be in more than one" $
-      flattened (inplaceReport Plain Plain [("A.hs", missingIn ["Criterion.Main", "Test.Tasty"])])
+      flattened
+        ( inplaceReport
+            Plain
+            Plain
+            [("A.hs", missingIn ["Criterion.Main", "Test.Tasty"])]
+        )
         `shouldSatisfy` T.isInfixOf
           "may be declared in Criterion.Main or Test.Tasty, neither of which this run could read"
 
     it "names the module reading stopped at, not only the import above it" $
       flattened
-        (inplaceReport Plain Plain [("A.hs", missingThrough [ModuleChain ("Test.Hspec" :| ["Test.QuickCheck.Property"])])])
+        ( inplaceReport
+            Plain
+            Plain
+            [ ( "A.hs",
+                missingThrough
+                  [ModuleChain ("Test.Hspec" :| ["Test.QuickCheck.Property"])]
+              )
+            ]
+        )
         `shouldSatisfy` T.isInfixOf
           "may be declared in Test.Hspec → Test.QuickCheck.Property, which this run could not read"
 
     it "gives one answer once however many operators share it" $
-      flattened (inplaceReport Plain Plain [("A.hs", missingTwice "Criterion.Main")])
+      flattened
+        (inplaceReport Plain Plain [("A.hs", missingTwice "Criterion.Main")])
         `shouldSatisfy` T.isInfixOf
           "the fixities of <|> and <+> may be declared in Criterion.Main, which this run could not read"
 
     it "puts a comma before the and once there are three of them" $
-      flattened (inplaceReport Plain Plain [("A.hs", missingAll ["<|>", "<+>", "<*>"] "Criterion.Main")])
+      flattened
+        ( inplaceReport
+            Plain
+            Plain
+            [("A.hs", missingAll ["<|>", "<+>", "<*>"] "Criterion.Main")]
+        )
         `shouldSatisfy` T.isInfixOf
           "the fixities of <|>, <+>, and <*> may be declared in"
 
     it "leaves a pair without one" $
-      flattened (inplaceReport Plain Plain [("A.hs", missingAll ["<|>", "<+>"] "Criterion.Main")])
+      flattened
+        ( inplaceReport
+            Plain
+            Plain
+            [("A.hs", missingAll ["<|>", "<+>"] "Criterion.Main")]
+        )
         `shouldSatisfy` T.isInfixOf
           "the fixities of <|> and <+> may be declared in"
 
@@ -221,12 +273,30 @@ spec = do
           "the fixity of <+> is infixl 6 in Left but infixr 5 in Right"
 
     it "gathers the imports that agree with one another" $
-      flattened (inplaceReport Plain Plain [("A.hs", disagreeing (leftSix :| [rightFive, ("Middle", Fixity LeftAssoc 6)]))])
+      flattened
+        ( inplaceReport
+            Plain
+            Plain
+            [ ( "A.hs",
+                disagreeing
+                  (leftSix :| [rightFive, ("Middle", Fixity LeftAssoc 6)])
+              )
+            ]
+        )
         `shouldSatisfy` T.isInfixOf
           "is infixl 6 in Left and Middle but infixr 5 in Right"
 
     it "lists three fixities the way it lists three of anything" $
-      flattened (inplaceReport Plain Plain [("A.hs", disagreeing (leftSix :| [rightFive, ("Third", Fixity NoAssoc 4)]))])
+      flattened
+        ( inplaceReport
+            Plain
+            Plain
+            [ ( "A.hs",
+                disagreeing
+                  (leftSix :| [rightFive, ("Third", Fixity NoAssoc 4)])
+              )
+            ]
+        )
         `shouldSatisfy` T.isInfixOf
           "is infixl 6 in Left, infixr 5 in Right, and infix 4 in Third"
 
@@ -273,7 +343,12 @@ spec = do
       shown `shouldSatisfy` T.isInfixOf "+two"
 
     it "says nothing on standard output about a file it did not format" $
-      reportOut (checkReport Plain Plain [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", failure)])
+      reportOut
+        ( checkReport
+            Plain
+            Plain
+            [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", failure)]
+        )
         `shouldBe` ""
 
   describe "what a for-editor run prints" $ do
@@ -314,11 +389,13 @@ spec = do
         `shouldSatisfy` T.isInfixOf "\ESC[1m.hs\ESC[0m"
 
     it "sets the file a case is about in bold, and nothing around it" $
-      reportErr (inplaceReport Colors Colors [("src/A.hs", failureAbout "src/A.hs")])
+      reportErr
+        (inplaceReport Colors Colors [("src/A.hs", failureAbout "src/A.hs")])
         `shouldSatisfy` any (T.isInfixOf "\ESC[1msrc/A.hs\ESC[0m")
 
     it "leaves the file bare when there is nobody to see it" $
-      reportErr (inplaceReport Plain Plain [("src/A.hs", failureAbout "src/A.hs")])
+      reportErr
+        (inplaceReport Plain Plain [("src/A.hs", failureAbout "src/A.hs")])
         `shouldSatisfy` all (not . T.isInfixOf "\ESC")
 
     it "sets an operator a message names in cyan" $
@@ -337,11 +414,13 @@ spec = do
         `shouldSatisfy` all (not . T.isInfixOf "\ESC")
 
     it "sets a module a message names in bold" $
-      reportErr (inplaceReport Colors Colors [("A.hs", missing "Criterion.Main")])
+      reportErr
+        (inplaceReport Colors Colors [("A.hs", missing "Criterion.Main")])
         `shouldSatisfy` any (T.isInfixOf "\ESC[1mCriterion.Main\ESC[0m")
 
     it "colors a module even where a comma follows it" $
-      reportErr (inplaceReport Colors Colors [("A.hs", missing "Criterion.Main")])
+      reportErr
+        (inplaceReport Colors Colors [("A.hs", missing "Criterion.Main")])
         `shouldSatisfy` any (T.isInfixOf "\ESC[1mCriterion.Main\ESC[0m,")
 
     it "colors the cross red" $
@@ -414,7 +493,19 @@ spec = do
         `shouldSatisfy` all (<= lineWidth)
 
     it "does the same when the reason is enormous" $
-      fmap T.length (reportErr (inplaceReport Plain Plain [("A.hs", Failed (Unreadable "A.hs" (T.replicate 40 "and more words ")))]))
+      fmap
+        T.length
+        ( reportErr
+            ( inplaceReport
+                Plain
+                Plain
+                [ ( "A.hs",
+                    Failed
+                      (Unreadable "A.hs" (T.replicate 40 "and more words "))
+                  )
+                ]
+            )
+        )
         `shouldSatisfy` all (<= lineWidth)
 
     it "wraps what it says when it gives up, too" $
@@ -468,7 +559,12 @@ spec = do
       differs (formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n") `shouldBe` True
 
     it "shows the line whose ending would change in the diff" $
-      reportOut (checkReport Plain Plain [("A.hs", formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n")])
+      reportOut
+        ( checkReport
+            Plain
+            Plain
+            [("A.hs", formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n")]
+        )
         `shouldSatisfy` T.isInfixOf "\n-b\n+b\r\n"
 
     it "leaves a carriage return that is not a line ending where it is" $

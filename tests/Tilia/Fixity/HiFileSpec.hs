@@ -127,10 +127,16 @@ disagreements ::
   [Text]
 disagreements declared m direct shown =
   [ "fixities"
-  | not (inTypes (interfaceDeclares shown) `Map.isSubmapOf` interfaceDeclares direct)
-      || byOperator (interfaceDeclares direct) /= byOperator (interfaceDeclares shown)
+  | not
+      ( inTypes (interfaceDeclares shown)
+          `Map.isSubmapOf` interfaceDeclares direct
+      )
+      || byOperator (interfaceDeclares direct)
+        /= byOperator (interfaceDeclares shown)
   ]
-    <> ["offered fixities" | offered declared m direct /= offered declared m shown]
+    <> [ "offered fixities"
+       | offered declared m direct /= offered declared m shown
+       ]
     <> ["members" | members direct /= members shown]
   where
     inTypes = Map.filterWithKey (\(namespace, _) _ -> namespace == InTypes)

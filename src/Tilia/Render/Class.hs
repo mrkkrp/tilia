@@ -186,10 +186,15 @@ clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
         <> indent
           1
           (ptr keyword)
-          ( foldMap (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break) warning
+          ( foldMap
+              (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break)
+              warning
               <> foldMap (<> break) (overlapMode ctx cid_overlap_mode)
               <> ( maybe id located typeSpan $
-                     layoutFrom ctx typeSpan (hsSigTypeBody ctx (unLoc cid_poly_ty))
+                     layoutFrom
+                       ctx
+                       typeSpan
+                       (hsSigTypeBody ctx (unLoc cid_poly_ty))
                        <> includeWhen
                          (isJust whereSpan)
                          (break <> keywordAt whereSpan "where")
@@ -228,7 +233,9 @@ standaloneDerivDecl
           <> indent
             1
             (ptr from)
-            ( foldMap (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break) warning
+            ( foldMap
+                (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break)
+                warning
                 <> foldMap (<> break) (overlapMode ctx deriv_overlap_mode)
                 <> hsSigType ctx (hswc_body deriv_type)
             )
@@ -250,7 +257,10 @@ standaloneDerivDecl
                 (ref instanceWord <> instanceHead instanceWord)
         where
           named tok kw =
-            indent 1 (ptr keyword) (keywordAt (spanOf tok) kw <> space <> instanceWord)
+            indent
+              1
+              (ptr keyword)
+              (keywordAt (spanOf tok) kw <> space <> instanceWord)
               <> instanceHead keyword
 
 -- | A type family instance.

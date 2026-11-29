@@ -579,7 +579,8 @@ operatorChain ctx outerSite mkBody isDo =
             Operand _ -> False
           laidOut trails bracing =
             let first' =
-                  infrangible
+                  heldIf
+                    (trails || leadingDo || placement == Hanging)
                     ( render
                         afterOperator
                         ( followedBy
@@ -599,6 +600,7 @@ operatorChain ctx outerSite mkBody isDo =
                       fromFirst
                         (foldr (piece trails bracing fromFirst) mempty pieces)
                     else foldr (piece trails bracing fromFirst) mempty pieces
+          heldIf held = if held then infrangible else id
           followedBy next s =
             s{siteFollowed = maybe (siteFollowed site) isMinus next}
           -- A step would carry the operators on the last statement of a do
@@ -633,11 +635,10 @@ operatorChain ctx outerSite mkBody isDo =
                     withBracing
                       (if isLast then siteBracing site else bracing)
                       plainSite
-                kept
-                  | isLast = id
-                  | otherwise = infrangible
                 rendered =
-                  kept (render (not trails) operandSite operand)
+                  heldIf
+                    ((trails || placement == Hanging) && not isLast)
+                    (render (not trails) operandSite operand)
              in if trails
                   then
                     trailing (hsExpr ctx o)

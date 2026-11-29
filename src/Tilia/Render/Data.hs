@@ -101,7 +101,16 @@ dataDecl
             <> outerBinders
             <> foldMap (leftContext ctx headSpan) dd_ctxt
             <> kinded
-              (typeHead ctx 0 headParens fixity tyCon tyVarSpan renderTyVar tyVars)
+              ( typeHead
+                  ctx
+                  0
+                  headParens
+                  fixity
+                  tyCon
+                  tyVarSpan
+                  renderTyVar
+                  tyVars
+              )
             <> includeWhen
               (isJust (spanOf (andd_where dd_ext)))
               (break <> txt "where")

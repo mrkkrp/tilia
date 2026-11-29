@@ -403,7 +403,9 @@ sourcesIn :: FilePath -> ComponentSection -> Map FilePath Wanted
 sourcesIn d ComponentSection{..} =
   Map.fromListWith
     (<>)
-    ( [(joined d sub, Wanted (Set.singleton name) Set.empty) | (sub, name) <- sectionModules]
+    ( [ (joined d sub, Wanted (Set.singleton name) Set.empty)
+      | (sub, name) <- sectionModules
+      ]
         <> [ (joined d sub, Wanted Set.empty (Set.singleton name))
            | (sub, name) <- sectionEntries
            ]

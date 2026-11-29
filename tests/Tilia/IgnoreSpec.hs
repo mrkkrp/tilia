@@ -102,7 +102,9 @@ spec = do
           `shouldReturn` True
         isIgnoredInProject root (root </> "src" </> "inner" </> "A.hs-boot")
           `shouldReturn` True
-        isIgnoredInProject root (root </> "src" </> "inner" </> ".." </> "Generated.hs")
+        isIgnoredInProject
+          root
+          (root </> "src" </> "inner" </> ".." </> "Generated.hs")
           `shouldReturn` True
         isIgnoredInProject root (root </> "src" </> "New.hs")
           `shouldReturn` False

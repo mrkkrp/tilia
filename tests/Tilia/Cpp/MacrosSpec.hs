@@ -69,7 +69,9 @@ spec = do
 
   describe "a guard about the compiler" $ do
     it "reads its version as the compiler spells it" $
-      fmap answer ["if __GLASGOW_HASKELL__ >= 902", "if __GLASGOW_HASKELL__ >= 912"]
+      fmap
+        answer
+        ["if __GLASGOW_HASKELL__ >= 902", "if __GLASGOW_HASKELL__ >= 912"]
         `shouldBe` [Just True, Just False]
 
     it "takes the four-part macro apart the same way" $
@@ -106,7 +108,11 @@ spec = do
         `shouldBe` [Just True, Just True]
 
     it "says nothing where a flag it does not know decides" $
-      fmap answer ["if defined(__MHS__) || defined(FOO)", "if !defined(__MHS__) && defined(FOO)"]
+      fmap
+        answer
+        [ "if defined(__MHS__) || defined(FOO)",
+          "if !defined(__MHS__) && defined(FOO)"
+        ]
         `shouldBe` [Nothing, Nothing]
 
   describe "an answer that needs more than one question settled" $ do
@@ -135,7 +141,8 @@ spec = do
         `shouldBe` [Just True, Nothing]
 
     it "reads brackets" $
-      answer "if (MIN_VERSION_thing(1,0,0) || defined(X)) && !MIN_VERSION_thing(9,0,0)"
+      answer
+        "if (MIN_VERSION_thing(1,0,0) || defined(X)) && !MIN_VERSION_thing(9,0,0)"
         `shouldBe` Just True
 
   describe "a guard that is not about a version at all" $ do
@@ -194,7 +201,12 @@ spec = do
     it "reads it off a guard asking whether one is" $
       fmap
         (impliedBy True)
-        ["ifdef A", "ifndef A", "if defined(A)", "if defined A", "if !defined(A)"]
+        [ "ifdef A",
+          "ifndef A",
+          "if defined(A)",
+          "if defined A",
+          "if !defined(A)"
+        ]
         `shouldBe` [ defined "A",
                      notDefined "A",
                      defined "A",
@@ -223,7 +235,9 @@ spec = do
                    )
 
     it "learns nothing from a conjunction that fails or a disjunction that holds" $
-      (impliedBy False "if defined(A) && defined(B)", impliedBy True "if defined(A) || defined(B)")
+      ( impliedBy False "if defined(A) && defined(B)",
+        impliedBy True "if defined(A) || defined(B)"
+      )
         `shouldBe` (mempty, mempty)
 
     it "learns nothing from a call of a macro other than a version test" $
@@ -233,7 +247,9 @@ spec = do
   describe "a guard under what other guards imply about versions" $ do
     let knownAnswer =
           guardHolds
-            ( impliedBy True "if MIN_VERSION_base(4,10,0) && !(MIN_VERSION_base(4,12,0))"
+            ( impliedBy
+                True
+                "if MIN_VERSION_base(4,10,0) && !(MIN_VERSION_base(4,12,0))"
                 <> impliedBy True "if MIN_VERSION_base(4,9)"
             )
 
@@ -252,7 +268,9 @@ spec = do
       fmap
         ( \op ->
             fmap
-              (guardHolds (impliedBy True ("if __GLASGOW_HASKELL__ " <> op <> " 908")))
+              ( guardHolds
+                  (impliedBy True ("if __GLASGOW_HASKELL__ " <> op <> " 908"))
+              )
               ["if __GLASGOW_HASKELL__ >= 908", "if __GLASGOW_HASKELL__ >= 909"]
         )
         [">=", ">", "<", "<=", "==", "!="]
