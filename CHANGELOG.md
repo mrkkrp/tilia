@@ -47,6 +47,8 @@
   capitals, options one space apart, and header pragmas sorted where their
   order does not matter. [Issue 415], [issue 417], [PR 428], [issue 431],
   [issue 434], [issue 453], [PR 541].
+* `NOINLINE` pragmas, `SPECIALISE NOINLINE` among them, keep the spelling
+  they are written with, `NOINLINE` or `NOTINLINE`. [PR 590].
 * Header pragmas that name an edition keep the order they were written in,
   an options pragma naming one with `-X` among them, since GHC compiles a
   module under the edition named last. [PR 590].
