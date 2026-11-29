@@ -6,6 +6,7 @@
 module Tilia.Parser
   ( ParsedModule (..),
     writtenInHeader,
+    moduleHeaderSpan,
     parseModule,
     parseConfiguration,
     readAlike,
@@ -99,6 +100,19 @@ data ParsedModule = ParsedModule
 writtenInHeader :: Maybe Span -> Span -> Bool
 writtenInHeader headerEnd s =
   maybe True ((startPoint s <) . startPoint) headerEnd
+
+-- | Where the module header was written, from its @module@ or @signature@
+-- to its @where@.
+moduleHeaderSpan ::
+  -- | The module.
+  HsModule GhcPs ->
+  Maybe Span
+moduleHeaderSpan hsModule =
+  spanOf (am_mod moduleAnns)
+    <> spanOf (am_sig moduleAnns)
+    <> spanOf (am_where moduleAnns)
+  where
+    moduleAnns = anns (hsmodAnn (hsmodExt hsModule))
 
 -- | Parse a module.
 parseModule ::

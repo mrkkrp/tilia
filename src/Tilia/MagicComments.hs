@@ -22,7 +22,7 @@ import Data.Text qualified as T
 import GHC.Hs (HsModule (..))
 
 import Tilia.Comments (Comment (..), CommentStyle (..), commentTrailing)
-import Tilia.Parser (ParsedModule (..))
+import Tilia.Parser (ParsedModule (..), moduleHeaderSpan)
 import Tilia.Source (Source, comments, isDirective, lineTexts, sourceLines)
 import Tilia.Span
 import Tilia.Span.Ghc (spanOf)
@@ -150,7 +150,6 @@ misplacedMagicComment written configurations
             maybe 0 (subtract 1 . spanStartLine) (pmHeaderEnd parsed)
               : fmap
                 spanEndLine
-                ( maybeToList (spanOf =<< hsmodName hsMod)
-                    <> maybeToList (spanOf =<< hsmodExports hsMod)
+                ( maybeToList (moduleHeaderSpan hsMod)
                     <> mapMaybe spanOf (hsmodImports hsMod)
                 )
