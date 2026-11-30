@@ -93,7 +93,7 @@ data Doc
     DIndented !Int !Doc !Doc
   | -- | Print the 'Doc' with its lines so many columns right of the column
     -- it begins at. This interrupts collapsing of consecutive indentation
-    -- steps. The argument sets an additional offset value.
+    -- steps.
     DAligned !Int !Doc
   | -- | Start the enclosed document's lines at the margin if they come out
     -- right above a preprocessor directive.
@@ -108,7 +108,7 @@ data Doc
   | -- | Fence prevents comments inside from floating out and attaching to
     -- elements they are not supposed to attach to.
     DFence !Span !Doc
-  | -- | A separator between two parts, such as a comma: it is current side,
+  | -- | A separator between two parts, such as a comma: its current side,
     -- how it is written leading the part after it, and how it is written
     -- trailing the part before it. The engine prints the form for the side
     -- identified by the first argument; the other form is for the merge,
@@ -116,14 +116,15 @@ data Doc
     DSeparator !SeparatorSide !Doc !Doc
   | -- | A bracket, which of its pair it is, and where it was written.
     DBracket !BracketSide !(Maybe Span) !Doc
-  | -- | The boundary between two declarations, the only thing that leaves
-    -- an empty line: where it keeps them apart and a line has just ended.
+  | -- | The boundary between two declarations, which leaves an empty line
+    -- where it keeps them apart and a line has just ended.
     DDeclDelimiter !DeclDelimiterStyle
   | -- | A comment, put among the lines around it as its shape says, and
     -- where it was written.
     DComment !CommentPlacement !Span !Doc
-  | -- | Alternatives the preprocessor chooses between, the condition it
-    -- chooses on, and the conditionals of the input they were printed from.
+  | -- | A choice the preprocessor makes: the conditionals of the input it
+    -- was printed from, each alternative with the directive above it, and
+    -- the alternative under @#else@.
     DCppChoice ![Conditional] ![(Text, Doc)] !Doc
   | -- | A preprocessor line that is not a conditional, reproduced, and the
     -- region of the input it was written in. The span is included so that
