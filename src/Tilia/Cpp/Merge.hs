@@ -131,7 +131,7 @@ merge written conditionals guards varied settledOthers = go Broken
           case (w, go (layoutInside layout w) (fmap snd wds)) of
             (WLocated _, _)
               | spans <- [s | (WLocated s, _) <- wds],
-                Just opened <- unwrapping layout spans xs (coveredAmong spans) ->
+                Just opened <- unwrapping layout spans xs True ->
                   opened
             (WGroup l, merged)
               | l /= Broken,
@@ -160,7 +160,7 @@ merge written conditionals guards varied settledOthers = go Broken
             Doc.cppChoice ws (zip (fmap fst bs) merged) fallback
       _
         | Just spans <- traverse regionOf xs,
-          Just opened <- unwrapping layout spans xs (const True) ->
+          Just opened <- unwrapping layout spans xs False ->
             opened
         | otherwise -> choice layout xs
       where
@@ -191,7 +191,7 @@ merge written conditionals guards varied settledOthers = go Broken
       d@DGroup{} -> d
       d -> mapChildren (laidOutAsTheirs ls) d
 
-    unwrapping layout spans xs accepted = do
+    unwrapping layout spans xs strict = do
       inside <-
         sole [i | (i, s) <- zip [0 :: Int ..] spans, all (covers s) spans]
       openedAgainst inside layout =<< listToMaybe (drop inside xs)
@@ -202,13 +202,29 @@ merge written conditionals guards varied settledOthers = go Broken
             | otherwise -> wrap w <$> openedAgainst inside (layoutInside l w) x
           Nothing -> case spineAt l d of
             parts@(_ : _ : _)
-              | let opened = tucked inside l parts,
-                accepted opened ->
+              | let opened = tucked inside l parts
+                    known =
+                      maybe False (`elem` mapMaybe regionOf opened) . regionOf
+                    others =
+                      [ if k == inside then Just opened else sharing known l e
+                      | (k, e) <- zip [0 ..] xs
+                      ],
+                not strict
+                  || all isJust others
+                    && or [known e | (k, e) <- zip [0 ..] xs, k /= inside] ->
                   Just . factored middle l $
-                    [ if k == inside then opened else [e]
-                    | (k, e) <- zip [0 ..] xs
-                    ]
+                    [fromMaybe [e] o | (o, e) <- zip others xs]
             _ -> Nothing
+
+        sharing known l e
+          | known e = Just [e]
+          | otherwise = case unwrap e of
+              Just (w, x)
+                | indenting w -> Nothing
+                | otherwise -> sharing known (layoutInside l w) x
+              Nothing -> case spineAt l e of
+                parts@(_ : _ : _) | any known parts -> Just parts
+                _ -> Nothing
 
         tucked inside l parts = case unsnoc parts of
           Just (front, x) | Just tucked' <- under l x -> front <> tucked'
@@ -821,19 +837,6 @@ onlyChoice :: Doc -> Bool
 onlyChoice = \case
   DCppChoice{} -> True
   d -> maybe False (onlyChoice . snd) (unwrap d)
-
--- | Is each of these regions, but the one covering them all, among these
--- parts?
-coveredAmong ::
-  -- | The regions.
-  [Span] ->
-  -- | The parts.
-  [Doc] ->
-  Bool
-coveredAmong spans parts =
-  and [s `elem` regions | s <- spans, not (all (covers s) spans)]
-  where
-    regions = mapMaybe regionOf parts
 
 -- | Does this document, laid out flat, print a choice before anything else?
 beginsWithChoice :: Doc -> Bool
