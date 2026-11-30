@@ -287,16 +287,16 @@ conDecl ctx ConDeclGADT{..} =
     argsAndResult = arguments <> resultType
 
     -- GHC keeps a GADT's result type without the brackets it was written
-    -- with, and three shapes need them back: a kind signature, as
-    -- @MkT :: Int -> T :: Star@ does not parse, and a @forall@ or a context
-    -- making up the whole signature, which would be read as the
-    -- constructor's own.
-    resultType = case unLoc con_res_ty of
-      HsKindSig{} -> written bracketed
-      HsForAllTy{} | standsAlone -> written bracketed
-      HsQualTy{} | standsAlone -> written bracketed
-      _ -> signaturePart ctx (written . hsType ctx) con_res_ty
-    bracketed = parens resultBrackets (hsType ctx con_res_ty)
+    -- with, under its Haddock too, and three shapes need them back: a kind
+    -- signature, as @MkT :: Int -> T :: Star@ does not parse, and a @forall@
+    -- or a context making up the whole signature, which would be read as
+    -- the constructor's own.
+    resultType = signaturePart ctx (written . bracketed) con_res_ty
+    bracketed t = case unLoc t of
+      HsKindSig{} -> parens resultBrackets (hsType ctx t)
+      HsForAllTy{} | standsAlone -> parens resultBrackets (hsType ctx t)
+      HsQualTy{} | standsAlone -> parens resultBrackets (hsType ctx t)
+      _ -> hsType ctx t
     written = maybe id located (uncurry (<>) resultBrackets)
     resultBrackets = case (acdg_openp con_g_ext, acdg_closep con_g_ext) of
       (o : _, c : _)
