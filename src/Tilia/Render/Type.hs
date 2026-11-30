@@ -9,7 +9,6 @@
 -- | Types.
 module Tilia.Render.Type
   ( hsType,
-    hsTypeBody,
     hsSigType,
     hsSigTypeBody,
     typeAscription,
@@ -67,11 +66,8 @@ import Tilia.Span.Ghc
 
 -- | A type.
 hsType :: Ctx -> LHsType GhcPs -> Doc
-hsType ctx l = at ctx l (hsTypeBody ctx (spanOf l))
-
--- | A type whose location the caller has already entered.
-hsTypeBody :: Ctx -> Maybe Span -> HsType GhcPs -> Doc
-hsTypeBody ctx here t = typeBody ctx (fromBool (typeIsDocumented t)) here t
+hsType ctx l =
+  at ctx l $ \t -> typeBody ctx (fromBool (typeIsDocumented t)) (spanOf l) t
 
 -- | The body of a type, with the decision about its arguments handed down.
 typeBody ::
