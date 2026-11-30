@@ -824,11 +824,11 @@ stmtBlock ctx site mkBody es = maybe id located (spanOf es) (block (unLoc es))
   where
     block xs =
       itemsOrBraces (getLoc es) (siteBracing site) (separatedByBlank ctx) $
-        [ (spanOf stmt, item position stmt)
-        | (position, stmt) <- positioned xs
+        [ (spanOf stmt, item rank stmt)
+        | (rank, stmt) <- ranked xs
         ]
-    item position stmt =
-      bracedByPosition position NoBrace $ \bracing ->
+    item rank stmt =
+      bracedByRank rank NoBrace $ \bracing ->
         at ctx stmt (stmtBody ctx (blockSite bracing) mkBody)
     blockSite bracing =
       plainSite{siteInBlock = True, siteBracing = bracing}
@@ -1029,16 +1029,16 @@ localBinds ::
 localBinds ctx bracing = \case
   HsValBinds ann (ValBinds _ binds sigs) ->
     anchored ann . align . itemsOrBraces ann bracing (separatedByBlank ctx) $
-      [ (spanOf item, rendered position item)
-      | (position, item) <- positioned sorted
+      [ (spanOf item, rendered rank item)
+      | (rank, item) <- ranked sorted
       ]
     where
       sorted = inSourceOrder [fmap (fmap Left) bound, fmap (fmap Right) sigs]
       bound = case al_brackets (anns ann) of
         ListBraces{} -> concatMap equations binds
         _ -> binds
-      rendered position item =
-        bracedByPosition position NoBrace $ \b ->
+      rendered rank item =
+        bracedByRank rank NoBrace $ \b ->
           at ctx item $ \case
             Left bind -> valDecl ctx b bind
             Right sig -> knotSig (ctxKnot ctx) ctx sig
@@ -1262,7 +1262,7 @@ matchGroup ::
   Doc
 matchGroup ctx bracing mkBody style MG{..} =
   itemsOrBraces alternatives blockBracing (\_ _ -> False) $
-    [(spanOf m, rendered x) | x@(_, m) <- positioned (unLoc mg_alts)]
+    [(spanOf m, rendered x) | x@(_, m) <- ranked (unLoc mg_alts)]
   where
     alternatives
       | isCaseStyle style, null (unLoc mg_alts) = withBraces (getLoc mg_alts)
@@ -1270,9 +1270,9 @@ matchGroup ctx bracing mkBody style MG{..} =
     (blockBracing, lastBracing)
       | isCaseStyle style = (bracing, NoBrace)
       | otherwise = (NoBrace, bracing)
-    rendered (position, m) =
-      bracedByPosition
-        position
+    rendered (rank, m) =
+      bracedByRank
+        rank
         lastBracing
         (at ctx m . renderMatch)
     renderMatch b m@Match{..} =
@@ -1801,18 +1801,18 @@ itemsOrBraces ann bracing blank = case al_brackets (anns ann) of
       . braced (bracketSpans brackets) blank
   _ -> items bracing . keepBlanks blank
 
--- | Print an item of a block braced by its position: the last one keeps
+-- | Print an item of a block braced by its rank: the last one keeps
 -- the block's bracing, and any other may brace itself when the block is
 -- flat.
-bracedByPosition ::
+bracedByRank ::
   -- | Where the item is in the block.
-  Position ->
+  Rank ->
   -- | The block's bracing.
   Bracing ->
   -- | How to print the item with a given bracing.
   (Bracing -> Doc) ->
   Doc
-bracedByPosition position bracing render = case position of
+bracedByRank rank bracing render = case rank of
   Last -> render bracing
   Only -> render bracing
   _ -> mayBraceWhenFlat bracing render

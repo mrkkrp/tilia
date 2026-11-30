@@ -378,9 +378,9 @@ importExportItems ctx xs = case ctxCommaStyle ctx of
     previous = Nothing : fmap Just xs
     afterItem = scanl (||) False (fmap (not . isDocEntry . unLoc) xs)
     laidOut broken' =
-      sepBy break (zipWith (item broken') previous (positioned xs))
-    item broken' before (position, x) =
-      gapAbove before x <> entry (comma' broken' position) x
+      sepBy break (zipWith (item broken') previous (ranked xs))
+    item broken' before (rank, x) =
+      gapAbove before x <> entry (comma' broken' rank) x
     commaLed before afterAnItem x = case before of
       Nothing -> entry False x
       Just _
@@ -414,9 +414,9 @@ importExportItems ctx xs = case ctxCommaStyle ctx of
       IEDoc{} -> True
       IEDocNamed{} -> True
       _ -> False
-    comma' broken' position
+    comma' broken' rank
       | broken' = True
-      | otherwise = position == First || position == Middle
+      | otherwise = rank == First || rank == Middle
 
 -- | Widen an item's span to take in the documentation printed with it, so
 -- that a documented item is laid out as one thing.
