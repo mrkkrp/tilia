@@ -9,6 +9,7 @@ where
 import Data.Data (Proxy (..), gmapQr, typeOf, typeRep, typeRepTyCon)
 import Data.Generics.Aliases (GenericQ, extQ)
 import GHC.Hs
+import GHC.Types.SrcLoc (GenLocated)
 
 -- | Every node of each kind, in the order a walk from the top, left to
 -- right, meets them.
@@ -32,20 +33,28 @@ gathered hsModule = walk hsModule (Gathered [] [] [] [] [])
   where
     walk :: GenericQ (Gathered -> Gathered)
     walk x
-      | annotation x = id
+      | kind == epAnn = id
+      | kind == located = keepLocated x . children x
       | otherwise = keep x . descend x
+      where
+        kind = typeRepTyCon (typeOf x)
+    children :: GenericQ (Gathered -> Gathered)
+    children x g = gmapQr ($) g walk x
     descend :: GenericQ (Gathered -> Gathered)
     descend =
-      (\x g -> gmapQr ($) g walk x)
+      children
         `extQ` (\(_ :: HsDocString) -> id)
         `extQ` (\(_ :: String) -> id)
-    annotation x = typeRepTyCon (typeOf x) == epAnn
     epAnn = typeRepTyCon (typeRep (Proxy :: Proxy EpAnn))
+    located = typeRepTyCon (typeRep (Proxy :: Proxy GenLocated))
+    keepLocated :: GenericQ (Gathered -> Gathered)
+    keepLocated =
+      const id
+        `extQ` (\x g -> g{gatheredDocs = x : gatheredDocs g})
+        `extQ` (\x g -> g{gatheredEntries = x : gatheredEntries g})
     keep :: GenericQ (Gathered -> Gathered)
     keep =
       const id
         `extQ` (\x g -> g{gatheredExpressions = x : gatheredExpressions g})
         `extQ` (\x g -> g{gatheredTypes = x : gatheredTypes g})
-        `extQ` (\x g -> g{gatheredDocs = x : gatheredDocs g})
-        `extQ` (\x g -> g{gatheredEntries = x : gatheredEntries g})
         `extQ` (\x g -> g{gatheredMatches = x : gatheredMatches g})
