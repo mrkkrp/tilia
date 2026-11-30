@@ -319,7 +319,6 @@ exprBody ctx site here = \case
         (reserved ctx "=>")
       <> hsExpr ctx e
     where
-      -- funPrec is opPrec, yet a context may be an operator application.
       bare c = case unLoc c of
         OpApp{} -> True
         other -> not (hsExprNeedsParens funPrec other)
@@ -557,11 +556,6 @@ operatorChain ctx outerSite mkBody isDo =
   where
     hangs = bodyPlacement . mkBody plainSite
     endingBlock = bodyEndingBlock . mkBody plainSite
-    -- A chain that is the first operand of another, a later operand of which
-    -- is a chain too, puts its operators a step further in than that chain's,
-    -- as the later one does. Not where that chain separates, as ($) does, so
-    -- that a pipeline keeps its shape, nor where a block leads it, as the
-    -- step would carry them onto its last line.
     render afterOperator steps site = \case
       Operand e -> printBody (mkBody site e)
       chain@(Chain operands@(firstOne :| _) operators) ->
@@ -624,11 +618,6 @@ operatorChain ctx outerSite mkBody isDo =
                     (takesIn (endingBlock (lastOperand operand)))
                     next
               }
-          -- A step would carry the operators on the last statement of a do
-          -- block written on one line before them, unless an operator puts
-          -- the block further right. They stay at the chain's indentation
-          -- instead, as Fourmolu has them, but in a block, where that would
-          -- begin a statement, the do block is braced.
           leadingDo = case firstOne of
             Operand e -> not afterOperator && doWithinAStep ctx isDo e
             Chain{} -> False
@@ -1380,8 +1369,6 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
           bodySpan
           (guarded (fmap alternative (NE.toList grhssGRHSs)))
 
-    -- The first guard of an alternative of \cases with no patterns begins
-    -- the alternative, so the rest go further in than it.
     guarded = \case
       a : as
         | null pats && isCaseStyle style ->
@@ -1556,8 +1543,6 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
       commaSep
         (ctxCommaStyle ctx)
         (fmap (align . hsStmt ctx) (lastLetBraced guards))
-    -- Wider steps put the body only one step past the bar, as Fourmolu
-    -- does.
     (equation, base)
       | parentPlacement == Normal && narrowSteps =
           (id, conditions)

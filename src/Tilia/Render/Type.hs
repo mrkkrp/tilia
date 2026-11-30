@@ -238,9 +238,6 @@ typeChain ctx x op y =
 renderChain :: Ctx -> OpChain (LHsType GhcPs) (LocatedN RdrName) -> Doc
 renderChain ctx = chainAt 1
   where
-    -- A chain that is the first operand of another, a later operand of which
-    -- is a chain too, puts its operators a step further in than that chain's,
-    -- as the later one does.
     chainAt steps = \case
       Operand t -> hsType ctx t
       chain@(Chain operands@(firstOne :| _) operators) ->
@@ -396,7 +393,6 @@ context ctx l =
     contextOf ctx (spanOf l) (contextParens l) bare (hsType ctx)
       . fmap unbracket
   where
-    -- funPrec is opPrec, yet a context may be an operator application.
     bare t = case unLoc t of
       HsOpTy{} -> True
       other -> not (hsTypeNeedsParens funPrec other)
