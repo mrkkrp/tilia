@@ -88,10 +88,7 @@ spec = do
                 _ -> property True
 
 -- | The width of the widest line of a module.
-widest ::
-  -- | The module.
-  Text ->
-  Int
+widest :: Text -> Int
 widest = maximum . (1 :) . fmap T.length . T.lines
 
 -- | Each mark of the files that hold what a module formats to, as @-out-@
@@ -105,10 +102,7 @@ answers =
 
 -- | The column limit a file of the collection says what a module formats
 -- to at, as @name-out-N.hs@ and @name-out'-N.hs@ do, if it is one of those.
-limitOf ::
-  -- | The file.
-  FilePath ->
-  Maybe Int
+limitOf :: FilePath -> Maybe Int
 limitOf f = do
   let (front, n) = T.breakOnEnd "-" (T.pack (dropExtension f))
   guard (any (\(mark, _, _) -> T.pack mark `T.isSuffixOf` front) answers)

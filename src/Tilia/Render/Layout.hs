@@ -37,7 +37,9 @@ items = itemsSepBy (Without #semisWhenBroken)
 itemsSepBy ::
   -- | Semicolons in the broken layout as well?
   Choice "semisWhenBroken" ->
+  -- | Whether the block may brace itself when flat.
   Bracing ->
+  -- | The items.
   [Doc] ->
   Doc
 itemsSepBy semisWhenBroken bracing xs = case (bracing, xs) of

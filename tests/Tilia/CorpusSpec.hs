@@ -311,6 +311,7 @@ verdict ::
   Bool ->
   -- | Does the corpus say this one should be declined?
   Bool ->
+  -- | What the example produced.
   Result ->
   Verdict
 verdict True _ (Result outcome _ _)
@@ -420,10 +421,7 @@ type Dump =
 -- | Write what each example of a corpus comes out as, or why it does not,
 -- into the directory @TILIA_CORPUS_DUMP@ names, by the settings, the
 -- corpus and the example, and the example itself under @input@.
-dumpExampleForCorpus ::
-  -- | The name of the corpus.
-  String ->
-  IO Dump
+dumpExampleForCorpus :: String -> IO Dump
 dumpExampleForCorpus corpus =
   lookupEnv "TILIA_CORPUS_DUMP" <&> \case
     Just dir@(_ : _) -> \settings example result -> do
@@ -497,10 +495,7 @@ diff palette names before after
 
 -- | Run a check, turning a crash into a failure rather than into a dead test
 -- run.
-guarded ::
-  -- | The check.
-  IO Result ->
-  IO Result
+guarded :: IO Result -> IO Result
 guarded run =
   try (run >>= evaluate . forced) >>= \case
     Left (e :: SomeException) ->
@@ -520,10 +515,7 @@ guarded run =
     firstLine = T.strip . T.takeWhile (/= '\n')
 
 -- | What a refusal or a failure to format an example comes to.
-gaveUp ::
-  -- | Why formatting gave up.
-  FormatError ->
-  Result
+gaveUp :: FormatError -> Result
 gaveUp = \case
   NotParsed problem -> Result DoesNotParse (parseProblem problem) noDigest
   CppUnsupported _ why -> Result Declined (describeCppError why) noDigest

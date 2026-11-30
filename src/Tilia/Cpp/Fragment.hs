@@ -171,11 +171,13 @@ clustered = \case
 -- but for the directives, whose macros the declarations may use. The text
 -- is 'Nothing' where that leaves out nothing.
 fragmentText ::
+  -- | The module's document, taken apart where its declarations begin.
   Body ->
   -- | The module's outermost conditionals.
   [GroupSpec] ->
   -- | The module.
   Text ->
+  -- | The fragment.
   Fragment ->
   Maybe (Text, [(Int, Int)])
 fragmentText body forest source f
@@ -207,6 +209,7 @@ fragmentText body forest source f
 -- body holds there, or 'Nothing' where one of them came out other than a
 -- fragment of declarations.
 reassembled ::
+  -- | The module's document, taken apart where its declarations begin.
   Body ->
   -- | Each fragment, with what it was formatted to.
   [(Fragment, Doc)] ->

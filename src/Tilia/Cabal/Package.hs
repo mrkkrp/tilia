@@ -131,10 +131,7 @@ data PackageProblem
   deriving (Eq, Show)
 
 -- | Say what went wrong.
-describePackageProblem ::
-  -- | The problem.
-  PackageProblem ->
-  Text
+describePackageProblem :: PackageProblem -> Text
 describePackageProblem = \case
   NoPackageFile -> "no .cabal file above it"
   PackageUnreadable file why -> T.pack file <> " could not be read: " <> why
@@ -234,6 +231,7 @@ isDeclaredModule ::
   Set FilePath ->
   -- | The entry points.
   Set FilePath ->
+  -- | The file, named relative to the source directory.
   FilePath ->
   Bool
 isDeclaredModule modules entries path =
@@ -311,7 +309,6 @@ componentBranchesOf compiler flags ref cabalFile = do
 -- again only once it has been modified, as an editor may start a session
 -- for every request.
 readPackageDescription ::
-  -- | The @.cabal@ file.
   FilePath ->
   IO (Either PackageProblem GenericPackageDescription)
 readPackageDescription cabalFile = do
@@ -343,6 +340,7 @@ descriptionsRead = unsafePerformIO (newIORef Map.empty)
 parsePackageDescription ::
   -- | Where it comes from, named in what goes wrong.
   FilePath ->
+  -- | What it holds.
   BS.ByteString ->
   Either PackageProblem GenericPackageDescription
 parsePackageDescription cabalFile bytes =
@@ -477,10 +475,7 @@ modulesOf section =
 
 -- | The modules of libraries a component's @mixins@ give other names: each
 -- such name, with the library's package and the module's name there.
-renamedModules ::
-  -- | The component.
-  BuildInfo ->
-  [(Text, (Text, Text))]
+renamedModules :: BuildInfo -> [(Text, (Text, Text))]
 renamedModules bi =
   [ ( dotted new,
       (T.pack (unPackageName (mixinPackageName mixin)), dotted original)
@@ -690,10 +685,7 @@ sourceDirsOf bi = case fmap getSymbolicPath (hsSourceDirs bi) of
   ds -> ds
 
 -- | What a component puts in force, before any module's pragmas.
-extensionsInForce ::
-  -- | The component's build settings.
-  BuildInfo ->
-  Defaults
+extensionsInForce :: BuildInfo -> Defaults
 extensionsInForce bi =
   defaultsOf
     (namesSafeMode (usedExtensions bi))
@@ -703,10 +695,7 @@ extensionsInForce bi =
     edition = ghcLanguage (fromMaybe Cabal.Haskell98 (defaultLanguage bi))
 
 -- | Does a component name a Safe Haskell mode among its extensions?
-namesSafeMode ::
-  -- | Its extensions, as Cabal reads them.
-  [Cabal.Extension] ->
-  Bool
+namesSafeMode :: [Cabal.Extension] -> Bool
 namesSafeMode = any $ \case
   Cabal.EnableExtension e ->
     e `elem` [Cabal.Safe, Cabal.Trustworthy, Cabal.Unsafe]

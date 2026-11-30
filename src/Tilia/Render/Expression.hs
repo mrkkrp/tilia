@@ -999,12 +999,17 @@ ifThenElse ctx bodyOf AnnsIf{aiIf, aiThen, aiElse} condition thenBody elseBody =
 -- one of a chain written that way, and the next on the line under it.
 letIn ::
   Body b =>
+  -- | The context.
   Ctx ->
+  -- | How to print the body.
   (LocatedA body -> b) ->
   -- | Whether the body is another @let@.
   Bool ->
+  -- | Where its @let@ and its @in@ were written.
   (EpToken "let", EpToken "in") ->
+  -- | The bindings.
   HsLocalBinds GhcPs ->
+  -- | The body.
   LocatedA body ->
   Doc
 letIn ctx bodyOf nested (letToken, inToken) binds body =
@@ -1071,10 +1076,7 @@ localBinds ctx bracing = \case
       _ -> d
 
 -- | The equations of a binding, each a binding of its own.
-equations ::
-  -- | The binding.
-  LHsBind GhcPs ->
-  [LHsBind GhcPs]
+equations :: LHsBind GhcPs -> [LHsBind GhcPs]
 equations = \case
   L _ (FunBind x f (MG o (L l ms))) ->
     [L lm (FunBind x f (MG o (L l [m]))) | m@(L lm _) <- ms]
@@ -1093,10 +1095,7 @@ whereKeywordSpan =
     EmptyLocalBinds _ -> noSrcSpan
 
 -- | Is this a @where@ written with nothing under it?
-isEmptyLocalBinds ::
-  -- | The bindings.
-  HsLocalBinds GhcPs ->
-  Bool
+isEmptyLocalBinds :: HsLocalBinds GhcPs -> Bool
 isEmptyLocalBinds = \case
   HsValBinds _ (ValBinds _ binds sigs) -> null binds && null sigs
   _ -> False
@@ -1308,10 +1307,7 @@ adjustStyle m = \case
   style -> style
 
 -- | The @!@ or @~@ written in front of the name this equation defines.
-bangBeforeName ::
-  -- | The equation.
-  Match GhcPs body ->
-  Doc
+bangBeforeName :: Match GhcPs body -> Doc
 bangBeforeName = \case
   Match{m_ctxt = FunRhs{mc_strictness, mc_an}} ->
     strictness (spanOf (afr_strict mc_an)) mc_strictness
@@ -1319,10 +1315,7 @@ bangBeforeName = \case
 
 -- | Where the parentheses around this equation's head were written, where
 -- it was written infix with more arguments after them.
-headParens ::
-  -- | The equation.
-  Match GhcPs body ->
-  (Maybe Span, Maybe Span)
+headParens :: Match GhcPs body -> (Maybe Span, Maybe Span)
 headParens = \case
   Match{m_ctxt = FunRhs{mc_an}} ->
     outerBracketSpans (afr_opens mc_an) (afr_closes mc_an)
@@ -1526,13 +1519,17 @@ blockPlacement bodyOf = \case
 -- | One alternative of an equation: its guards, and what they guard.
 guardedRhs ::
   (Body b, Anno (GRHS GhcPs (LocatedA body)) ~ EpAnnCO) =>
+  -- | The context.
   Ctx ->
   -- | How the equation as a whole is placed.
   Placement ->
   -- | Bracing the body inherits.
   Bracing ->
+  -- | How to print what the guards guard.
   BodyOf body b ->
+  -- | What separates the guards from what they guard.
   GuardStyle ->
+  -- | The alternative.
   LGRHS GhcPs (LocatedA body) ->
   Doc
 guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guards of
@@ -1581,10 +1578,7 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
 -- | The qualifiers of a guard, a @let@ that ends them put between braces,
 -- since what follows it on its line, the guard's @=@ or @->@, ends its
 -- block only as a parse error does, and continues a signature it ends with.
-lastLetBraced ::
-  -- | The qualifiers, as written.
-  [GuardLStmt GhcPs] ->
-  [GuardLStmt GhcPs]
+lastLetBraced :: [GuardLStmt GhcPs] -> [GuardLStmt GhcPs]
 lastLetBraced guards = case unsnoc guards of
   Just (qualifiers, L l (LetStmt x binds)) ->
     qualifiers <> [L l (LetStmt x (betweenBraces binds))]
@@ -1596,10 +1590,7 @@ lastLetBraced guards = case unsnoc guards of
       bs -> bs
 
 -- | A block's annotation, with braces where it was written without them.
-withBraces ::
-  -- | The annotation.
-  EpAnn (AnnList a) ->
-  EpAnn (AnnList a)
+withBraces :: EpAnn (AnnList a) -> EpAnn (AnnList a)
 withBraces ann = case al_brackets (anns ann) of
   ListBraces{} -> ann
   _ -> ann{anns = (anns ann){al_brackets = ListBraces noAnn noAnn}}
@@ -1886,26 +1877,17 @@ withBracing bracing site = site{siteBracing = bracing}
 
 -- | The site of the part a node begins with, which begins whatever item of
 -- a layout block the node begins.
-leftmost ::
-  -- | The site of the node.
-  Site ->
-  Site
+leftmost :: Site -> Site
 leftmost site = plainSite{siteInBlock = siteInBlock site}
 
 -- | The site of the part a node ends with, which whatever follows the node
 -- follows.
-rightmost ::
-  -- | The site of the node.
-  Site ->
-  Site
+rightmost :: Site -> Site
 rightmost site = site{siteInBlock = False}
 
 -- | How far right of the keyword that opens it a block goes: a step, or two
 -- where a line a step in follows.
-underSite ::
-  -- | The site of the node the block belongs to.
-  Site ->
-  Int
+underSite :: Site -> Int
 underSite site = if siteFollowed site then 2 else 1
 
 -- | How many steps in from its opening a bracket opened here closes.
@@ -1927,11 +1909,7 @@ class Body a where
   bodyEndingBlock :: a -> Maybe Semicolons
 
 -- | Print a body and join it to whatever precedes it.
-attachBody ::
-  Body a =>
-  -- | The body.
-  a ->
-  Doc
+attachBody :: Body a => a -> Doc
 attachBody x = attach (bodyPlacement x) (printBody x)
 
 -- | An expression standing as the body of an enclosing construct.
@@ -2001,10 +1979,7 @@ data Semicolons
 
 -- | The layout block this expression ends with, which takes in what is
 -- printed after it on its last line, if it ends with one.
-exprEndingBlock ::
-  -- | The expression.
-  HsExpr GhcPs ->
-  Maybe Semicolons
+exprEndingBlock :: HsExpr GhcPs -> Maybe Semicolons
 exprEndingBlock = \case
   HsDo _ (DoExpr _) _ -> Just Semicolons
   HsDo _ (MDoExpr _) _ -> Just Semicolons
@@ -2026,10 +2001,7 @@ cmdHangs = \case
   _ -> Normal
 
 -- | The layout block this command ends with, if it ends with one.
-cmdEndingBlock ::
-  -- | The command.
-  HsCmd GhcPs ->
-  Maybe Semicolons
+cmdEndingBlock :: HsCmd GhcPs -> Maybe Semicolons
 cmdEndingBlock = \case
   HsCmdDo{} -> Just Semicolons
   HsCmdCase{} -> Just Semicolons
@@ -2060,10 +2032,7 @@ takesIn block o = isMinus o || block == Just NoSemicolons
 
 -- | Is this operator the minus, the one operator that can also begin an
 -- expression?
-isMinus ::
-  -- | The operator.
-  LHsExpr GhcPs ->
-  Bool
+isMinus :: LHsExpr GhcPs -> Bool
 isMinus o = case operatorName o of
   Just (Unqual n) -> occNameString n == "-"
   _ -> False

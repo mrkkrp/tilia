@@ -353,10 +353,7 @@ qualifierOf = \case
 
 -- | The members of each type or class a module declares but a data family,
 -- and of each data family it gives instances of.
-declaredMembers ::
-  -- | The module.
-  HsModule GhcPs ->
-  Map OpName (Set (Namespace, OpName))
+declaredMembers :: HsModule GhcPs -> Map OpName (Set (Namespace, OpName))
 declaredMembers =
   Map.fromListWith Set.union . concatMap (fromDecl . unLoc) . hsmodDecls
   where
@@ -504,6 +501,7 @@ mayBring ::
   Map OpName (Set (Namespace, OpName)) ->
   -- | The operator being looked for, and the namespace it is in.
   (Namespace, OpName) ->
+  -- | The import.
   Import ->
   Bool
 mayBring members name i = case importNames i of
@@ -520,6 +518,7 @@ namedBy ::
   Bool ->
   -- | The operator being looked for, and the namespace it is in.
   (Namespace, OpName) ->
+  -- | The item.
   ImportItem ->
   Bool
 namedBy members unknown name@(_, op) = \case
@@ -538,6 +537,7 @@ maySupply ::
   Maybe Text ->
   -- | The operator being looked for, and the namespace it is in.
   (Namespace, OpName) ->
+  -- | The import.
   Import ->
   Bool
 maySupply members qualifier name i =
@@ -556,6 +556,7 @@ certainlyBrings ::
   Map OpName (Set (Namespace, OpName)) ->
   -- | The name, and the namespace it is in.
   (Namespace, OpName) ->
+  -- | The import.
   Import ->
   Bool
 certainlyBrings members name@(namespace, op) i = case importNames i of
@@ -606,10 +607,7 @@ certainlyExports established name i =
 
 -- | The names an import list shows on their own, in the namespaces it
 -- writes them in.
-shownAlone ::
-  -- | The import.
-  Import ->
-  [(Namespace, OpName)]
+shownAlone :: Import -> [(Namespace, OpName)]
 shownAlone i = case importNames i of
   Just (False, shown) -> [(namespace, n) | ImportedName namespace n <- shown]
   _ -> []

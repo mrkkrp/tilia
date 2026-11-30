@@ -68,10 +68,7 @@ spec = do
 
 -- | Does a module format with no comment written in it, so that what
 -- writing comments in it does can be told?
-formatsAsWritten ::
-  -- | The module, read, with the places a comment can be written in it.
-  (FilePath, Text, [Place]) ->
-  IO Bool
+formatsAsWritten :: (FilePath, Text, [Place]) -> IO Bool
 formatsAsWritten (path, source, _) =
   isRight
     <$> formatExample
@@ -93,10 +90,7 @@ data Place
 
 -- | A module read from a file, with the places a comment can be written
 -- in it.
-withPlaces ::
-  -- | The file.
-  FilePath ->
-  IO (FilePath, Text, [Place])
+withPlaces :: FilePath -> IO (FilePath, Text, [Place])
 withPlaces path = do
   source <- fromMaybe "" <$> readUtf8File path
   pure (path, source, placesIn path source)
@@ -135,19 +129,13 @@ placesIn path source =
       [] -> False
 
 -- | One to three of the places.
-placesAmong ::
-  -- | The places.
-  [Place] ->
-  Gen [Place]
+placesAmong :: [Place] -> Gen [Place]
 placesAmong places = do
   n <- choose (1, 3)
   nub <$> vectorOf n (elements places)
 
 -- | Fewer of the places.
-shrinkPlaces ::
-  -- | The places.
-  [Place] ->
-  [[Place]]
+shrinkPlaces :: [Place] -> [[Place]]
 shrinkPlaces = shrinkList (const [])
 
 -- | A module with a numbered comment written at each place, the places

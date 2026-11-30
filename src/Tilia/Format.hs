@@ -382,10 +382,7 @@ data AstCheck
   deriving (Eq, Show)
 
 -- | The AST check a run makes where it is asked for one.
-astCheckFor ::
-  -- | Whether to check AST equivalence.
-  Choice "checkAst" ->
-  AstCheck
+astCheckFor :: Choice "checkAst" -> AstCheck
 astCheckFor checkAst =
   if isTrue checkAst then EachCppBranch else NoAstCheck
 
@@ -788,7 +785,6 @@ hashLinesDifference before after = go (hashLines before) (hashLines after)
 -- | What a session takes from the project itself: its settings, the
 -- @.cabal@ files of its packages and the modules they declare.
 fromProject ::
-  -- | The project.
   ProjectRoot ->
   ExceptT FormatError IO (Settings, [FilePath], Map Text (Set Text))
 fromProject project = do

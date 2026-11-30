@@ -278,10 +278,7 @@ filesOfComponents root components = do
 -- Its configuration files name them, possibly through globs, and where the
 -- walk upwards found a @.cabal@ file rather than a @cabal.project@, that
 -- file is one of them too.
-packageFilesOf ::
-  -- | The project.
-  ProjectRoot ->
-  IO (Either TargetProblem [FilePath])
+packageFilesOf :: ProjectRoot -> IO (Either TargetProblem [FilePath])
 packageFilesOf root = do
   configs <- projectConfigFiles (prPath root)
   case traverse (uncurry (first . ProjectMalformed)) configs of
@@ -301,19 +298,12 @@ packageFilesOf root = do
 
 -- | The modules the project's own packages declare, whatever the conditions
 -- in their @.cabal@ files, each with the names of those that declare it.
-projectModules ::
-  -- | The @.cabal@ files of the project's packages, as 'packageFilesOf'
-  -- finds them.
-  [FilePath] ->
-  IO (Either TargetProblem (Map Text (Set Text)))
+projectModules :: [FilePath] -> IO (Either TargetProblem (Map Text (Set Text)))
 projectModules files =
   fmap (Map.unionsWith (<>)) . sequence <$> traverse declaredIn files
 
 -- | The modules a @.cabal@ file declares, each with the name of its package.
-declaredIn ::
-  -- | The @.cabal@ file.
-  FilePath ->
-  IO (Either TargetProblem (Map Text (Set Text)))
+declaredIn :: FilePath -> IO (Either TargetProblem (Map Text (Set Text)))
 declaredIn file =
   bimap UnreadablePackage modulesOf <$> readPackageDescription file
   where

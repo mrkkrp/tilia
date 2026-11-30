@@ -900,10 +900,7 @@ withoutSuffix suffix name
 
 -- | The modules the project around each of a corpus's examples declares,
 -- read once for every project.
-ownModulesReaderFor ::
-  -- | The corpus.
-  Corpus ->
-  IO (FilePath -> IO (Map Text (Set Text)))
+ownModulesReaderFor :: Corpus -> IO (FilePath -> IO (Map Text (Set Text)))
 ownModulesReaderFor corpus
   | not (corpusInPackages corpus) = pure (const (pure Map.empty))
   | otherwise = do

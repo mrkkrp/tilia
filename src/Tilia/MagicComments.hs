@@ -38,10 +38,7 @@ data MagicComment
   deriving (Eq, Show)
 
 -- | The magic comment a comment is, if it is one.
-magicCommentOf ::
-  -- | The comment.
-  Comment ->
-  Maybe MagicComment
+magicCommentOf :: Comment -> Maybe MagicComment
 magicCommentOf c
   | BlockComment <- commentStyle c,
     body :| [] <- commentBody c =
@@ -49,10 +46,7 @@ magicCommentOf c
   | otherwise = Nothing
 
 -- | The magic comment some text spells, if it spells one.
-magicCommentWritten ::
-  -- | The text.
-  Text ->
-  Maybe MagicComment
+magicCommentWritten :: Text -> Maybe MagicComment
 magicCommentWritten written = case T.strip <$> inside (T.strip written) of
   Just "TILIA_OFF" -> Just TiliaOff
   Just "TILIA_ON" -> Just TiliaOn
@@ -62,10 +56,7 @@ magicCommentWritten written = case T.strip <$> inside (T.strip written) of
 
 -- | The lines each @{- TILIA_OFF -}@ leaves as written, from its own line
 -- to that of the next @{- TILIA_ON -}@, or to the last line of the module.
-preservedLines ::
-  -- | The module.
-  Source ->
-  [(Int, Int)]
+preservedLines :: Source -> [(Int, Int)]
 preservedLines source = go (mapMaybe marked (comments source))
   where
     marked c = (,spanStartLine (commentSpan c)) <$> magicCommentOf c
@@ -82,10 +73,7 @@ preservedLines source = go (mapMaybe marked (comments source))
 --
 -- Read from the text alone, since a module turned off may be one that
 -- cannot be parsed or formatted.
-turnedOffThroughout ::
-  -- | The module as written.
-  Text ->
-  Bool
+turnedOffThroughout :: Text -> Bool
 turnedOffThroughout written
   | not ("TILIA_OFF" `T.isInfixOf` written) = False
   | otherwise = go 0 (T.lines written)

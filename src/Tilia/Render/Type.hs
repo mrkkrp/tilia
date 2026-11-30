@@ -470,10 +470,7 @@ contextOf ctx here (o, c) bare render = \case
       commaSep (ctxCommaStyle ctx) (fmap (align . render) xs)
 
 -- | Where the outermost parentheses around a context were written.
-contextParens ::
-  -- | The context.
-  GenLocated (EpAnn AnnContext) a ->
-  (Maybe Span, Maybe Span)
+contextParens :: GenLocated (EpAnn AnnContext) a -> (Maybe Span, Maybe Span)
 contextParens (L l _) = outerBracketSpans (ac_open (anns l)) (ac_close (anns l))
 
 -- | The flags a type variable binder may carry.
@@ -770,17 +767,11 @@ recordFields ctx enclosing braces xs =
 
 -- | Do the fields of a record have their Haddocks put under them, as with
 -- leading commas?
-fieldsUnder ::
-  -- | The context.
-  Ctx ->
-  Choice "under"
+fieldsUnder :: Ctx -> Choice "under"
 fieldsUnder ctx = fromBool (ctxCommaStyle ctx == LeadingCommas)
 
 -- | The Haddock of a field of a record.
-fieldDoc ::
-  -- | The field.
-  HsConDeclRecField GhcPs ->
-  Maybe (LHsDoc GhcPs)
+fieldDoc :: HsConDeclRecField GhcPs -> Maybe (LHsDoc GhcPs)
 fieldDoc HsConDeclRecField{cdrf_spec} = cdf_doc cdrf_spec
 
 -- | One field of a record, multiplicity included, without its

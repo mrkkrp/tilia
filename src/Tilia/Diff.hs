@@ -28,6 +28,7 @@ data Mark = Context | Removed | Added
 
 -- | A unified diff of two texts.
 diff ::
+  -- | Whether to color it.
   Palette ->
   -- | What to call the two sides.
   (Text, Text) ->
@@ -41,6 +42,7 @@ diff palette = unified palette []
 -- | The whole of a unified diff of one file against its formatted self,
 -- headed the way @git diff@ heads one.
 diffInFull ::
+  -- | Whether to color it.
   Palette ->
   -- | The file, named as it was given on the command line.
   FilePath ->
@@ -64,6 +66,7 @@ data Line = Line !Mark !Int !Int !Text
 
 -- | A unified diff, with whatever heading the caller wants.
 unified ::
+  -- | Whether to color it.
   Palette ->
   -- | Whatever goes above the two file names.
   [Text] ->

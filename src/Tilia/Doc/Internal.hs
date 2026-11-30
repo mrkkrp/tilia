@@ -244,10 +244,7 @@ conditionalRange c =
     ls = conditionalLines c
 
 -- | Does this document put nothing at all on the page?
-printsNothing ::
-  -- | The document.
-  Doc ->
-  Bool
+printsNothing :: Doc -> Bool
 printsNothing = \case
   DEmpty -> True
   DDeclarationsStart -> True
@@ -258,10 +255,7 @@ printsNothing = \case
   d -> maybe False (printsNothing . snd) (unwrap d)
 
 -- | Is this document nothing but pointers to parts printed elsewhere?
-namesOnly ::
-  -- | The document.
-  Doc ->
-  Bool
+namesOnly :: Doc -> Bool
 namesOnly = \case
   DEmpty -> True
   DReferent _ DEmpty -> True
@@ -269,10 +263,7 @@ namesOnly = \case
   _ -> False
 
 -- | The name of the first referent a document holds, if it holds one.
-referentIn ::
-  -- | The document.
-  Doc ->
-  Maybe (Maybe Span)
+referentIn :: Doc -> Maybe (Maybe Span)
 referentIn = \case
   DReferent k _ -> Just k
   DCat a b -> referentIn a <|> referentIn b
@@ -282,10 +273,7 @@ referentIn = \case
   d -> referentIn . snd =<< unwrap d
 
 -- | The names of the referents a document holds side by side.
-referentsIn ::
-  -- | The document.
-  Doc ->
-  [Maybe Span]
+referentsIn :: Doc -> [Maybe Span]
 referentsIn = \case
   DReferent k _ -> [k]
   DCat a b -> referentsIn a <> referentsIn b
@@ -307,10 +295,7 @@ data Wrapper
   deriving (Eq, Show)
 
 -- | A document as the wrapper it is and the document it holds.
-unwrap ::
-  -- | The document.
-  Doc ->
-  Maybe (Wrapper, Doc)
+unwrap :: Doc -> Maybe (Wrapper, Doc)
 unwrap = \case
   DLocated s d -> Just (WLocated s, d)
   DFence s d -> Just (WFence s, d)
@@ -361,10 +346,7 @@ layoutInside layout = \case
 -- Rendering
 
 -- | Columns per indentation step.
-step ::
-  -- | What the document is printed with.
-  Settings ->
-  Int
+step :: Settings -> Int
 step = indentationColumns . settingsIndentation
 
 -- | The indentation so many steps in from another, where a step wider than
@@ -556,10 +538,7 @@ printDoc settings = finish . settled
 
 -- | Does a gap among the things a document concatenates leave no empty
 -- line, holding the items of a run on either side of it?
-runsInto ::
-  -- | The document.
-  Doc ->
-  Bool
+runsInto :: Doc -> Bool
 runsInto = \case
   DCat a b -> runsInto a || runsInto b
   DDeclDelimiter style -> style == DeclJoined
@@ -568,10 +547,7 @@ runsInto = \case
 -- | For each of the things a run concatenates, whether the nearest gap
 -- above it, on its side of where the declarations begin, leaves no empty
 -- line.
-gluedAbove ::
-  -- | What the run concatenates.
-  [Doc] ->
-  [Bool]
+gluedAbove :: [Doc] -> [Bool]
 gluedAbove = scanl nearest False
   where
     nearest glued = \case
@@ -580,10 +556,7 @@ gluedAbove = scanl nearest False
       _ -> glued
 
 -- | The things a document concatenates.
-concatenated ::
-  -- | The document.
-  Doc ->
-  [Doc]
+concatenated :: Doc -> [Doc]
 concatenated = \case
   DCat a b -> concatenated a <> concatenated b
   DEmpty -> []
@@ -778,10 +751,7 @@ baseAt env out
   | otherwise = envIndent env
 
 -- | A part with the mark that makes it a referent taken off it.
-unnamed ::
-  -- | The part.
-  Doc ->
-  Doc
+unnamed :: Doc -> Doc
 unnamed = \case
   DReferent _ d -> d
   d -> d
@@ -805,10 +775,7 @@ unplaced k out
 -- | Note that text was written in each referent being written, the base
 -- of one that begins a later line than it was entered on becoming the
 -- indentation it was entered at.
-placed ::
-  -- | The output so far.
-  Out ->
-  Out
+placed :: Out -> Out
 placed out = case outUnwritten out of
   [] -> out
   ks ->
@@ -833,10 +800,7 @@ columnAt env out
   | otherwise = envIndent env
 
 -- | The line being written, counted by 'outBegun', if it has begun.
-current ::
-  -- | The output so far.
-  Out ->
-  Int
+current :: Out -> Int
 current out = if started out then outBegun out else -1
 
 -- | Does a frangible document break where it is about to be printed?
@@ -1030,10 +994,7 @@ endsWithSpace out = case outCurrent out of
   [] -> False
 
 -- | End the current line if anything is on it, and do nothing otherwise.
-endLine ::
-  -- | The output so far.
-  Out ->
-  Out
+endLine :: Out -> Out
 endLine out
   | hasContent out = completing TrimWhitespace out
   | otherwise = out
@@ -1110,10 +1071,7 @@ completing trailing out =
 
 -- | The width of the leading comma a line begins with, if it begins with
 -- one, which what lines up with the line lines up past.
-commaLed ::
-  -- | What the line holds after its indentation.
-  Text ->
-  Int
+commaLed :: Text -> Int
 commaLed body = if ", " `T.isPrefixOf` body then 2 else 0
 
 -- | Would an empty line here be the first thing inside a block?
@@ -1126,8 +1084,11 @@ opensABlock indent out = case outLines out of
 verbatimBreakLine ::
   -- | Whether the next line is part of a note.
   Bool ->
+  -- | Where the next line begins.
   LineStart ->
+  -- | What to do with the whitespace the line ends in.
   TrailingWhitespace ->
+  -- | The output so far.
   Out ->
   Out
 verbatimBreakLine note lineStart trailing out =
@@ -1138,10 +1099,7 @@ verbatimBreakLine note lineStart trailing out =
 
 -- | Would this empty line be the first line or a second empty one in a
 -- row?
-repeatsBlank ::
-  -- | The output so far.
-  Out ->
-  Bool
+repeatsBlank :: Out -> Bool
 repeatsBlank out = case outLines out of
   (l : _) -> T.null (lineBody l)
   [] -> True
@@ -1156,10 +1114,7 @@ started out = not (null (outCurrent out)) || linePinned (outLine out)
 --
 -- Only the document's own level counts: a group inside it settles that
 -- for itself.
-opensUp ::
-  -- | The document.
-  Doc ->
-  Bool
+opensUp :: Doc -> Bool
 opensUp d = case go' (Bracketing 0 False False) d of
   Bracketing _ _ opens -> opens
   where
@@ -1276,10 +1231,7 @@ adjustTrailingWhitespace = \case
 
 -- | Assemble the final text: one trailing newline, no blank lines at the
 -- end, and trailing whitespace only where a verbatim line keeps it.
-finish ::
-  -- | What the walk wrote.
-  Out ->
-  Text
+finish :: Out -> Text
 finish out =
   case dropWhile (T.null . lineBody) (outLines (endLine out)) of
     [] -> ""
@@ -1290,10 +1242,7 @@ finish out =
 -- | Put the comments right under a line that ends with a remark at the
 -- remark's column where they would begin right of it, which is where a
 -- comment carrying the remark on goes and how they are read again.
-remarksCarriedOn ::
-  -- | The lines.
-  [Line] ->
-  [Line]
+remarksCarriedOn :: [Line] -> [Line]
 remarksCarriedOn = \case
   l : ls
     | Just at <- lineRemark l,
@@ -1317,10 +1266,7 @@ remarksCarriedOn = \case
 
 -- | What follows the opening of a comment that text begins with, rather
 -- than an operator made of dashes or a pragma, if it begins with one.
-commentOpening ::
-  -- | The text.
-  Text ->
-  Maybe Text
+commentOpening :: Text -> Maybe Text
 commentOpening t
   | opensLineComment t = Just (T.dropWhile (== '-') t)
   | Just inside <- T.stripPrefix "{-" t,

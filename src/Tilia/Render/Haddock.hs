@@ -262,6 +262,7 @@ docStringsIn = listify (const True :: HsDocString -> Bool)
 docLines ::
   -- | Was it written as a block comment?
   Bool ->
+  -- | The doc string.
   WithHsDocIdentifiers HsDocString GhcPs ->
   [Text]
 docLines blockForm str

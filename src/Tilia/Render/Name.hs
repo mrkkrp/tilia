@@ -177,10 +177,7 @@ hashesApart ctx d
 
 -- | Do @(#@ and @#)@ lex as brackets, so that a @#@ next to a parenthesis
 -- has to keep its distance, as with @UnboxedTuples@ or @UnboxedSums@ on?
-unboxedParens ::
-  -- | The context.
-  Ctx ->
-  Bool
+unboxedParens :: Ctx -> Bool
 unboxedParens ctx =
   extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums
 
@@ -329,10 +326,7 @@ headArguments writtenInfix nameDoc = \case
   args -> spread args
 
 -- | Arguments, each aligned under itself, one per line when broken.
-spread ::
-  -- | The arguments.
-  [Doc] ->
-  Doc
+spread :: [Doc] -> Doc
 spread = align . sepBy break . fmap align
 
 -- | The head of a type-level declaration: a type constructor and what it is

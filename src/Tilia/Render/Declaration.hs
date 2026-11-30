@@ -288,10 +288,7 @@ data Kind
   deriving (Eq, Show)
 
 -- | What a declaration is, and what it names.
-declKind ::
-  -- | The declaration.
-  HsDecl GhcPs ->
-  (Kind, [RdrName])
+declKind :: HsDecl GhcPs -> (Kind, [RdrName])
 declKind = \case
   SigD _ (TypeSig _ ns _) -> (TypeSignature, fmap unLoc ns)
   SigD _ (ClassOpSig _ _ ns _) -> (TypeSignature, fmap unLoc ns)
@@ -338,10 +335,7 @@ declKind = \case
   _ -> (Unremarkable, [])
 
 -- | Is this a Haddock?
-isDoc ::
-  -- | The declaration.
-  HsDecl GhcPs ->
-  Bool
+isDoc :: HsDecl GhcPs -> Bool
 isDoc = \case
   DocD{} -> True
   _ -> False
@@ -382,10 +376,7 @@ relatedKinds =
 
 -- | The names a type declaration gives its constructors, fields, methods and
 -- associated types.
-memberNames ::
-  -- | The type declaration.
-  TyClDecl GhcPs ->
-  [RdrName]
+memberNames :: TyClDecl GhcPs -> [RdrName]
 memberNames d =
   fmap (unLoc . fst) tyDeclATs
     <> fmap unLoc tyDeclOpSigs
@@ -394,10 +385,7 @@ memberNames d =
     TyDeclBinders{..} = hsLTyClDeclBinders (noLocA d)
 
 -- | The names of constructors and their fields.
-constructorNames ::
-  -- | The constructors with their fields.
-  LConsWithFields 'Parsed ->
-  [RdrName]
+constructorNames :: LConsWithFields 'Parsed -> [RdrName]
 constructorNames LConsWithFields{..} =
   fmap (unLoc . fst) consWithFieldIndices
     <> fmap (unLoc . foLabel . unLoc) (toList consFields)

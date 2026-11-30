@@ -73,10 +73,7 @@ import Tilia.Span (Span, spanEndLine, spanStartLine)
 
 -- | The side a separator, in the indentation it was written in or named as
 -- a referent, is written on.
-separatorSide ::
-  -- | The document.
-  Doc ->
-  Maybe SeparatorSide
+separatorSide :: Doc -> Maybe SeparatorSide
 separatorSide = \case
   DSeparator s _ _ -> Just s
   DIndented _ _ d -> separatorSide d
@@ -105,10 +102,7 @@ printsOnOneLine layout = \case
     maybe True (\(w, y) -> printsOnOneLine (layoutInside layout w) y) (unwrap x)
 
 -- | Is there a choice anywhere in this document?
-choosing ::
-  -- | The document.
-  Doc ->
-  Bool
+choosing :: Doc -> Bool
 choosing = getAny . go
   where
     go = \case
@@ -167,10 +161,7 @@ mapChildren f = \case
 {-# INLINE mapChildren #-}
 
 -- | Every region a document records, and what it holds.
-regionsIn ::
-  -- | The document.
-  Doc ->
-  [(Span, Doc)]
+regionsIn :: Doc -> [(Span, Doc)]
 regionsIn = foldRegions (\s d inside -> (s, d) : inside)
 
 -- | Fold the regions a document records, giving each its span, what it
@@ -191,10 +182,7 @@ foldRegions f = go
 {-# INLINE foldRegions #-}
 
 -- | The smallest span covering the outermost regions a document records.
-regionOf ::
-  -- | The document.
-  Doc ->
-  Maybe Span
+regionOf :: Doc -> Maybe Span
 regionOf = \case
   DLocated s _ -> Just s
   DFence s _ -> Just s
@@ -207,10 +195,7 @@ pattern Cat :: Doc -> Doc -> Doc
 pattern Cat a b <- (halves -> Just (a, b))
 
 -- | The two documents a document prints one after the other, if it does.
-halves ::
-  -- | The document.
-  Doc ->
-  Maybe (Doc, Doc)
+halves :: Doc -> Maybe (Doc, Doc)
 halves = \case
   DCat a b -> Just (a, b)
   DIndented n a b
@@ -220,10 +205,7 @@ halves = \case
   _ -> Nothing
 
 -- | A document as the sequence of things it concatenates.
-spine ::
-  -- | The document.
-  Doc ->
-  [Doc]
+spine :: Doc -> [Doc]
 spine = \case
   DEmpty -> []
   Cat a b -> spine a <> spine b
@@ -245,10 +227,7 @@ spineAt layout = \case
 
 -- | The lines of the input a document holds something printed from, as far
 -- down as there is anything.
-printedFrom ::
-  -- | The document.
-  Doc ->
-  [(Int, Int)]
+printedFrom :: Doc -> [(Int, Int)]
 printedFrom = \case
   DLocated s x -> (spanStartLine s, spanEndLine s) : printedFrom x
   DFence s x -> (spanStartLine s, spanEndLine s) : printedFrom x
@@ -257,10 +236,7 @@ printedFrom = \case
   d -> foldChildren printedFrom d
 
 -- | Nothing but the whitespace that separates one thing from the next.
-onlySpacing ::
-  -- | The document.
-  Doc ->
-  Bool
+onlySpacing :: Doc -> Bool
 onlySpacing d = d == DSpace || onlyBreaks d
 
 -- | The texts a document may print first, or last, counting each layout of
@@ -290,10 +266,7 @@ edgeTexts side = \case
     past xs ys = filter (not . T.null) xs <> if any T.null xs then ys else []
 
 -- | Nothing but what ends a line, in a broken group at least.
-onlyBreaks ::
-  -- | The document.
-  Doc ->
-  Bool
+onlyBreaks :: Doc -> Bool
 onlyBreaks = \case
   DEmpty -> True
   DBreak -> True

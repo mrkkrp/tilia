@@ -167,10 +167,7 @@ data Passed = Passed
   }
 
 -- | What attachment learns of the regions of a document.
-regionsOf ::
-  -- | The document.
-  Doc ->
-  Regions
+regionsOf :: Doc -> Regions
 regionsOf =
   go False (Regions [] [] [] (Findings [] [] []) Nothing False nothingPassed)
   where
@@ -348,10 +345,7 @@ walk margin = go
            in (joined a' b', p'')
 
 -- | Does a document line its lines up under the column it begins at?
-alignsItself ::
-  -- | The document.
-  Doc ->
-  Bool
+alignsItself :: Doc -> Bool
 alignsItself = \case
   DAligned 0 _ -> True
   DLocated _ d -> alignsItself d
@@ -362,10 +356,7 @@ alignsItself = \case
 -- | Is this a separator hung left of the item it leads, or a comma that
 -- leads one where the merge put it in front, alone or after the place the
 -- line may break before it?
-leadsAnItem ::
-  -- | The document.
-  Doc ->
-  Bool
+leadsAnItem :: Doc -> Bool
 leadsAnItem = \case
   DCat DBreak' d -> leads d
   d -> leads d
@@ -378,10 +369,7 @@ leadsAnItem = \case
 
 -- | The region of a separator that trails the part before it, as an
 -- operator does, whose comments on lines of their own go past it.
-trailingRegion ::
-  -- | The document.
-  Doc ->
-  Maybe Span
+trailingRegion :: Doc -> Maybe Span
 trailingRegion = \case
   DReferent _ d -> trailingRegion d
   DSeparator TrailingSeparator l _ -> openingRegion l
@@ -389,10 +377,7 @@ trailingRegion = \case
 
 -- | The outermost region that begins the line after the first place a
 -- document breaks, laid out broken.
-regionAfterBreak ::
-  -- | The document.
-  Doc ->
-  Maybe Span
+regionAfterBreak :: Doc -> Maybe Span
 regionAfterBreak d = go False [d]
   where
     go broke = \case
@@ -413,10 +398,7 @@ regionAfterBreak d = go False [d]
 
 -- | The outermost region a document prints first, past any in front that
 -- print nothing, such as the anchor a branch opens with.
-openingRegion ::
-  -- | The document.
-  Doc ->
-  Maybe Span
+openingRegion :: Doc -> Maybe Span
 openingRegion = \case
   DLocated s _ -> Just s
   DCat a b -> after a b
@@ -551,17 +533,11 @@ commentText margin c = note . align $ case numbered c of
 
 -- | The empty line cpp joins to a comment, if it joins one, reproduced
 -- under it.
-joinedLine ::
-  -- | The comment.
-  Comment ->
-  Doc
+joinedLine :: Comment -> Doc
 joinedLine c =
   includeWhen (commentJoined c) (DVerbatimBreak AtMargin TrimWhitespace)
 
 -- | The lines of a comment, each with the number of the line of the module
 -- it was written on.
-numbered ::
-  -- | The comment.
-  Comment ->
-  [(Int, Text)]
+numbered :: Comment -> [(Int, Text)]
 numbered c = zip [spanStartLine (commentSpan c) ..] (NE.toList (commentBody c))

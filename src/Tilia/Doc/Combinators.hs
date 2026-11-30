@@ -137,10 +137,7 @@ newline = DNewline
 
 -- | The boundary between two declarations, which leaves an empty line
 -- between them where it keeps them apart, the only thing that leaves one.
-declDelimiter ::
-  -- | What it does.
-  DeclDelimiterStyle ->
-  Doc
+declDelimiter :: DeclDelimiterStyle -> Doc
 declDelimiter = DDeclDelimiter
 
 -- | Lines of text reproduced rather than laid out: the lines of a block
@@ -192,10 +189,7 @@ frangible = DGroup Frangible
 
 -- | Lay every 'Frangible' group of a document out flat, as it was written,
 -- wherever it would run past the column limit.
-infrangible ::
-  -- | The document.
-  Doc ->
-  Doc
+infrangible :: Doc -> Doc
 infrangible = \case
   DGroup Frangible d -> DGroup Flat (infrangible d)
   d -> mapChildren infrangible d
@@ -491,18 +485,12 @@ leading d = DSeparator LeadingSeparator (d <> space) (space <> d)
 
 -- | A trailing separator which is in the common case preceded by a space,
 -- but if it is rearranged by the merge the space is put after it.
-trailing ::
-  -- | The token.
-  Doc ->
-  Doc
+trailing :: Doc -> Doc
 trailing d = DSeparator TrailingSeparator (d <> space) (space <> d)
 
 -- | An operator leading its operand, which trailing the part before it is
 -- written after a space.
-leadingOperator ::
-  -- | The operator.
-  Doc ->
-  Doc
+leadingOperator :: Doc -> Doc
 leadingOperator d = DSeparator LeadingSeparator d (space <> d)
 
 -- | @|@ leading the part after it.
@@ -518,10 +506,7 @@ leadingDot =
 -- | A comma between two items, with the place the line may break: after
 -- it, or, with 'LeadingCommas', before it, hung left of the indentation by
 -- its width.
-separatingComma ::
-  -- | Where the commas go.
-  CommaStyle ->
-  Doc
+separatingComma :: CommaStyle -> Doc
 separatingComma = \case
   TrailingCommas -> comma <> break
   LeadingCommas -> break' <> hung ","
@@ -533,10 +518,7 @@ separatingSemicolon = break' <> hung ";"
 
 -- | A separator and a space leading the item after it, hung left of the
 -- column they begin at by their width.
-hung ::
-  -- | The separator.
-  Text ->
-  Doc
+hung :: Text -> Doc
 hung t =
   DSeparator
     LeadingSeparator
@@ -544,10 +526,7 @@ hung t =
     (txt t)
 
 -- | How many columns a comma takes where it leads the item after it.
-commaWidth ::
-  -- | Where the commas go.
-  CommaStyle ->
-  Int
+commaWidth :: CommaStyle -> Int
 commaWidth = \case
   TrailingCommas -> 0
   LeadingCommas -> 2

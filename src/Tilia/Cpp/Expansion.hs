@@ -38,10 +38,7 @@ import Tilia.Source.Lines
 -- cpp reads a quote as running to the next one or to the end of the line
 -- and expands nothing inside it, so a macro after a primed name on its line
 -- is not expanded.
-cppExpansion ::
-  -- | The configuration as written.
-  Text ->
-  Text
+cppExpansion :: Text -> Text
 cppExpansion = T.unlines . go Map.empty . spliced . T.lines
   where
     go macros = \case
@@ -59,10 +56,7 @@ cppExpansion = T.unlines . go Map.empty . spliced . T.lines
 -- joins them and spaces after the hash and at the end left out.
 --
 -- cpp passes any other line beginning with a hash on to GHC as it is.
-hashLines ::
-  -- | The module.
-  Text ->
-  [Text]
+hashLines :: Text -> [Text]
 hashLines = mapMaybe hashed . spliced . T.lines
   where
     hashed l = do
@@ -75,18 +69,12 @@ hashLines = mapMaybe hashed . spliced . T.lines
 
 -- | Does cpp change a module before GHC reads it: is a line a directive,
 -- or one it joins to the next?
-changedByCpp ::
-  -- | The module.
-  Text ->
-  Bool
+changedByCpp :: Text -> Bool
 changedByCpp = any (\l -> isDirective l || endsInBackslash l) . T.lines
 
 -- | Lines with the backslash ending each joined to the next, as cpp joins
 -- them, and an empty line in place of each line joined on.
-spliced ::
-  -- | The lines as written.
-  [Text] ->
-  [Text]
+spliced :: [Text] -> [Text]
 spliced = \case
   [] -> []
   l : ls -> case joinedTo l ls of
@@ -119,6 +107,7 @@ defining ::
   Text ->
   -- | What follows its hash.
   Text ->
+  -- | The macros before it is read.
   Map Text Macro ->
   Map Text Macro
 defining keyword body macros = case keyword of
@@ -128,10 +117,7 @@ defining keyword body macros = case keyword of
   _ -> macros
 
 -- | The name a @#define@ gives a macro, and the macro.
-definition ::
-  -- | What follows the directive's hash.
-  Text ->
-  Maybe (Text, Macro)
+definition :: Text -> Maybe (Text, Macro)
 definition body = case named body of
   (name, rest)
     | T.null name -> Nothing
@@ -153,16 +139,14 @@ definition body = case named body of
             before <> uncommented (T.drop 2 (snd (T.breakOn "*/" after)))
 
 -- | The name a directive is about, and what follows it.
-named ::
-  -- | What follows the directive's hash.
-  Text ->
-  (Text, Text)
+named :: Text -> (Text, Text)
 named = T.span isNameChar . T.stripStart . T.dropWhile isAsciiLower
 
 -- | Expand the macros used on a line, taking the lines after it that the
 -- arguments of a use go on to: the pieces of the line, how many lines it
 -- took, and the lines left.
 scan ::
+  -- | The macros defined where the line is.
   Map Text Macro ->
   -- | The macros not to expand again, being expanded already.
   Set Text ->
@@ -320,18 +304,12 @@ substituted bound = T.concat . go
             let (plain, rest) = T.break isNameStart t in plain : go rest
 
 -- | Does a quote, as cpp reads quotes, begin with this character?
-isQuote ::
-  -- | The character.
-  Char ->
-  Bool
+isQuote :: Char -> Bool
 isQuote c = c == '"' || c == '\''
 
 -- | The quote a text begins with, up to its closing quote or the end of the
 -- line, and what follows it.
-quoted ::
-  -- | The text, beginning with a quote.
-  Text ->
-  (Text, Text)
+quoted :: Text -> (Text, Text)
 quoted t = case T.uncons t of
   Just (q, inside) -> T.splitAt (1 + closing q inside) t
   Nothing -> (t, t)

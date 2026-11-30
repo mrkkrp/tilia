@@ -545,10 +545,7 @@ commentsWithin s = filter (covers s . commentSpan)
 -- | The first and the last comment of each run of comments written one
 -- right under another at one column, by the line each comment of the run
 -- begins on.
-commentRuns ::
-  -- | The comments, in the order they were written.
-  [Comment] ->
-  IntMap (Comment, Comment)
+commentRuns :: [Comment] -> IntMap (Comment, Comment)
 commentRuns cs =
   IntMap.fromList
     [ (spanStartLine (commentSpan c), (NE.head run, NE.last run))
@@ -564,10 +561,7 @@ commentRuns cs =
         && spanStartColumn (commentSpan d) == spanStartColumn (commentSpan c)
 
 -- | The pragma a comment is, if any.
-commentPragma ::
-  -- | The comment.
-  Comment ->
-  Maybe Pragma
+commentPragma :: Comment -> Maybe Pragma
 commentPragma c =
   pragmaOf
     =<< T.stripSuffix "#-}"

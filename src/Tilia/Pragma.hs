@@ -60,10 +60,7 @@ data Pragma = Pragma
   deriving (Eq, Show)
 
 -- | The pragma written between a @{-#@ and a @#-}@, if it names one.
-pragmaOf ::
-  -- | What is written between them.
-  Text ->
-  Maybe Pragma
+pragmaOf :: Text -> Maybe Pragma
 pragmaOf inner
   | T.null name = Nothing
   | otherwise =
@@ -80,10 +77,7 @@ pragmaOf inner
 -- | A pragma's body on one line, with one space wherever white space
 -- separates two of its words, but inside a string literal, which GHC reads
 -- as one flag of an options pragma.
-spacedOnce ::
-  -- | The body.
-  Text ->
-  Text
+spacedOnce :: Text -> Text
 spacedOnce = T.unwords . wordsOf . T.strip
   where
     wordsOf t
@@ -405,10 +399,7 @@ pastCode extensions = past
 
 -- | The pragmas of a module's header: those above the first thing that is
 -- neither a comment, a directive nor a pragma, which are all GHC reads.
-headerPragmas ::
-  -- | The module's source.
-  Text ->
-  [Pragma]
+headerPragmas :: Text -> [Pragma]
 headerPragmas = scanPragmas id past
   where
     past go t = case T.uncons t of
@@ -442,10 +433,7 @@ scanPragmas pragma past = go
 
 -- | What a pragma holds between its @{-#@ and its @#-}@, without the
 -- comments GHC skips in it: those of a @LANGUAGE@ pragma.
-withoutSkippedComments ::
-  -- | What the pragma holds.
-  Text ->
-  Text
+withoutSkippedComments :: Text -> Text
 withoutSkippedComments inner
   | T.any (\c -> c == '-' || c == '{') inner,
     T.toUpper keyword == "LANGUAGE" =
