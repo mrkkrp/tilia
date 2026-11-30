@@ -2,7 +2,6 @@ module Kiln.Batch where
 
 data Batch = Batch
     { pieces :: Int
-
       -- counted before the firing
 
       -- ^ How many pieces go in.

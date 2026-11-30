@@ -32,7 +32,6 @@ module Tilia.Render.Type
     typeArgSpan,
     typeIsDocumented,
     signaturePart,
-    documentedParts,
     typeBreak,
     asSigType,
   )
@@ -226,19 +225,6 @@ signaturePart ctx render l = case unLoc l of
     TrailingArrows -> at ctx l (const (haddockInline ctx Pipe str <> render t))
     LeadingArrows -> render t <> newline <> haddock ctx Caret Open str
   _ -> render l
-
--- | The parts of a signature's type that carry a Haddock and end a line of
--- the type as written, so that what is written under them comes out under
--- the Haddock.
-documentedParts :: LHsType GhcPs -> [LHsType GhcPs]
-documentedParts = go Nothing
-  where
-    go next l = case unLoc l of
-      HsDocTy{} -> [l | not (sameLine (spanOf l) next)]
-      HsForAllTy _ _ t -> go Nothing t
-      HsQualTy _ _ t -> go Nothing t
-      HsFunTy _ _ x y -> go (spanOf y) x <> go Nothing y
-      _ -> []
 
 -- | A chain of type operators, regrouped by precedence.
 typeChain :: Ctx -> LHsType GhcPs -> LocatedN RdrName -> LHsType GhcPs -> Doc

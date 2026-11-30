@@ -1576,7 +1576,7 @@ formatted       fb6951ea90c0  conduit-1.3.6.1/src/Data/Conduit/Internal/Fusion.h
 formatted       80142974200b  conduit-1.3.6.1/src/Data/Conduit/Internal/List/Stream.hs
 formatted       02295e3d2f5e  conduit-1.3.6.1/src/Data/Conduit/Internal/Pipe.hs
 formatted       169752d585e4  conduit-1.3.6.1/src/Data/Conduit/Lift.hs
-formatted       8783072348e8  conduit-1.3.6.1/src/Data/Conduit/List.hs
+formatted       e087769057e4  conduit-1.3.6.1/src/Data/Conduit/List.hs
 formatted       98630a5362e8  conduit-1.3.6.1/src/Data/Streaming/FileRead.hs
 formatted       9860da5f427f  conduit-1.3.6.1/src/Data/Streaming/Filesystem.hs
 formatted       89de716bfbff  conduit-1.3.6.1/test/Data/Conduit/Extra/ZipConduitSpec.hs
@@ -2023,7 +2023,7 @@ formatted       d4be2511948d  fay-0.24.2.0/examples/Separated.hs
 formatted       73cbc6340843  fay-0.24.2.0/examples/X.hs
 formatted       89a1e9058dc3  fay-0.24.2.0/examples/Y.hs
 formatted       55d7b8cf115f  fay-0.24.2.0/examples/alert.hs
-formatted       e0b177e5a9f3  fay-0.24.2.0/examples/calc.hs
+formatted       0dcb7834540f  fay-0.24.2.0/examples/calc.hs
 formatted       7da554fb4b05  fay-0.24.2.0/examples/canvaswater.hs
 formatted       97df12f5dfa2  fay-0.24.2.0/examples/console.hs
 formatted       7608e18ca01c  fay-0.24.2.0/examples/data.hs
@@ -5090,7 +5090,7 @@ formatted       476c4f42945a  vector-0.13.2.0/benchlib/Bench/Vector/TestData/Par
 formatted       631697948992  vector-0.13.2.0/benchmarks/Main.hs
 formatted       77ce7d3b1eda  vector-0.13.2.0/internal/GenUnboxTuple.hs
 formatted       73b076dc8ec3  vector-0.13.2.0/src/Data/Vector.hs
-formatted       8d38f88c6deb  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle.hs
+formatted       2de87112a02b  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle.hs
 formatted       04bc39f1a794  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle/Monadic.hs
 formatted       fff8a35a5617  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle/Size.hs
 formatted       8b09b3b8c680  vector-0.13.2.0/src/Data/Vector/Fusion/Stream/Monadic.hs
@@ -5098,8 +5098,8 @@ formatted       b52b6135f86c  vector-0.13.2.0/src/Data/Vector/Fusion/Util.hs
 formatted       dda13fb62b09  vector-0.13.2.0/src/Data/Vector/Generic.hs
 formatted       cfe9b6a8a61e  vector-0.13.2.0/src/Data/Vector/Generic/Base.hs
 formatted       cdfa4c49c63b  vector-0.13.2.0/src/Data/Vector/Generic/Mutable.hs
-formatted       14ab0fea35a5  vector-0.13.2.0/src/Data/Vector/Generic/Mutable/Base.hs
-formatted       25366345622b  vector-0.13.2.0/src/Data/Vector/Generic/New.hs
+formatted       54fb8f707475  vector-0.13.2.0/src/Data/Vector/Generic/Mutable/Base.hs
+formatted       e34ce93545b8  vector-0.13.2.0/src/Data/Vector/Generic/New.hs
 formatted       d4f6338ab8d9  vector-0.13.2.0/src/Data/Vector/Internal/Check.hs
 formatted       ff9f5a5d0338  vector-0.13.2.0/src/Data/Vector/Mutable.hs
 formatted       d0ad99519dfe  vector-0.13.2.0/src/Data/Vector/Primitive.hs
