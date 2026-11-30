@@ -1527,15 +1527,13 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
         headSpan
         ( heldBesideTheHead
             ( bar
-                <> equation (align (ref conditions))
+                <> align (ref conditions)
                 <> indent 1 (ptr bar) (trailing (txt (reserved ctx separator)))
             )
         )
         <> fence
           (fmap endOf separatorSpan <> spanOf body)
-          ( equation
-              (indent 1 (ptr base) (attach placement (printBody bound)))
-          )
+          (indent 1 (ptr base) (attach placement (printBody bound)))
   where
     GRHS EpAnn{anns = GrhsAnn{ga_vbar, ga_sep}} guards body = grhs
     bar = refAt (spanOf =<< ga_vbar) (leading (txt "|"))
@@ -1543,10 +1541,9 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
       commaSep
         (ctxCommaStyle ctx)
         (fmap (align . hsStmt ctx) (lastLetBraced guards))
-    (equation, base)
-      | parentPlacement == Normal && narrowSteps =
-          (id, conditions)
-      | otherwise = (id, bar)
+    base
+      | parentPlacement == Normal && narrowSteps = conditions
+      | otherwise = bar
     heldBesideTheHead = if parentPlacement == Normal then id else infrangible
     narrowSteps = indentationColumns (ctxIndentation ctx) <= 2
     headSpan = (<>) <$> (spanOf =<< ga_vbar) <*> separatorSpan
