@@ -16,7 +16,7 @@ import Control.Applicative ((<|>))
 import Data.Bifunctor (first)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 
@@ -322,8 +322,7 @@ walk margin = go
         | otherwise -> (d, p)
     both joined p a b
       | leadsAnItem a,
-        Just s <- openingRegion b,
-        (lifted@(_ : _), p0) <- claimOwnLines s p =
+        (lifted@(_ : _), p0) <- foldl claimed ([], p) (openingRegions b) =
           let (a', p') = go p0 a
               (b', p'') = go p' b
            in ( foldMap (\c -> commentDoc c (ownLines margin False c)) lifted
@@ -340,6 +339,7 @@ walk margin = go
           let (a', p') = go p a
               (b', p'') = go p' b
            in (joined a' b', p'')
+    claimed (cs, p) s = first (cs <>) (claimOwnLines s p)
 
 -- | Does a document line its lines up under the column it begins at?
 alignsItself :: Doc -> Bool
@@ -396,16 +396,21 @@ regionAfterBreak d = go False [d]
 -- | The outermost region a document prints first, past any in front that
 -- print nothing, such as the anchor a branch opens with.
 openingRegion :: Doc -> Maybe Span
-openingRegion = \case
-  DLocated s _ -> Just s
+openingRegion = listToMaybe . openingRegions
+
+-- | The regions a document prints first, outermost first, past any in
+-- front that print nothing.
+openingRegions :: Doc -> [Span]
+openingRegions = \case
+  DLocated s d -> s : openingRegions d
   DCat a b -> after a b
   DIndented _ a b | not (namesOnly a) -> after a b
-  DVariant _ b -> openingRegion b
-  d -> openingRegion . snd =<< unwrap d
+  DVariant _ b -> openingRegions b
+  d -> foldMap (openingRegions . snd) (unwrap d)
   where
     after a b
-      | printsNothing a = openingRegion b
-      | otherwise = openingRegion a
+      | printsNothing a = openingRegions b
+      | otherwise = openingRegions a
 
 -- | Render one 'Comment' where it was placed.
 writtenAs ::
