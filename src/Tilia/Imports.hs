@@ -79,7 +79,7 @@ normalizeImports
       ours = iiOwn . identity
       stretch is =
         foldRuns
-          (combineImports directives)
+          (foldImports directives)
           [((identity i, hiddenNames i, alone i), i) | i <- is]
       alone i
         | any strands (spanOf i) = lineOf i
@@ -283,7 +283,7 @@ importIdentity implicitPrelude ownModules (L _ decl) =
       ImportDeclQuote -> True
 
 -- | Keep the first import and give it everything the second named.
-combineImports ::
+foldImports ::
   -- | The lines the names of a list are not sorted across.
   [Int] ->
   -- | The import kept, whose spelling the result takes.
@@ -292,7 +292,7 @@ combineImports ::
   LImportDecl GhcPs ->
   -- | The first, listing what both named, across both their spans.
   LImportDecl GhcPs
-combineImports directives (L ann kept) (L other folded) =
+foldImports directives (L ann kept) (L other folded) =
   L
     ann{entry = EpaSpan (combineSrcSpans (locA ann) (locA other))}
     kept{ideclImportList = both (ideclImportList kept) (ideclImportList folded)}
@@ -377,25 +377,23 @@ wider ::
   -- | The entry folded in.
   LIE GhcPs ->
   LIE GhcPs
-wider (L ann kept) (L _ folded) = L ann (combine kept folded)
+wider (L ann kept) (L _ folded) = L ann $ case (kept, folded) of
+  (IEThingAll x n _, _) -> IEThingAll x n Nothing
+  (_, IEThingAll x n _) -> IEThingAll x n Nothing
+  (IEThingWith x n wildcard subs _, IEThingWith x' _ wildcard' subs' _) ->
+    IEThingWith
+      (parensAcross x x')
+      n
+      (eitherWildcard wildcard wildcard')
+      (dedupeSubnames (subs <> subs'))
+      Nothing
+  (IEThingWith x n wildcard subs _, _) ->
+    IEThingWith x n wildcard subs Nothing
+  (_, IEThingWith x n wildcard subs _) ->
+    IEThingWith x n wildcard subs Nothing
+  (IEVar _ n _, _) -> IEVar Nothing n Nothing
+  _ -> kept
   where
-    combine a b = case (a, b) of
-      (IEThingAll x n _, _) -> IEThingAll x n Nothing
-      (_, IEThingAll x n _) -> IEThingAll x n Nothing
-      (IEThingWith x n wildcard subs _, IEThingWith x' _ wildcard' subs' _) ->
-        IEThingWith
-          (parensAcross x x')
-          n
-          (eitherWildcard wildcard wildcard')
-          (dedupeSubnames (subs <> subs'))
-          Nothing
-      (IEThingWith x n wildcard subs _, _) ->
-        IEThingWith x n wildcard subs Nothing
-      (_, IEThingWith x n wildcard subs _) ->
-        IEThingWith x n wildcard subs Nothing
-      (IEVar _ n _, _) -> IEVar Nothing n Nothing
-      _ -> a
-
     eitherWildcard a b = case (a, b) of
       (NoIEWildcard, NoIEWildcard) -> NoIEWildcard
       _ -> IEWildcard 0
