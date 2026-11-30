@@ -424,7 +424,7 @@ writtenAs ::
   -- | The comment to render.
   Comment ->
   Doc
-writtenAs margin atTheEnd position c = commentDoc c $ case shapeOf position c of
+writtenAs margin atTheEnd position c = commentDoc c $ case placement of
   InPlace -> case position of
     Before ->
       includeUnless glued space
@@ -432,13 +432,14 @@ writtenAs margin atTheEnd position c = commentDoc c $ case shapeOf position c of
         <> includeUnless atTheEnd space
     _ -> space <> DComment InPlace (commentSpan c) body
   EndsTheLine -> DComment EndsTheLine (commentSpan c) body <> gapBelow
-  shape@(HeldBack _) ->
+  HeldBack _ ->
     DComment
-      shape
+      placement
       (commentSpan c)
       (body <> includeWhen gapLeft (DVerbatimBreak AtIndent TrimWhitespace))
   OnItsOwnLines _ -> ownLines margin atTheEnd c
   where
+    placement = commentPlacement position c
     glued = commentTrailing c && (not atTheEnd || commentFirstInBrackets c)
     body = commentText margin c
     gapBelow =

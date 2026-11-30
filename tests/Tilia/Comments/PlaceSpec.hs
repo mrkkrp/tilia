@@ -153,27 +153,33 @@ spec = do
       placedIn [foo] [] "foo = 1\n-- note\n"
         `shouldBe` [("-- note", Nothing)]
 
-  describe "what a comment will look like" $ do
+  describe "how a comment is placed" $ do
     it "sits in the line before a region when code was written after it" $
-      shapeOf Before (firstComment "foo = {- note -} 1\n") `shouldBe` InPlace
+      commentPlacement Before (firstComment "foo = {- note -} 1\n")
+        `shouldBe` InPlace
 
     it "ends the line before a region when it trailed something" $
-      shapeOf Before (firstComment "foo = 1 -- note\n") `shouldBe` EndsTheLine
+      commentPlacement Before (firstComment "foo = 1 -- note\n")
+        `shouldBe` EndsTheLine
 
     it "takes lines of its own before a region otherwise" $
-      shapeOf Before (firstComment "-- note\nfoo = 1\n")
+      commentPlacement Before (firstComment "-- note\nfoo = 1\n")
         `shouldBe` OnItsOwnLines False
 
     it "sits in the line after a region when it closes itself" $
-      shapeOf (After SpillAtIndentation) (firstComment "foo = 1 {- note -}\n")
+      commentPlacement
+        (After SpillAtIndentation)
+        (firstComment "foo = 1 {- note -}\n")
         `shouldBe` InPlace
 
     it "is held back after a region when it is one line of dashes" $
-      shapeOf (After SpillAtIndentation) (firstComment "foo = 1 -- note\n")
+      commentPlacement
+        (After SpillAtIndentation)
+        (firstComment "foo = 1 -- note\n")
         `shouldBe` HeldBack SpillAtIndentation
 
     it "ends the line after a region when it runs over several" $
-      shapeOf
+      commentPlacement
         (After SpillAtIndentation)
         (firstComment "foo = 1 {- one\ntwo -}\n")
         `shouldBe` EndsTheLine
