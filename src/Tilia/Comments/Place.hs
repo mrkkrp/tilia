@@ -3,7 +3,7 @@ module Tilia.Comments.Place
   ( Position (..),
     Alignment (..),
     CommentPlacement (..),
-    shapeOf,
+    commentPlacement,
     Placements,
     placeComments,
     claimPlaced,
@@ -59,14 +59,14 @@ data Alignment
     ByTheIndentation
   deriving (Eq, Show)
 
--- | What a comment given to a region at this position will look like.
-shapeOf ::
+-- | How a comment given to a region at this position is placed.
+commentPlacement ::
   -- | Where the comment is given to the region.
   Position ->
   -- | The comment.
   Comment ->
   CommentPlacement
-shapeOf position c = case position of
+commentPlacement position c = case position of
   Before
     | closesItself c && commentFollowed c -> InPlace
     | commentTrailing c -> EndsTheLine
@@ -196,7 +196,7 @@ placeComments regions leads elsewhere openings gaps fences comments =
                 False
                 (\(from, to) -> not (from <= startPoint r && endPoint r <= to))
 
-        heldBack = case shapeOf (After SpillAtIndentation) c of
+        heldBack = case commentPlacement (After SpillAtIndentation) c of
           HeldBack _ -> True
           _ -> False
 
@@ -386,7 +386,7 @@ claimOwnLines s p =
   where
     (before, others) =
       partition ((== Before) . fst) (Map.findWithDefault [] s (placedAt p))
-    (mine, later) = span ((/= InPlace) . shapeOf Before . snd) before
+    (mine, later) = span ((/= InPlace) . commentPlacement Before . snd) before
     rest = later <> others
     kept _ = if null rest then Nothing else Just rest
 
@@ -404,7 +404,7 @@ claimAround s p = case Map.lookup s (placedAt p) of
         (fmap snd found, p{placedAt = Map.delete s (placedAt p)})
   _ -> ([], p)
   where
-    onLinesOfItsOwn (q, c) = q == Before && shapeOf Before c /= InPlace
+    onLinesOfItsOwn (q, c) = q == Before && commentPlacement Before c /= InPlace
 
 -- | Give comments to a region to be written before it, ahead of those it
 -- has.

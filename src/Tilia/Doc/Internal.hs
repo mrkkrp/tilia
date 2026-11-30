@@ -119,7 +119,7 @@ data Doc
   | -- | The boundary between two declarations, which leaves an empty line
     -- where it keeps them apart and a line has just ended.
     DDeclDelimiter !DeclDelimiterStyle
-  | -- | A comment, put among the lines around it as its shape says, and
+  | -- | A comment, put among the lines around it as its placement says, and
     -- where it was written.
     DComment !CommentPlacement !Span !Doc
   | -- | A choice the preprocessor makes: the conditionals of the input it
@@ -676,8 +676,8 @@ go env = \case
   DSeparator TrailingSeparator _ t -> go env t
   DBracket OpeningBracket _ d -> opened . go env d
   DBracket ClosingBracket _ d -> go env d
-  DComment shape c d ->
-    (\out -> out{outComment = Just c}) . case shape of
+  DComment placement c d ->
+    (\out -> out{outComment = Just c}) . case placement of
       InPlace -> go env d . crowding False
       EndsTheLine ->
         endLine
@@ -979,7 +979,7 @@ columnReached limit bound = walk
         _ -> item column spaceDue layout held flatD rest
       DNewline -> (column, spaceDue, True)
       DDeclDelimiter _ -> walk column spaceDue rest
-      DComment shape _ y -> case shape of
+      DComment placement _ y -> case placement of
         InPlace -> item column spaceDue layout held y rest
         EndsTheLine ->
           space
@@ -1229,7 +1229,7 @@ opensUp d = case go' (Bracketing 0 False False) d of
           (if side == OpeningBracket then open + 1 else open - 1)
           ended
           (opens || ended)
-      DComment shape _ _ -> case shape of
+      DComment placement _ _ -> case placement of
         EndsTheLine -> ending
         OnItsOwnLines _ -> ending
         InPlace -> printed
