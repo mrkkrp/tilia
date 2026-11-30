@@ -889,63 +889,73 @@ without :: [(Int, Int)] -> Reached -> Reached
 without gone reached =
   reached{reachedLines = dropping gone (reachedLines reached)}
 
--- | Take, in every conditional the answers to one question settle, the
--- branch they settle it on, as the preprocessor would, where an answer
--- leaving it open prints its other branches, and next also where the
--- answers between them take each of its branches.
+-- | The conditionals each answer settles or rules branches out of, and its
+-- configurations with what they rule out left out.
 settling ::
   [(Reached, Text)] ->
-  -- | Each answer's settled conditionals, and its configurations with
-  -- them taken, first only those another answer leaves open.
-  [([(GroupSpec, Int)], NonEmpty (Reached, Text))]
+  -- | The branches each answer can take, and its configurations.
+  [([(GroupSpec, [Int])], NonEmpty (Reached, Text))]
 settling given =
   [ (more, fmap taking (settled :| [more | length more > length settled]))
-  | ((reached, t), (candidates, _)) <- zip given found,
-    let among ws = [s | s@(gs, _) <- candidates, Set.member (gsWhole gs) ws]
+  | ((reached, t), candidates) <- zip given found,
+    let among ws =
+          [ s
+          | s@(gs, ks) <- candidates,
+            case ks of
+              [_] -> Set.member (gsWhole gs) ws
+              _ -> length ks < gsCount gs && Set.member (gsWhole gs) whole
+          ]
         settled = among open
         more = among (open <> covered)
         taking ss =
           ( reached
               { reachedAnswers =
                   reachedAnswers reached
-                    <> [(gsGuards gs, k) | (gs, k) <- ss],
+                    <> [(gsGuards gs, k) | (gs, [k]) <- ss],
                 reachedLines =
-                  dropping
-                    (concatMap (uncurry droppedFor) ss)
-                    (reachedLines reached)
+                  dropping (concatMap ruledOut ss) (reachedLines reached)
               },
-            blanking (concatMap (uncurry blankingFor) ss) t
+            blanking
+              ( concatMap ruledOut ss
+                  <> [r | (gs, [_]) <- ss, r <- gsOwnRanges gs]
+              )
+              t
           )
   ]
   where
     found =
       [ if null (unconditionalErrors t)
           then walk (implied (reachedAnswers r)) (scanConditionals t)
-          else ([], [])
+          else []
       | (r, t) <- given
       ]
-    open = Set.fromList (concatMap snd found)
+    open = Set.fromList [gsWhole gs | (gs, _ : _ : _) <- concat found]
+    whole =
+      Set.fromList
+        [gsWhole gs | (gs, ks) <- concat found, length ks == gsCount gs]
     covered =
       Set.fromList
         [ gsWhole gs
-        | (gs, _) <- concatMap fst found,
+        | (gs, [_]) <- concat found,
           all (\k -> Set.member (gsWhole gs, k) taken) [0 .. gsCount gs - 1]
         ]
-    taken = Set.fromList [(gsWhole gs, k) | (gs, k) <- concatMap fst found]
-    walk (Just known) (Just forest) = foldMap (visit known) forest
-    walk _ _ = ([], [])
-    visit known gs = case settledBranch known gs of
-      Just k -> ([(gs, k)], []) <> foldMap (visit known) (nestedIn gs k)
-      Nothing ->
-        ([], [gsWhole gs]) <> foldMap (foldMap (visit known)) (gsNested gs)
+    taken = Set.fromList [(gsWhole gs, k) | (gs, [k]) <- concat found]
+    ruledOut (gs, ks) =
+      [r | (i, r) <- zip [0 ..] (gsBranches gs), i `notElem` ks]
+    walk (Just known) (Just forest) = concatMap (visit known) forest
+    walk _ _ = []
+    visit known gs =
+      let ks = possibleBranches known gs
+       in (gs, ks) : concatMap (concatMap (visit known) . nestedIn gs) ks
 
--- | The conditionals some answer settles, given what each answer settles.
-settledAcross :: [[(GroupSpec, Int)]] -> [Settled]
+-- | The conditionals some answer settles or rules branches of out, given
+-- the branches each answer can take of them.
+settledAcross :: [[(GroupSpec, [Int])]] -> [Settled]
 settledAcross perAnswer =
   [ Settled
       { settledConditional = gsConditional gs,
         settledBranches =
-          [ lookup (gsWhole gs) [(gsWhole g, k) | (g, k) <- ss]
+          [ lookup (gsWhole gs) [(gsWhole g, ks) | (g, ks) <- ss]
           | ss <- perAnswer
           ]
       }

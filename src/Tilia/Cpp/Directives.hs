@@ -26,7 +26,7 @@ module Tilia.Cpp.Directives
     branchLeaves,
     coveringLeaves,
     implied,
-    settledBranch,
+    possibleBranches,
     correspondingBranches,
     ruledOutBranch,
     unconditionalErrors,
@@ -480,8 +480,9 @@ completed forest assignment = foldl' visit assignment forest
   where
     visit asked gs =
       let i = fromMaybe settled (Map.lookup (gsGuards gs) asked)
-          settled =
-            fromMaybe 0 (implied (Map.toList asked) >>= (`settledBranch` gs))
+          settled = case implied (Map.toList asked) of
+            Just known | [k] <- possibleBranches known gs -> k
+            _ -> 0
        in foldl' visit (Map.insert (gsGuards gs) i asked) (nestedIn gs i)
 
 -- | The answers an assignment gives the conditionals a configuration
@@ -508,13 +509,20 @@ implied answers
     said = concat [zip gs (replicate i False <> [True]) | (gs, i) <- answers]
     known = foldMap (\(g, h) -> impliedBy h (guardText g)) said
 
--- | Which branch of a conditional what is known about the macros settles it
--- on, where the conditional does not settle itself.
+-- | The branches of a conditional that what is known about the macros does
+-- not rule out, one where it settles the conditional.
 --
 -- An @#if 0@ is how code is put aside, and is formatted as though it asked
 -- something.
-settledBranch :: Macros -> GroupSpec -> Maybe Int
-settledBranch known = branchFor (settledGuard known)
+possibleBranches :: Macros -> GroupSpec -> [Int]
+possibleBranches known = go 0 . gsGuards
+  where
+    go i = \case
+      [] -> [i]
+      g : rest -> case settledGuard known g of
+        Just True -> [i]
+        Just False -> go (i + 1) rest
+        Nothing -> i : go (i + 1) rest
 
 -- | Does a guard hold, where what is known settles it and the guard does
 -- not settle itself?
