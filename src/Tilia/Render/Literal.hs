@@ -24,7 +24,7 @@ import GHC.Types.SourceText (SourceText (..), StringLiteral (..))
 import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
-import Tilia.Render.Layout (Position (..), positioned)
+import Tilia.Render.Block (Position (..), positioned)
 import Tilia.Render.Name (outputable)
 
 -- | A literal, a string one as its author wrote it.

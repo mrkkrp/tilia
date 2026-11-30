@@ -30,12 +30,12 @@ import Prelude hiding (break)
 
 import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
+import Tilia.Render.Block
 import Tilia.Render.Class
 import Tilia.Render.Context
 import Tilia.Render.Data
 import Tilia.Render.Expression
 import Tilia.Render.Haddock
-import Tilia.Render.Layout
 import Tilia.Render.Literal (stringLiteral)
 import Tilia.Render.Name
 import Tilia.Render.Pragma

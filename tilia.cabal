@@ -109,6 +109,7 @@ library
     Tilia.Pragma.Ghc
     Tilia.Process
     Tilia.Render
+    Tilia.Render.Block
     Tilia.Render.Class
     Tilia.Render.Context
     Tilia.Render.Data
@@ -116,7 +117,6 @@ library
     Tilia.Render.Expression
     Tilia.Render.Haddock
     Tilia.Render.Header
-    Tilia.Render.Layout
     Tilia.Render.Literal
     Tilia.Render.Name
     Tilia.Render.Operator

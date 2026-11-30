@@ -5,7 +5,7 @@
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | Runs of things: statements, bindings, equations, list elements.
-module Tilia.Render.Layout
+module Tilia.Render.Block
   ( Bracing (..),
     items,
     braced,
