@@ -83,7 +83,7 @@ formatted       16823cca6049  Agda-2.8.0/src/full/Agda/Interaction/Library/Parse
 formatted       d2c2a2db2e0b  Agda-2.8.0/src/full/Agda/Interaction/MakeCase.hs
 formatted       060a475acb7d  Agda-2.8.0/src/full/Agda/Interaction/Monad.hs
 formatted       e413d5aeeac4  Agda-2.8.0/src/full/Agda/Interaction/Options.hs
-formatted       0619b520e259  Agda-2.8.0/src/full/Agda/Interaction/Options/Base.hs
+formatted       f2aab84a19b7  Agda-2.8.0/src/full/Agda/Interaction/Options/Base.hs
 formatted       ab7d38d14846  Agda-2.8.0/src/full/Agda/Interaction/Options/Errors.hs
 formatted       5ef966ddfd38  Agda-2.8.0/src/full/Agda/Interaction/Options/HasOptions.hs
 formatted       fda4ce12620b  Agda-2.8.0/src/full/Agda/Interaction/Options/Help.hs
@@ -260,7 +260,7 @@ formatted       5065ad036e62  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Option
 formatted       343b1e2a68aa  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Options.hs-boot
 formatted       d795d6631bdd  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Pure.hs
 formatted       4509c03132a6  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Pure.hs-boot
-formatted       693f5b9a821e  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Signature.hs
+formatted       994017c68d33  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Signature.hs
 formatted       cc5dcbe92556  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Signature.hs-boot
 formatted       e7af4c58be0e  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/SizedTypes.hs
 formatted       7d30b441daa1  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/State.hs
@@ -316,7 +316,7 @@ formatted       bd5bc45fe4b5  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Applic
 formatted       f785cfcb045e  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Builtin.hs
 formatted       71673b8f70d3  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Builtin/Coinduction.hs
 formatted       48f627566132  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Builtin/Coinduction.hs-boot
-formatted       00d462a38830  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Data.hs
+formatted       e2880406dcd1  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Data.hs
 formatted       89ea7a6db701  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Data.hs-boot
 formatted       08f7224a508b  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Decl.hs
 formatted       0aa6b17d89ad  Agda-2.8.0/src/full/Agda/TypeChecking/Rules/Decl.hs-boot
@@ -2556,7 +2556,7 @@ formatted       5695c8d0e225  hledger-1.52.1/Hledger/Cli/Commands/Accounts.hs
 formatted       b530841d4874  hledger-1.52.1/Hledger/Cli/Commands/Activity.hs
 formatted       9c1085693a62  hledger-1.52.1/Hledger/Cli/Commands/Add.hs
 formatted       a089aeb021c4  hledger-1.52.1/Hledger/Cli/Commands/Aregister.hs
-formatted       d0f3fc180a02  hledger-1.52.1/Hledger/Cli/Commands/Balance.hs
+formatted       2a37ae439286  hledger-1.52.1/Hledger/Cli/Commands/Balance.hs
 formatted       ed47ca7be4fe  hledger-1.52.1/Hledger/Cli/Commands/Balancesheet.hs
 formatted       f225d2c8f64d  hledger-1.52.1/Hledger/Cli/Commands/Balancesheetequity.hs
 formatted       748e48f6e512  hledger-1.52.1/Hledger/Cli/Commands/Cashflow.hs
@@ -3601,7 +3601,7 @@ formatted       f395704a8c86  persistent-2.18.1.0/bench/Main.hs
 formatted       d1ed40f9c496  persistent-2.18.1.0/bench/Models.hs
 formatted       953deba1c221  persistent-2.18.1.0/test/Database/Persist/ClassSpec.hs
 formatted       fe3896d3fdee  persistent-2.18.1.0/test/Database/Persist/PersistValueSpec.hs
-formatted       71156c5118c5  persistent-2.18.1.0/test/Database/Persist/QuasiSpec.hs
+formatted       041cf0aa759a  persistent-2.18.1.0/test/Database/Persist/QuasiSpec.hs
 formatted       0a202cbe8433  persistent-2.18.1.0/test/Database/Persist/TH/CommentSpec.hs
 formatted       89b2122f1a1c  persistent-2.18.1.0/test/Database/Persist/TH/CompositeKeyStyleSpec.hs
 formatted       10e24d92a967  persistent-2.18.1.0/test/Database/Persist/TH/DiscoverEntitiesSpec.hs
@@ -3699,7 +3699,7 @@ formatted       a61f834da301  postgrest-9.0.1/test/spec/Feature/LegacyGucsSpec.h
 formatted       9efccf5b6669  postgrest-9.0.1/test/spec/Feature/MultipleSchemaSpec.hs
 formatted       42e4ca6080fe  postgrest-9.0.1/test/spec/Feature/NoJwtSpec.hs
 formatted       b023332ab548  postgrest-9.0.1/test/spec/Feature/NonexistentSchemaSpec.hs
-formatted       bd1e062509ed  postgrest-9.0.1/test/spec/Feature/OpenApiSpec.hs
+formatted       22e600cde471  postgrest-9.0.1/test/spec/Feature/OpenApiSpec.hs
 formatted       c125669a2ef3  postgrest-9.0.1/test/spec/Feature/OptionsSpec.hs
 formatted       903e4d1d8f36  postgrest-9.0.1/test/spec/Feature/ProxySpec.hs
 formatted       61fa86146c7f  postgrest-9.0.1/test/spec/Feature/QueryLimitedSpec.hs
@@ -3792,7 +3792,7 @@ formatted       3d2ad2f495ac  purescript-0.15.15/src/Language/PureScript/CoreFn/
 formatted       a3c308c00710  purescript-0.15.15/src/Language/PureScript/CoreFn/Desugar.hs
 formatted       c317a658406f  purescript-0.15.15/src/Language/PureScript/CoreFn/Expr.hs
 formatted       24e46c87106e  purescript-0.15.15/src/Language/PureScript/CoreFn/FromJSON.hs
-formatted       62ae6da401a2  purescript-0.15.15/src/Language/PureScript/CoreFn/Laziness.hs
+formatted       03226e34e407  purescript-0.15.15/src/Language/PureScript/CoreFn/Laziness.hs
 formatted       9e215ffbf68c  purescript-0.15.15/src/Language/PureScript/CoreFn/Meta.hs
 formatted       3f25c68521b6  purescript-0.15.15/src/Language/PureScript/CoreFn/Module.hs
 formatted       033c6e5ac520  purescript-0.15.15/src/Language/PureScript/CoreFn/Optimizer.hs
@@ -5239,7 +5239,7 @@ formatted       e7cf783aa27d  yesod-core-1.7.0.0/src/Yesod/Core/Class/Breadcrumb
 formatted       d27d470ea359  yesod-core-1.7.0.0/src/Yesod/Core/Class/Dispatch.hs
 formatted       151ceff92244  yesod-core-1.7.0.0/src/Yesod/Core/Class/Dispatch/ToParentRoute.hs
 formatted       46d70e6142d3  yesod-core-1.7.0.0/src/Yesod/Core/Class/Handler.hs
-formatted       2f9d67b4c248  yesod-core-1.7.0.0/src/Yesod/Core/Class/Yesod.hs
+formatted       6d35f3930b87  yesod-core-1.7.0.0/src/Yesod/Core/Class/Yesod.hs
 formatted       1958ec0c389e  yesod-core-1.7.0.0/src/Yesod/Core/Content.hs
 formatted       223d8e7329f0  yesod-core-1.7.0.0/src/Yesod/Core/Dispatch.hs
 formatted       6b67c7019838  yesod-core-1.7.0.0/src/Yesod/Core/Handler.hs
