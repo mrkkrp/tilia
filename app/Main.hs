@@ -15,7 +15,11 @@ import Data.Text.IO qualified as T
 import Data.Version (showVersion)
 import GHC.IO.Encoding (TextEncoding (textEncodingName))
 import Options.Applicative
-import System.Directory (getCurrentDirectory, makeRelativeToCurrentDirectory)
+import System.Directory
+  ( getCurrentDirectory,
+    makeRelativeToCurrentDirectory,
+    setCurrentDirectory,
+  )
 import System.Exit (ExitCode (..))
 import System.Exit qualified
 import System.IO
@@ -89,10 +93,14 @@ main = do
       outcomes <$ printReport putUtf8 (stdinReport err input outcomes)
   exitWith cmd outcomes
 
--- | Format the files of the components a target asks for.
+-- | Format the files of the components a target asks for from the root of
+-- their project, naming them relative to it as @git diff@ names files.
 formatComponents ::
+  -- | The palette of standard error.
   Palette ->
+  -- | The command line options.
   Opts ->
+  -- | The target, as written on the command line.
   Maybe String ->
   IO [(FilePath, Outcome)]
 formatComponents palette opts@Opts{..} target = do
@@ -102,9 +110,6 @@ formatComponents palette opts@Opts{..} target = do
         (die usageExitCode palette)
         pure
         (maybe (parseTarget "all") parseTarget target)
-  files <-
-    traverse makeRelativeToCurrentDirectory
-      =<< filesOfComponents root components
   planSource <- planSourceFor optBuildPlan (pure components)
   session <-
     newSession
@@ -116,6 +121,10 @@ formatComponents palette opts@Opts{..} target = do
       optCheckIdempotence
       optDebugFixity
       >>= either (dieFormatting palette) pure
+  setCurrentDirectory (prPath root)
+  files <-
+    traverse makeRelativeToCurrentDirectory
+      =<< filesOfComponents root components
   formatWith palette opts session (`runOver` files)
 
 -- | Format the module read from standard input as the given file, unless
