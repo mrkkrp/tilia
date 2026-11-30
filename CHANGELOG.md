@@ -970,7 +970,7 @@ Issues and pull requests: [Issue 96], [Issue 136], [Issue 181], [Issue 198],
 ### Imports
 
 An import list written on one line stays on one line. Imports of one module
-are merged only where together they cannot bring in more than they did
+are folded only where together they cannot bring in more than they did
 apart: imports hiding different names stay apart, and so does a name in a
 `hiding` list from the same name with its own parentheses. Sorting the
 imports leaves the empty line under the module header and a heading comment
