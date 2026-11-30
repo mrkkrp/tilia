@@ -140,8 +140,7 @@ hiddenNames (L _ decl) = case ideclImportList decl of
     hidden item = (nameIdentity item, subordinates item)
     subordinates = \case
       IEThingAll{} -> Just (True, [])
-      IEThingWith _ _ NoIEWildcard subs _ -> Just (False, names subs)
-      IEThingWith _ _ (IEWildcard _) subs _ -> Just (True, names subs)
+      IEThingWith _ _ _ subs _ -> Just (False, names subs)
       _ -> Nothing
     names = fmap (wrappedNameIdentity . unLoc)
 
@@ -380,11 +379,11 @@ wider ::
 wider (L ann kept) (L _ folded) = L ann $ case (kept, folded) of
   (IEThingAll x n _, _) -> IEThingAll x n Nothing
   (_, IEThingAll x n _) -> IEThingAll x n Nothing
-  (IEThingWith x n wildcard subs _, IEThingWith x' _ wildcard' subs' _) ->
+  (IEThingWith x n wildcard subs _, IEThingWith x' _ _ subs' _) ->
     IEThingWith
       (parensAcross x x')
       n
-      (eitherWildcard wildcard wildcard')
+      wildcard
       (dedupeSubnames (subs <> subs'))
       Nothing
   (IEThingWith x n wildcard subs _, _) ->
@@ -394,10 +393,6 @@ wider (L ann kept) (L _ folded) = L ann $ case (kept, folded) of
   (IEVar _ n _, _) -> IEVar Nothing n Nothing
   _ -> kept
   where
-    eitherWildcard a b = case (a, b) of
-      (NoIEWildcard, NoIEWildcard) -> NoIEWildcard
-      _ -> IEWildcard 0
-
     parensAcross
       (warning, (open, dots, comma, close))
       (_, (open', _, _, close'))
