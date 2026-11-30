@@ -331,7 +331,7 @@ walk margin = go
               )
       | Just o <- trailingRegion a,
         Just s <- regionAfterBreak b <|> openingRegion b,
-        (passed@(_ : _), p0) <- claimOwnLines o p =
+        (passed@(_ : _), p0) <- claimAround o p =
           let (a', p') = go p0 a
               (b', p'') = go (placedBefore s passed p') b
            in (joined a' b', p'')
@@ -365,7 +365,8 @@ leadsAnItem = \case
       _ -> False
 
 -- | The region of a separator that trails the part before it, as an
--- operator does, whose comments on lines of their own go past it.
+-- operator does, whose comments go past it where one before it is on lines
+-- of its own.
 trailingRegion :: Doc -> Maybe Span
 trailingRegion = \case
   DReferent _ d -> trailingRegion d

@@ -8,6 +8,7 @@ module Tilia.Comments.Place
     placeComments,
     claimPlaced,
     claimOwnLines,
+    claimAround,
     placedBefore,
     unclaimedByEither,
     unplaced,
@@ -388,6 +389,22 @@ claimOwnLines s p =
     (mine, later) = span ((/= InPlace) . shapeOf Before . snd) before
     rest = later <> others
     kept _ = if null rest then Nothing else Just rest
+
+-- | Claim every comment given to a region, in the order written, where one
+-- to be written before it goes on lines of its own, and none otherwise.
+claimAround ::
+  -- | The region.
+  Span ->
+  -- | The placements to claim them from.
+  Placements ->
+  ([Comment], Placements)
+claimAround s p = case Map.lookup s (placedAt p) of
+  Just found
+    | any onLinesOfItsOwn found ->
+        (fmap snd found, p{placedAt = Map.delete s (placedAt p)})
+  _ -> ([], p)
+  where
+    onLinesOfItsOwn (q, c) = q == Before && shapeOf Before c /= InPlace
 
 -- | Give comments to a region to be written before it, ahead of those it
 -- has.
