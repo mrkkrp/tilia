@@ -23,8 +23,9 @@ be under 76 characters.
 
 ## Code
 
-Give every function you add or change a one-sentence Haddock and a signature
-with a `-- |` line before each argument, functions of one argument included.
+Give every function you add or change a one-sentence Haddock. A function of
+several arguments gets a `-- |` line before each of them; a function of one
+argument, such as `gathered :: HsModule GhcPs -> Gathered`, gets none.
 Bindings in a `where` take no comments.
 
 Use one word for one concept across a module's name, its types and
