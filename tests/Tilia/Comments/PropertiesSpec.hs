@@ -7,9 +7,7 @@
 -- written in it.
 module Tilia.Comments.PropertiesSpec (spec) where
 
-import Control.Monad (filterM)
 import Data.Choice (pattern Do)
-import Data.Either (isRight)
 import Data.Foldable (for_)
 import Data.Functor ((<&>))
 import Data.Generics.Schemes (listify)
@@ -22,15 +20,21 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Types.SrcLoc qualified as GHC
 import System.FilePath (takeFileName)
-import Test.Hspec hiding (before)
+import Test.Hspec hiding (Example, before, example)
 import Test.Hspec.QuickCheck (modifyMaxSuccess)
 import Test.QuickCheck
 
-import Tilia.Corpus (Example (..), obtain, vendoredExamples)
+import Tilia.Corpus
+  ( Corpus (..),
+    Example (..),
+    Expectations (..),
+    Lists (..),
+    obtain,
+    vendoredExamples,
+  )
 import Tilia.Format (describeFormatError, formattingFailed)
 import Tilia.Palette (Palette (Plain))
 import Tilia.Parser (parseModule, pmModule)
-import Tilia.Settings (defaultSettings)
 import Tilia.TestConfig (formatExample)
 import Tilia.TestUtils (defaultParserConfig, withEachSettings)
 import Tilia.Utils (readUtf8File, tshow)
@@ -39,9 +43,7 @@ spec :: Spec
 spec = do
   vendored <- runIO (either (fail . T.unpack) pure =<< obtain vendoredExamples)
   modules <-
-    runIO $
-      filterM formatsAsWritten
-        =<< traverse withPlaces (fmap exampleInput vendored)
+    runIO (traverse withPlaces (exampleInput <$> filter formats vendored))
   parallel . modifyMaxSuccess (const 5) . withEachSettings $ \settings ->
     describe "formats commented anywhere in one pass, as the same program" $
       for_ [m | m@(_, _, _ : _) <- modules] $ \(path, source, places) ->
@@ -66,18 +68,13 @@ spec = do
                       | otherwise -> property Discard
                     Right _ -> property True
 
--- | Does a module format with no comment written in it, so that what
--- writing comments in it does can be told?
-formatsAsWritten :: (FilePath, Text, [Place]) -> IO Bool
-formatsAsWritten (path, source, _) =
-  isRight
-    <$> formatExample
-      (Do #check)
-      defaultSettings
-      Nothing
-      Map.empty
-      (takeFileName path)
-      source
+-- | Does an example format as written, as the corpus says all but those it
+-- lists as declined do, so that what writing comments in it does can be
+-- told?
+formats :: Example -> Bool
+formats example = case corpusExpectations vendoredExamples of
+  Listed lists -> exampleName example `notElem` fmap fst (expectDeclined lists)
+  Recorded _ -> True
 
 -- | Where a comment can be written: after a token, ending its line there,
 -- or on a line of its own above a line that a token begins.
