@@ -5,7 +5,6 @@
 -- | Haddocks.
 module Tilia.Render.Haddock
   ( DocStyle (..),
-    Ending (..),
     haddock,
     haddockInline,
     docSectionName,
@@ -56,22 +55,16 @@ data DocStyle
     Chunk String
   deriving (Eq, Show)
 
--- | Whether the Haddock ends the line it is on.
-data Ending
-  = -- | The caller will end the line itself.
-    Open
-  | -- | End it here.
-    Closed
-  deriving (Eq, Show)
-
--- | Print a Haddock.
-haddock :: Ctx -> DocStyle -> Ending -> LHsDoc GhcPs -> Doc
-haddock ctx style ending doc =
-  fst (docBody ctx style doc) <> close
-  where
-    close = case ending of
-      Open -> mempty
-      Closed -> newline
+-- | Print a Haddock, leaving the caller to end its line.
+haddock ::
+  -- | The context.
+  Ctx ->
+  -- | The style to print it in.
+  DocStyle ->
+  -- | The Haddock.
+  LHsDoc GhcPs ->
+  Doc
+haddock ctx style = fst . docBody ctx style
 
 -- | A Haddock inside a construct that may legitimately stay on one line.
 --

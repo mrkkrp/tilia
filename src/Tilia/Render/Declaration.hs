@@ -428,10 +428,10 @@ hsDecl ctx style = \case
   RoleAnnotD _ x -> roleAnnot ctx x
   KindSigD _ x -> standaloneKindSig ctx x
   DocD _ x -> case x of
-    DocCommentNext str -> haddock ctx Pipe Open str
-    DocCommentPrev str -> haddock ctx Caret Open str
-    DocCommentNamed n str -> haddock ctx (Chunk n) Open str
-    DocGroup n str -> haddock ctx (Section n) Open str
+    DocCommentNext str -> haddock ctx Pipe str
+    DocCommentPrev str -> haddock ctx Caret str
+    DocCommentNamed n str -> haddock ctx (Chunk n) str
+    DocGroup n str -> haddock ctx (Section n) str
 
 -- | A type, class or family declaration.
 tyClDecl :: Ctx -> FamilyStyle -> TyClDecl GhcPs -> Doc

@@ -242,7 +242,7 @@ conDecl ::
   ConDecl GhcPs ->
   Doc
 conDecl ctx ConDeclGADT{..} =
-  foldMap (haddock ctx Pipe Closed) con_doc
+  foldMap ((<> newline) . haddock ctx Pipe) con_doc
     <> layoutFrom ctx declSpan (brokenForDocs body)
   where
     brokenForDocs = if documented then broken else id
@@ -333,7 +333,7 @@ conDecl ctx ConDeclGADT{..} =
       TrailingArrows -> documentedConDeclField ctx x
       LeadingArrows ->
         conDeclField ctx x
-          <> foldMap (\d -> newline <> haddock ctx Caret Open d) (cdf_doc x)
+          <> foldMap (\d -> newline <> haddock ctx Caret d) (cdf_doc x)
 
     declSpan = spansOf (NE.toList con_names) <> sigSpan
     sigSpan = spanOf con_outer_bndrs <> foldMap spanOf con_mb_cxt <> argResSpan
@@ -376,7 +376,7 @@ conDecl ctx ConDeclH98{..} = case con_args of
       docOnTop = isNothing (cdf_doc l) && isNothing (cdf_doc r)
       leftArgument x
         | isJust con_doc =
-            foldMap (haddock ctx Pipe Closed) (cdf_doc x)
+            foldMap ((<> newline) . haddock ctx Pipe) (cdf_doc x)
               <> conDeclField ctx x
               <> break
         | otherwise =
@@ -385,12 +385,12 @@ conDecl ctx ConDeclH98{..} = case con_args of
                 Just d -> space <> haddockInline ctx Caret d
                 Nothing -> break
       rightDoc x = case cdf_doc x of
-        Just d -> newline <> haddock ctx Pipe Closed d
+        Just d -> newline <> haddock ctx Pipe d <> newline
         Nothing -> break
   where
     brokenForDocs = if argumentsDocumented ctx con_args then broken else id
 
-    ownDoc = foldMap (haddock ctx Pipe Closed) con_doc
+    ownDoc = foldMap ((<> newline) . haddock ctx Pipe) con_doc
 
     existentials body
       | con_forall || isJust con_mb_cxt =
