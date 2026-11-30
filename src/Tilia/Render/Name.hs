@@ -13,6 +13,7 @@ module Tilia.Render.Name
     sourceText,
     name,
     nameClosing,
+    hashesApart,
     moduleHeadName,
     wrappedName,
     namespaceSpec,
@@ -37,6 +38,7 @@ import GHC.Types.SrcLoc (getLoc)
 import GHC.Utils.Outputable (Outputable, ppr, showSDocUnsafe)
 import Prelude hiding (break)
 
+import Tilia.Doc (BracketSide (..), edgeTexts)
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
 import Tilia.Source (SourceType (..))
@@ -153,10 +155,34 @@ adorn ctx closing here x = go
       openingAt (spanOf o) open >+> d <> closingAt (spanOf c) close
     tokens t = foldMap (\tok -> keywordAt (spanOf tok) t)
     spaceOutHash d
-      | extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums,
+      | unboxedParens ctx,
         Unqual (occNameString -> '#' : _) <- x =
           space <> d <> space
       | otherwise = d
+
+-- | What a pair of parentheses holds, held off them where it begins with a
+-- @#@ or ends with the operator @#@ and 'unboxedParens' holds.
+hashesApart ::
+  -- | The context.
+  Ctx ->
+  -- | What the parentheses hold.
+  Doc ->
+  Doc
+hashesApart ctx d
+  | unboxedParens ctx =
+      gap OpeningBracket (T.isPrefixOf "#") <> d <> gap ClosingBracket (== "#")
+  | otherwise = d
+  where
+    gap side hashed = includeWhen (any hashed (edgeTexts side d)) space
+
+-- | Do @(#@ and @#)@ lex as brackets, so that a @#@ next to a parenthesis
+-- has to keep its distance, as with @UnboxedTuples@ or @UnboxedSums@ on?
+unboxedParens ::
+  -- | The context.
+  Ctx ->
+  Bool
+unboxedParens ctx =
+  extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums
 
 -- | A name written with its module.
 qualifiedName :: ModuleName -> OccName -> Doc

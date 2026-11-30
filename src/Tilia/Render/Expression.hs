@@ -107,16 +107,7 @@ exprBody ctx site here = \case
         (pairSpans tokens)
         "("
         ")"
-        (insideBrackets here (apart (hsExpr ctx e)))
-    where
-      apart d = case unLoc e of
-        SectionR _ (L _ (HsVar _ (L _ (Unqual o)))) _
-          | unboxedParens, take 1 (occNameString o) == "#" -> space <> d
-        SectionL _ _ (L _ (HsVar _ (L _ (Unqual o))))
-          | unboxedParens, occNameString o == "#" -> d <> space
-        _ -> d
-      unboxedParens =
-        extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums
+        (insideBrackets here (hashesApart ctx (hsExpr ctx e)))
   SectionL _ x op ->
     hsExprIn ctx plainSite{siteFollowed = followed} x >+> break <> hsExpr ctx op
     where
@@ -438,6 +429,7 @@ tuple ctx here closing brackets boxity args
     brackets' =
       boxityBrackets (ctxCommaStyle ctx) boxity closing brackets
         . insideBrackets here
+        . hashesApart ctx
     isMissing = \case
       Missing _ -> True
       _ -> False
