@@ -334,8 +334,9 @@ merge written conditionals guards varied settledOthers = go Broken
                 <> mconcat trail
 
         -- The separator every configuration leads what they disagree over
-        -- with, after the break they share, on its other side at the end of
-        -- the line before them where one of them has nothing there.
+        -- with, in the indentation it begins, after the break they share, on
+        -- its other side at the end of the line before them where one of
+        -- them has nothing there.
         separatorAhead opening ss2 = do
           heads <- traverse ledBySeparator ss2
           (a, _) : others <- Just heads
@@ -348,6 +349,11 @@ merge written conditionals guards varied settledOthers = go Broken
 
         ledBySeparator s = case dropWhile emptyRegion s of
           a : more | separatorSide a == Just LeadingSeparator -> Just (a, more)
+          x : more
+            | Just (w, y) <- unwrap x,
+              indenting w -> do
+                (a, inner) <- ledBySeparator (spine y)
+                Just (a, wrap w (mconcat inner) : more)
           _ -> Nothing
 
     sharedStart = sharedAlong LeadingSeparator
