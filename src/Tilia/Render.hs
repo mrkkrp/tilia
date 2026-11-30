@@ -10,31 +10,40 @@ where
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Char (isSpace)
-import Data.Generics.Schemes (listify)
+import Data.Foldable (toList)
 import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet (IntSet)
 import Data.IntSet qualified as IntSet
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe)
+import Data.Maybe (isNothing, listToMaybe, mapMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Hs
   ( ConDecl (..),
+    DataFamInstDecl (..),
+    DerivClauseTys (..),
+    FamEqn (..),
+    ForeignDecl (..),
     HsConDeclField (..),
     HsConDeclGADTDetails (..),
+    HsConDetails (..),
+    HsDataDefn (..),
+    HsDecl (..),
+    HsDerivingClause (..),
     HsModule (..),
     HsSigType (..),
     HsType (..),
-    LHsConDeclRecField,
-    LHsSigType,
+    HsWildCardBndrs (..),
+    InstDecl (..),
+    Sig (..),
     TyClDecl (..),
     XModulePs (..),
   )
 import GHC.Hs.Extension (GhcPs)
-import GHC.Types.SrcLoc (getLoc, unLoc)
+import GHC.Types.SrcLoc (GenLocated (..), getLoc, unLoc)
 
 import Tilia.Comments
   ( Comment (..),
@@ -238,6 +247,8 @@ heldOff movedUnder haddocks = fmap holdOff
 -- | The last line of what has its Haddock put under it, with the first
 -- line of that Haddock as written: the record fields of leading commas,
 -- and the arguments of leading arrows, those of a type synonym among them.
+-- GHC attaches Haddocks only within the top-level declarations and the
+-- signatures of classes, so it looks at no other declarations.
 documentedBelow ::
   -- | What the project sets.
   Settings ->
@@ -250,7 +261,7 @@ documentedBelow settings hsMod = fields <> arguments
       TrailingCommas -> []
       LeadingCommas ->
         [ (spanEndLine s, spanStartLine d)
-        | field <- listify documentedField hsMod,
+        | field <- recordFields,
           Just s <- [spanOf field],
           Just d <- [spanOf =<< fieldDoc (unLoc field)]
         ]
@@ -263,15 +274,38 @@ documentedBelow settings hsMod = fields <> arguments
           Just d <- [spanOf doc]
         ]
     documented =
-      foldMap
-        (foldMap withDoc . documentedParts . sig_body . unLoc)
-        (listify (const True :: LHsSigType GhcPs -> Bool) hsMod)
-        <> foldMap
-          gadtParts
-          (listify (const True :: ConDecl GhcPs -> Bool) hsMod)
-        <> foldMap
-          synonymParts
-          (listify (const True :: TyClDecl GhcPs -> Bool) hsMod)
+      foldMap (foldMap withDoc . documentedParts . sig_body . unLoc) sigTypes
+        <> foldMap gadtParts constructors
+        <> foldMap synonymParts declarations
+    declarations = fmap unLoc (hsmodDecls hsMod)
+    signatures =
+      [s | SigD _ s <- declarations]
+        <> [unLoc s | TyClD _ ClassDecl{tcdSigs} <- declarations, s <- tcdSigs]
+    sigTypes =
+      [t | TypeSig _ _ HsWC{hswc_body = t} <- signatures]
+        <> [t | PatSynSig _ _ t <- signatures]
+        <> [t | ClassOpSig _ _ _ t <- signatures]
+        <> [fd_sig_ty f | ForD _ f <- declarations]
+        <> [ t
+           | HsDataDefn{dd_derivs} <- definitions,
+             L _ HsDerivingClause{deriv_clause_tys} <- dd_derivs,
+             t <- case unLoc deriv_clause_tys of
+               DctSingle _ t' -> [t']
+               DctMulti _ ts -> ts
+           ]
+    definitions =
+      [tcdDataDefn | TyClD _ DataDecl{tcdDataDefn} <- declarations]
+        <> [ feqn_rhs
+           | InstD _ (DataFamInstD _ (DataFamInstDecl FamEqn{feqn_rhs})) <-
+               declarations
+           ]
+    constructors = foldMap (fmap unLoc . toList . dd_cons) definitions
+    recordFields =
+      [x | ConDeclH98{con_args = RecCon (L _ xs)} <- constructors, x <- xs]
+        <> [ x
+           | ConDeclGADT{con_g_args = RecConGADT _ (L _ xs)} <- constructors,
+             x <- xs
+           ]
     withDoc part = case unLoc part of
       HsDocTy _ _ doc -> [(part, doc)]
       _ -> []
@@ -285,12 +319,10 @@ documentedBelow settings hsMod = fields <> arguments
           <> foldMap withDoc (documentedParts con_res_ty)
       _ -> []
     synonymParts decl = case decl of
-      SynDecl{tcdRhs} -> case unLoc tcdRhs of
+      TyClD _ SynDecl{tcdRhs} -> case unLoc tcdRhs of
         HsDocTy{} -> []
         _ -> foldMap withDoc (documentedParts tcdRhs)
       _ -> []
-    documentedField :: LHsConDeclRecField GhcPs -> Bool
-    documentedField = isJust . fieldDoc . unLoc
 
 -- | Hold the comment that comes out right under the module's own Haddock
 -- off it unless it is a divider: the first one between the Haddock and the
