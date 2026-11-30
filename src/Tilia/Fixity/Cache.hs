@@ -435,8 +435,8 @@ cachedInstalled cache compiler = quietly Nothing $ do
     installedFrom = \case
       [] -> Just []
       l : rest -> case T.words l of
-        "package" : name : version : modules ->
-          let (owned, more) = break (T.isPrefixOf "package ") rest
+        "installed" : name : version : modules ->
+          let (owned, more) = break (T.isPrefixOf "installed ") rest
               reexports = [(v, o) | ["reexport", v, o] <- fmap T.words owned]
               dirs = [T.unpack d | Just d <- fmap (T.stripPrefix "dir ") owned]
            in (InstalledPackage name version modules reexports dirs :)
@@ -463,7 +463,7 @@ storeInstalled cache compiler found
   where
     databases = installedDatabases found
     packageLines p =
-      ("package" : ipName p : ipVersion p : ipModules p)
+      ("installed" : ipName p : ipVersion p : ipModules p)
         : [["reexport", v, o] | (v, o) <- ipReexports p]
           <> [["dir", T.pack dir] | dir <- ipImportDirs p]
 

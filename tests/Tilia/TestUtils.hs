@@ -7,6 +7,7 @@ module Tilia.TestUtils
   ( withEnvironment,
     withFiles,
     withOpsProject,
+    installedEntries,
     switchedOn,
     underAsciiLocale,
     orthogonalityMode,
@@ -62,6 +63,11 @@ import Tilia.Cabal.Plan (BuildPlan, plannedCompiler, plannedFlags)
 import Tilia.Comments (Comment)
 import Tilia.Cpp.Directives (CppError, answeredLeaves, answeredLinearLeaves)
 import Tilia.Fixity (Fixities, Fixity, ModuleChain (..), Namespace (..), OpName)
+import Tilia.Fixity.PackageDb
+  ( Installed (..),
+    InstalledPackage (..),
+    readInstalledPackages,
+  )
 import Tilia.Fixity.Plan (Resolver, Route, newResolverVia)
 import Tilia.Parser
   ( ParsedModule (..),
@@ -105,7 +111,8 @@ withFiles files act =
 
 -- | Run something on a project of one package, @fake@, whose module @Ops@
 -- declares @infixl 6 <+>@, and on a plan for it kept outside it that names
--- the project relatively, as @haskell.nix@ writes it.
+-- the project relatively, as @haskell.nix@ writes it, and every package the
+-- compiler can see.
 withOpsProject ::
   -- | Further files of the project, by their paths in it, each @.hs@ file
   -- one more module of the package.
@@ -115,7 +122,18 @@ withOpsProject ::
   -- | Given the project's directory and the plan's path.
   (FilePath -> FilePath -> IO a) ->
   IO a
-withOpsProject files others act =
+withOpsProject files others act = do
+  installed <- installedEntries []
+  let plan =
+        "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":["
+          <> T.intercalate
+            ","
+            ( "{\"pkg-name\":\"fake\",\"pkg-version\":\"0.1.0.0\",\
+              \\"pkg-src\":{\"type\":\"local\",\"path\":\"./.\"}}"
+                : others
+                  <> installed
+            )
+          <> "]}"
   withFiles
     ( [ ("project" </> "fake.cabal", cabal),
         ("project" </> "src" </> "Ops.hs", ops),
@@ -147,15 +165,24 @@ withOpsProject files others act =
           "(<+>) :: a -> a -> a",
           "(<+>) = const"
         ]
-    plan =
-      "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":["
-        <> T.intercalate
-          ","
-          ( "{\"pkg-name\":\"fake\",\"pkg-version\":\"0.1.0.0\",\
-            \\"pkg-src\":{\"type\":\"local\",\"path\":\"./.\"}}"
-              : others
-          )
-        <> "]}"
+
+-- | Every package the compiler can see, as an entry of a plan that names
+-- it installed already.
+installedEntries ::
+  -- | The packages to leave out, by name.
+  [Text] ->
+  IO [Text]
+installedEntries others = do
+  installed <- installedPackages <$> readInstalledPackages
+  pure
+    [ "{\"type\":\"pre-existing\",\"pkg-name\":\""
+        <> ipName i
+        <> "\",\"pkg-version\":\""
+        <> ipVersion i
+        <> "\"}"
+    | i <- installed,
+      ipName i `notElem` others
+    ]
 
 -- | Is an environment variable set to anything but empty, @0@, @no@ or
 -- @false@?

@@ -57,6 +57,7 @@ import System.Info qualified
 import System.Timeout (timeout)
 import Test.Hspec
 
+import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.Plan hiding (checkReadiness, prepareWith)
 import Tilia.Cabal.Plan qualified as Plan
 import Tilia.Cpp.Macros (Macros (..))
@@ -77,7 +78,8 @@ import Tilia.Fixity.Plan
 import Tilia.Parser
 import Tilia.Process (readProgramOutput)
 import Tilia.TestUtils
-  ( parsed,
+  ( installedEntries,
+    parsed,
     routedResolver,
     unreadOnly,
     withEnvironment,
@@ -100,6 +102,7 @@ spec = do
   givenInterfaces
   readBefore
   namedAlike
+  heldByThePlan
   gitDependencies
   repositories
   packageCache
@@ -1708,6 +1711,155 @@ namedAlike = describe "a module another component names alike" $ do
           "a <+> b = a + b"
         ]
 
+-- | Modules an import finds among the packages of the plan.
+heldByThePlan :: Spec
+heldByThePlan = describe "a module of a package of the plan" $ do
+  it "is base's Prelude for a dependency, where the project has its own"
+    $ withPackages
+      [ ("fake.cabal", library "fake" "0.1.0.0" ["M"] ["Prelude"]),
+        ("M.hs", "module M where\nimport Dep ((<$>))\n"),
+        ( "Prelude.hs",
+          "{-# LANGUAGE PackageImports #-}\n\
+          \module Prelude (module P) where\n\
+          \import \"base\" Prelude as P hiding ((<$>))\n"
+        )
+      ]
+      [ ( "dep",
+          "1.0",
+          [ ("dep.cabal", library "dep" "1.0" ["Dep"] []),
+            ("Dep.hs", "module Dep ((<$>)) where\n")
+          ]
+        )
+      ]
+    $ \rs project ->
+      fixityIn rs (project </> "M.hs") "Dep" "<$>"
+        `shouldReturn` Just (Fixity LeftAssoc 4)
+
+  it "is the plan's version of a package, where another is installed"
+    $ withPackages
+      [ ("fake.cabal", library "fake" "0.1.0.0" ["M"] []),
+        ("M.hs", "module M where\nimport Data.Map ((!))\n")
+      ]
+      [ ( "containers",
+          "1.0",
+          [ ("containers.cabal", library "containers" "1.0" ["Data.Map"] []),
+            ( "Data/Map.hs",
+              "module Data.Map ((!)) where\ninfixr 0 !\n\
+              \(!) :: Int -> Int -> Int\na ! _ = a\n"
+            )
+          ]
+        )
+      ]
+    $ \rs project ->
+      fixityIn rs (project </> "M.hs") "Data.Map" "!"
+        `shouldReturn` Just (Fixity RightAssoc 0)
+
+  it "is not one of a package the plan does not have" $ do
+    installed <- installedPackages <$> readInstalledPackages
+    withSystemTempDirectory "tilia-decoy" $ \dir -> do
+      let decoy =
+            InstalledPackage
+              { ipName = "decoy",
+                ipVersion = "1.0",
+                ipModules = ["Data.Function"],
+                ipReexports = [],
+                ipImportDirs = [dir]
+              }
+          plan =
+            BuildPlan
+              { bpCompiler = "ghc-0.0",
+                bpPackages =
+                  [ PlanPackage (ipName i) (ipVersion i) PreExisting [] mempty
+                  | i <- installed
+                  ]
+              }
+      packageReader <- newPackageReader Nothing Map.empty []
+      cache <- openCache (Don't #useCache) (PlanToken "")
+      rs <-
+        newResolverWith
+          [FromInterface]
+          cache
+          (decoy : installed)
+          []
+          packageReader
+          plan
+      Map.lookup (InTerms, OpName "&") . establishedFixities
+        <$> askModule rs Nothing (Nothing, "Data.Function")
+        `shouldReturn` Just (Fixity LeftAssoc 1)
+  where
+    fixityIn rs file modName op =
+      Map.lookup (InTerms, OpName op) . establishedFixities
+        <$> askModule rs (Just file) (Nothing, modName)
+    library name version exposed hidden =
+      T.unlines $
+        [ "cabal-version: 2.4",
+          "name: " <> name,
+          "version: " <> version,
+          "library",
+          "  exposed-modules: " <> T.intercalate ", " exposed,
+          "  default-language: Haskell2010"
+        ]
+          <> [ "  other-modules: " <> T.intercalate ", " hidden
+             | not (null hidden)
+             ]
+
+-- | A project of one package, @fake@, whose files are given, and of
+-- packages from Hackage, each with its tarball where @cabal@ would have put
+-- it, with a plan of them and of every other package the compiler can see.
+withPackages ::
+  -- | The files of @fake@, by their paths in it.
+  [(FilePath, Text)] ->
+  -- | The packages from Hackage, each by its name and version, with its
+  -- files.
+  [(Text, Text, [(FilePath, Text)])] ->
+  -- | Given a resolver for the plan and the project's directory.
+  (Resolver -> FilePath -> IO a) ->
+  IO a
+withPackages files fetched act =
+  withSystemTempDirectory "tilia-packages" $ \dir -> do
+    root <- canonicalizePath dir
+    let project = root </> "project"
+    for_ files $ \(path, text) -> do
+      createDirectoryIfMissing True (takeDirectory (project </> path))
+      writeUtf8File (project </> path) text
+    for_ fetched $ \(name, version, inside) -> do
+      let held = T.unpack (name <> "-" <> version)
+          tarball =
+            root
+              </> "packages"
+              </> "hackage.haskell.org"
+              </> T.unpack name
+              </> T.unpack version
+              </> held
+                <> ".tar.gz"
+      createDirectoryIfMissing True (takeDirectory tarball)
+      writeTarball tarball [(held </> path, text) | (path, text) <- inside]
+    installed <- installedEntries [name | (name, _, _) <- fetched]
+    writeUtf8File (root </> "plan.json") $
+      "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":["
+        <> T.intercalate
+          ","
+          ( ( "{\"pkg-name\":\"fake\",\"pkg-version\":\"0.1.0.0\",\
+              \\"pkg-src\":{\"type\":\"local\",\"path\":\""
+                <> T.pack project
+                <> "\"}}"
+            )
+              : [ "{\"pkg-name\":\""
+                    <> name
+                    <> "\",\"pkg-version\":\""
+                    <> version
+                    <> "\",\"pkg-src\":{\"type\":\"repo-tar\"}}"
+                | (name, version, _) <- fetched
+                ]
+                <> installed
+          )
+        <> "]}"
+    withEnvironment
+      [("CABAL_DIR", root), ("XDG_CACHE_HOME", root </> "cache")]
+      $ readBuildPlan (root </> "plan.json") >>= \case
+        Left why -> error (T.unpack why)
+        Right plan -> newResolver plan >>= (`act` project)
+
 -- | How many modules the ring has.
 ringSize :: Int
 ringSize = 8
@@ -3128,12 +3280,15 @@ withFakePlan sources act =
     for_ sources $ \(path, text) -> do
       createDirectoryIfMissing True (takeDirectory (dir </> path))
       writeUtf8File (dir </> path) text
+    installed <- installedEntries []
     writeUtf8File (dir </> "plan.json") $
       "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
       \[{\"pkg-name\":\"fake\",\"pkg-version\":\"0.1.0.0\",\
       \\"pkg-src\":{\"type\":\"local\",\"path\":\""
         <> T.pack dir
-        <> "\"}}]}"
+        <> "\"}}"
+        <> foldMap ("," <>) installed
+        <> "]}"
     readBuildPlan (dir </> "plan.json") >>= \case
       Left why -> error (T.unpack why)
       Right plan ->
@@ -3166,7 +3321,8 @@ withFakeArchive sources act =
     writeTarball tarball $
       (held </> T.unpack name <> ".cabal", cabal)
         : [(held </> path, text) | (path, text) <- sources]
-    writeUtf8File (dir </> "plan.json") plan
+    installed <- installedEntries []
+    writeUtf8File (dir </> "plan.json") (plan installed)
     withEnvironment [("CABAL_DIR", dir), ("XDG_CACHE_HOME", dir </> "cache")] $
       readBuildPlan (dir </> "plan.json") >>= \case
         Left why -> error (T.unpack why)
@@ -3185,13 +3341,15 @@ withFakeArchive sources act =
           "  default-language: Haskell2010"
         ]
     moduleIn (path, _) = T.replace "/" "." (T.pack (dropExtension path))
-    plan =
+    plan installed =
       "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
       \[{\"pkg-name\":\""
         <> name
         <> "\",\"pkg-version\":\""
         <> version
-        <> "\",\"pkg-src\":{\"type\":\"repo-tar\"}}]}"
+        <> "\",\"pkg-src\":{\"type\":\"repo-tar\"}}"
+        <> foldMap ("," <>) installed
+        <> "]}"
 
 -- | Write the named files as a gzipped tarball.
 writeTarball :: FilePath -> [(FilePath, Text)] -> IO ()
