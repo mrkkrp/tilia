@@ -98,7 +98,7 @@ import Tilia.Span
     spanEndLine,
     spanStartLine,
   )
-import Tilia.Utils (tshow)
+import Tilia.Utils (opensLineComment, tshow)
 
 ----------------------------------------------------------------------------
 -- Reading a module
@@ -991,7 +991,10 @@ macroLines source =
     numbered = zip [1 ..] (T.lines source)
     written = directives source
     inDirective n = any (\d -> dLine d <= n && n <= dLastLine d) written
-    code (n, l) = not (T.null (T.strip l) || inDirective n || uses l)
+    code (n, l) =
+      not (T.null t || opensLineComment t || inDirective n || uses l)
+      where
+        t = T.strip l
     indentation l = contentColumn l - 1
     closing =
       maybe False ((`elem` ("})]" :: String)) . fst) . T.uncons . T.stripStart
