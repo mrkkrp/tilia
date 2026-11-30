@@ -36,8 +36,9 @@
   does not need. [PR 493].
 * A `where` written after a class, an instance or a GADT declaration with
   nothing under it stays. [Issue 517].
-* A block written between braces keeps them, and one written without them
-  gets none. [Issue 447], [PR 494], [PR 502], [PR 520], [PR 524].
+* A block of an expression, such as a `do`, a `case` or a `let`, written
+  between braces keeps them, and one written without them gets none.
+  [Issue 447], [PR 494], [PR 502], [PR 520], [PR 524].
 * More of what is written beside an `=`, a `<-` or a keyword stays there, in
   type synonyms, rules, type family equations, data declarations, pattern
   synonyms, GADT signatures and implicit parameter bindings. [PR 428],
