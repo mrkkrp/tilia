@@ -102,18 +102,15 @@ renderConfiguration render parsed =
         fmap hpSpan pragmas <> mapMaybe spanOf (hsmodImports hsMod)
     ctx =
       Ctx
-        { ctxExtensions = rcExtensions render,
+        { ctxRender = render,
           ctxSourceType = pmSourceType parsed,
-          ctxScope = rcScope render,
           ctxCaptured = capturedUses (pmGathered parsed),
           ctxSource = pmSource parsed,
           ctxHaddocks = indexOn haddocks,
           ctxKnot = knot,
           ctxIndentation = settingsIndentation (rcSettings render),
           ctxCommaStyle = settingsCommaStyle (rcSettings render),
-          ctxArrowStyle = settingsArrowStyle (rcSettings render),
-          ctxMacros = rcMacros render,
-          ctxMacroArguments = rcMacroArguments render
+          ctxArrowStyle = settingsArrowStyle (rcSettings render)
         }
 
 -- | What printing the top level of one configuration takes, and the
@@ -128,8 +125,7 @@ moduleCtx ::
   (ModuleCtx, [Comment])
 moduleCtx render parsed held =
   ( ModuleCtx
-      { mcRender = render,
-        mcOpening = opening,
+      { mcOpening = opening,
         mcHeadings = Set.toList (Set.fromList (mapMaybe heading held)),
         mcUnderImports = maybe id IntMap.delete final underImports,
         mcBelowImports = (`IntMap.lookup` underImports) =<< final,
