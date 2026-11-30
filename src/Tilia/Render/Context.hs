@@ -132,12 +132,10 @@ defaultRenderConfig =
 
 -- | Everything a printer may need beyond the node it is given.
 data Ctx = Ctx
-  { -- | Extensions in force.
-    ctxExtensions :: Set Extension,
+  { -- | How the module is rendered.
+    ctxRender :: RenderConfig,
     -- | The type of the source file.
     ctxSourceType :: SourceType,
-    -- | What imports the module can see, if that could be worked out.
-    ctxScope :: Maybe Scope,
     -- | The uses of an operator a local binding captures, by where the
     -- operator is written, with their fixities.
     ctxCaptured :: Map Span Fixity,
@@ -152,12 +150,7 @@ data Ctx = Ctx
     -- | Where a list laid out on several lines puts its commas.
     ctxCommaStyle :: CommaStyle,
     -- | Where a type laid out on several lines puts its arrows.
-    ctxArrowStyle :: ArrowStyle,
-    -- | The names the module defines macros by, in whichever configuration.
-    ctxMacros :: Set Text,
-    -- | Where the argument lists of the module's uses of its function-like
-    -- macros were written, which cpp pastes into the macros as they are.
-    ctxMacroArguments :: Set Span
+    ctxArrowStyle :: ArrowStyle
   }
 
 -- | The backward edges of the rendering knot.
@@ -185,7 +178,7 @@ data FamilyStyle
 
 -- | Is the extension on?
 extensionOn :: Ctx -> Extension -> Bool
-extensionOn ctx e = Set.member e (ctxExtensions ctx)
+extensionOn ctx e = Set.member e (rcExtensions (ctxRender ctx))
 
 -- | With @NegativeLiterals@ on, @- 1@ and @-1@ are different, so the minus
 -- in front of a literal has to keep its distance.
@@ -219,7 +212,7 @@ reserved ctx symbol
 -- | The fixity of an operator, if one was established.
 operatorFixity :: Ctx -> Namespace -> RdrName -> Maybe Fixity
 operatorFixity ctx namespace name = do
-  scope <- ctxScope ctx
+  scope <- rcScope (ctxRender ctx)
   case lookupFixity scope namespace (qualifierOf name) (opName name) of
     Resolved fixity _ -> Just fixity
     Unresolved _ -> Nothing
@@ -290,7 +283,7 @@ at ctx l f = atSpan ctx s $ case s of
   _ -> f (GHC.unLoc l)
   where
     s = spanOf l
-    pasted = ctxMacroArguments ctx
+    pasted = rcMacroArguments (ctxRender ctx)
 
 -- | 'at' with the arguments the other way round, for use in sections.
 at_ :: HasLoc l => Ctx -> (a -> Doc) -> GenLocated l a -> Doc

@@ -402,7 +402,9 @@ context ctx l =
     headedByMacro t = case unLoc t of
       HsTyVar _ _ (L _ n) ->
         isUnqual n
-          && Set.member (T.pack (occNameString (rdrNameOcc n))) (ctxMacros ctx)
+          && Set.member
+            (T.pack (occNameString (rdrNameOcc n)))
+            (rcMacros (ctxRender ctx))
       HsAppTy _ f _ -> headedByMacro f
       _ -> False
 

@@ -223,9 +223,7 @@ namesAnEdition = isJust . lookupEdition
 
 -- | What printing the top level of a module takes beyond 'Ctx'.
 data ModuleCtx = ModuleCtx
-  { -- | How the module is rendered.
-    mcRender :: RenderConfig,
-    -- | The empty line that opens the imports, where the comments written
+  { -- | The empty line that opens the imports, where the comments written
     -- above it stay.
     mcOpening :: Maybe Int,
     -- | The empty lines under the comments that head stretches of the
@@ -273,10 +271,10 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
   where
     imports =
       normalizeImports
-        (fromBool (Set.member ImplicitPrelude (ctxExtensions ctx)))
-        (rcOwnModules mcRender)
-        (foldr insert (rcImportBarriers mcRender) mcHeadings)
-        (rcDirectiveLines mcRender)
+        (fromBool (extensionOn ctx ImplicitPrelude))
+        (rcOwnModules (ctxRender ctx))
+        (foldr insert (rcImportBarriers (ctxRender ctx)) mcHeadings)
+        (rcDirectiveLines (ctxRender ctx))
         (Source.comments (ctxSource ctx))
         hsmodImports
     importLines pending later = \case
