@@ -405,7 +405,7 @@ merge written conditionals guards varied settledOthers = go Broken
             bs' <- traverse (traverse (past near l)) bs
             first' : more <- Just (catMaybes (t : fmap (fst . snd) bs'))
             guard (all (same first') more)
-            Just (first', Doc.cppChoice ws (fmap (fmap snd) bs') e')
+            Just (first', alignedOut ws (fmap (fmap snd) bs') e')
           d -> do
             (w, x) <- unwrap d
             fmap (wrap w) <$> through near (layoutInside l w) x
@@ -557,34 +557,34 @@ merge written conditionals guards varied settledOthers = go Broken
           (d : _) -> opensWithBreak layout d
         quiet l d = weigh layout d == 0 && not (opensWithBreak l d)
 
-    onEdge edge t d = fromMaybe (beside d) (inAlternatives d)
+    onEdge edge t d = fromMaybe (beside d) (inAlternatives id d)
       where
         beside = case edge of
           First -> (t <>)
           Last -> (<> t)
-        inAlternatives = \case
+        inAlternatives aligned = \case
           DCppChoice ws bs e
             | not (any printsNothing (e : fmap snd bs)) ->
                 Just
                   ( DCppChoice
                       ws
-                      [(g, onEdge edge t b) | (g, b) <- bs]
-                      (onEdge edge t e)
+                      [(g, onEdge edge t (aligned b)) | (g, b) <- bs]
+                      (onEdge edge t (aligned e))
                   )
           Cat a b -> case edge of
             First
-              | printsNothing a -> (a <>) <$> inAlternatives b
-              | otherwise -> (<> b) <$> inAlternatives a
+              | printsNothing a -> (a <>) <$> inAlternatives aligned b
+              | otherwise -> (<> b) <$> inAlternatives aligned a
             Last
-              | printsNothing b -> (<> b) <$> inAlternatives a
-              | otherwise -> (a <>) <$> inAlternatives b
+              | printsNothing b -> (<> b) <$> inAlternatives aligned a
+              | otherwise -> (a <>) <$> inAlternatives aligned b
           y -> do
             (w, x) <- unwrap y
-            guard (keepsColumn w x)
-            wrap w <$> inAlternatives x
-        keepsColumn w x = case edge of
-          First -> not (aligning w) || onlyChoice x
-          Last -> True
+            case edge of
+              First | aligning w -> do
+                guard (onlyChoice x)
+                inAlternatives (aligned . wrap w) x
+              _ -> wrap w <$> inAlternatives aligned x
 
     joined before after apart =
       case (choiceAt written Last before, choiceAt written First after) of
@@ -795,6 +795,26 @@ untouchedRegion varied = \case
   DLocated s x -> untouched varied (spanWithHaddock s x)
   d@DCppChoice{} -> maybe False (untouched varied) (regionOf d)
   _ -> False
+
+-- | A choice, lined up as each of its alternatives is lined up where they
+-- all are alike.
+alignedOut ::
+  -- | The conditionals the alternatives were printed from.
+  [Conditional] ->
+  -- | The alternatives.
+  [(Text, Doc)] ->
+  -- | The else clause.
+  Doc ->
+  Doc
+alignedOut ws bs e = case traverse aligned (e : fmap snd bs) of
+  Just ((n, e') : rest)
+    | all ((== n) . fst) rest ->
+        DAligned n (Doc.cppChoice ws (zip (fmap fst bs) (fmap snd rest)) e')
+  _ -> Doc.cppChoice ws bs e
+  where
+    aligned = \case
+      DAligned n x -> Just (n, x)
+      _ -> Nothing
 
 -- | Is this document one choice, in nothing but wrappers?
 onlyChoice :: Doc -> Bool
