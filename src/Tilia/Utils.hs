@@ -23,6 +23,7 @@ module Tilia.Utils
     wrappedUnder,
     visibleLength,
     opensLineComment,
+    commentsOnly,
     spellList,
     collected,
     tshow,
@@ -219,6 +220,25 @@ opensLineComment t = case T.stripPrefix "--" t of
   Nothing -> False
   Just rest ->
     maybe True (not . okSymChar . fst) (T.uncons (T.dropWhile (== '-') rest))
+
+-- | How deep in block comments a line leaves a module, given how deep it
+-- begins, if the line holds nothing but comments and white space.
+commentsOnly ::
+  -- | How many block comments are open where the line begins.
+  Int ->
+  -- | The line.
+  Text ->
+  Maybe Int
+commentsOnly depth t = case T.uncons t of
+  Nothing -> Just depth
+  Just (c, rest)
+    | Just inner <- T.stripPrefix "{-" t -> commentsOnly (depth + 1) inner
+    | depth > 0,
+      Just after <- T.stripPrefix "-}" t ->
+        commentsOnly (depth - 1) after
+    | depth > 0 || isSpace c -> commentsOnly depth rest
+    | opensLineComment t -> Just depth
+    | otherwise -> Nothing
 
 -- | Join items the way a sentence lists them: @a and b@, @a, b, and c@.
 spellList :: [Text] -> Text

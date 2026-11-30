@@ -41,7 +41,7 @@ import Tilia.Comments (continuesHaddock, holdsOff, isDivider, opensHaddock)
 import Tilia.Settings (Settings (..), indentationColumns)
 import Tilia.Source.Lines (endsInBackslash)
 import Tilia.Span (Span)
-import Tilia.Utils (opensLineComment)
+import Tilia.Utils (commentsOnly, opensLineComment)
 
 ----------------------------------------------------------------------------
 -- Documents
@@ -1352,9 +1352,10 @@ finish out =
       T.unlines . fmap lineText $
         remarksCarriedOn (notesToMargin (reverse ls))
 
--- | Put the comments right under a line that ends with a remark at the
--- remark's column where they would begin right of it, which is where a
--- comment carrying the remark on goes and how they are read again.
+-- | Put the lines of nothing but comments right under a line that ends
+-- with a remark at the remark's column where they would begin right of it,
+-- which is where a comment carrying the remark on goes and how they are
+-- read again.
 remarksCarriedOn :: [Line] -> [Line]
 remarksCarriedOn = \case
   l : ls
@@ -1372,6 +1373,7 @@ remarksCarriedOn = \case
       not (linePinned c)
         && lineIndent c > column
         && maybe False plain (commentOpening (lineBody c))
+        && isJust (commentsOnly 0 (lineBody c))
     plain =
       maybe True ((`notElem` ['|', '^', '*', '$']) . fst)
         . T.uncons
