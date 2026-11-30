@@ -489,24 +489,30 @@ merge written conditionals guards varied settledOthers = go Broken
       _ -> Nothing
 
     -- An alternative with the trailing separator it begins with, inside
-    -- whatever wraps its start, written leading the line it ends, or with
-    -- the leading separator it ends with put at the end of the line before.
-    separatorGlued xs = fromMaybe (gluedEnd xs) (gluedStart xs)
+    -- whatever wraps its start, written leading the line it ends, past the
+    -- choices that line begins with, or with the leading separator it ends
+    -- with put at the end of the line before.
+    separatorGlued layout xs = fromMaybe (gluedEnd xs) (gluedStart layout xs)
 
-    gluedStart = \case
+    gluedStart layout = \case
       x : DBreak : rest
         | separatorSide x == Just TrailingSeparator ->
-            Just (otherSide x : rest)
+            Just (pastChoices layout (otherSide x : rest))
       x : DIndented n a d : rest
         | separatorSide x == Just TrailingSeparator,
           DBreak : more <- spine d ->
             Just (otherSide x : DIndented n a (mconcat more) : rest)
       x : rest
-        | onlySpacing x -> (x :) <$> gluedStart rest
+        | onlySpacing x -> (x :) <$> gluedStart layout rest
         | separatorSide x /= Just TrailingSeparator,
           Just (w, y) <- unwrap x ->
-            (: rest) . wrap w . mconcat <$> gluedStart (spine y)
+            (: rest) . wrap w . mconcat
+              <$> gluedStart (layoutInside layout w) (spine y)
       _ -> Nothing
+
+    pastChoices layout xs = case separatorPast LeadingSeparator layout xs of
+      Just (c : rest) -> c : pastChoices layout rest
+      _ -> xs
 
     gluedEnd xs = case reverse xs of
       x : rest
@@ -636,8 +642,8 @@ merge written conditionals guards varied settledOthers = go Broken
       | (d : _) <- mapMaybe (settledChoice layout ds) settledOthers = d
     choice _ ds
       | all blank ds = fromMaybe mempty (find (not . printsNothing) ds)
-    choice _ ds = case unsnoc
-      (fmap (mconcat . separatorGlued . spine) ds) of
+    choice layout ds = case unsnoc
+      (fmap (mconcat . separatorGlued layout . spine) ds) of
       Just (branches, fallback) ->
         Doc.cppChoice
           (filter (evidenced ds) conditionals)
