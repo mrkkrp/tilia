@@ -11,8 +11,8 @@ module Tilia.Render.Block
     braced,
     itemsSepBy,
     keepBlanks,
-    Position (..),
-    positioned,
+    Rank (..),
+    ranked,
   )
 where
 
@@ -97,18 +97,18 @@ keepBlanks blank xs = zipWith gap (Nothing : fmap fst xs) xs
         <> d
 
 -- | Where an item sits among its siblings.
-data Position
+data Rank
   = Only
   | First
   | Middle
   | Last
   deriving (Eq, Show)
 
--- | Label each item of a list with its position.
-positioned :: [a] -> [(Position, a)]
-positioned [] = []
-positioned [x] = [(Only, x)]
-positioned (x : xs) = (First, x) : go xs
+-- | Label each item of a list with its rank.
+ranked :: [a] -> [(Rank, a)]
+ranked [] = []
+ranked [x] = [(Only, x)]
+ranked (x : xs) = (First, x) : go xs
   where
     go [] = []
     go [y] = [(Last, y)]

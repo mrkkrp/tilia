@@ -24,7 +24,7 @@ import GHC.Types.SourceText (SourceText (..), StringLiteral (..))
 import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
-import Tilia.Render.Block (Position (..), positioned)
+import Tilia.Render.Block (Rank (..), ranked)
 import Tilia.Render.Name (outputable)
 
 -- | A literal, a string one as its author wrote it.
@@ -58,8 +58,8 @@ renderLiteral literal =
       Multiline -> verbatimLines AtIndent KeepWhitespace (litParts literal)
     onOneLine = txt (joinParts (litParts literal))
     acrossLines =
-      sepBy break (fmap continued (positioned (litParts literal)))
-    continued (position, s) = case position of
+      sepBy break (fmap continued (ranked (litParts literal)))
+    continued (rank, s) = case rank of
       Only -> txt s
       First -> txt s <> txt "\\"
       Middle -> txt "\\" <> txt s <> txt "\\"
