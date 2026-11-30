@@ -45,6 +45,20 @@ in rendering code.
 
 Export a record whole, as `T (..)`.
 
+## Fixities
+
+Resolve an import's fixities only among the build plan's library units,
+matched by package name and version, through their exposed modules; the
+project's own modules count only for the project's own imports. A module
+several of the plan's packages hold is read from the first of them, and
+no more of GHC's package machinery is modelled. Do not model which
+`ghc-pkg` a run should ask, visibility per component, or cache keys finer
+than a package's identity.
+
+Fix a fixity finding only where a real project, from a Hackage scan or a
+user's report, shows a false decline or a wrong fixity, and only within
+these rules; document anything else as a limitation.
+
 ## Checking your implementations
 
 Before declaring something done, ask yourself the question: is this the
