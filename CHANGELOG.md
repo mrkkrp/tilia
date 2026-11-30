@@ -108,6 +108,8 @@
 * An operator and its operand behind a conditional with another argument
   after them no longer leave an empty conditional, one more each time the
   module is formatted. [PR 582].
+* A macro use ending a block above a comment stays in the block, and a
+  directive written above a leading bar or comma stays above it. [PR 593].
 * A conditional that switches an extension no longer changes the program in
   its other configurations. [PR 436], [PR 468], [PR 498], [PR 526].
 * Conditionals asking one question in different spellings, or about the
@@ -263,6 +265,7 @@
 [PR 590]: https://github.com/mrkkrp/tilia/pull/590
 [PR 591]: https://github.com/mrkkrp/tilia/pull/591
 [PR 592]: https://github.com/mrkkrp/tilia/pull/592
+[PR 593]: https://github.com/mrkkrp/tilia/pull/593
 [PR 596]: https://github.com/mrkkrp/tilia/pull/596
 [PR 597]: https://github.com/mrkkrp/tilia/pull/597
 
