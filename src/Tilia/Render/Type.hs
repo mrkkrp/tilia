@@ -1,6 +1,8 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE TypeFamilies #-}
 
@@ -37,7 +39,7 @@ module Tilia.Render.Type
   )
 where
 
-import Data.Choice (Choice, fromBool, isTrue)
+import Data.Choice (Choice, fromBool, isTrue, pattern Don't)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (mapMaybe)
@@ -763,22 +765,26 @@ fieldDoc HsConDeclRecField{cdrf_spec} = cdf_doc cdrf_spec
 -- | One field of a record, multiplicity included, without its
 -- documentation.
 recordField :: Ctx -> HsConDeclRecField GhcPs -> Doc
-recordField ctx HsConDeclRecField{..} =
-  align
-    ( commaSepUnderFirst
-        (ctxCommaStyle ctx)
-        0
-        (fmap (at_ ctx (name ctx . foLabel)) cdrf_names)
-    )
-    >+> space
-      <> multiplicity (hsType ctx) (cdf_multiplicity cdrf_spec)
-      <> joinedByArrow
-        ctx
-        break
-        (spansOf cdrf_names)
-        (spanOf (cdf_type cdrf_spec))
-        (reserved ctx "::")
-      <> conDeclField ctx cdrf_spec
+recordField ctx HsConDeclRecField{..} = case cdrf_names of
+  [] -> error "Tilia: a record field names something"
+  n : ns ->
+    ascribedNames
+      ctx
+      (Don't #indentTail)
+      (fmap (foLabel . unLoc) (n :| ns))
+      typeSpan
+      ( space
+          <> multiplicity (hsType ctx) (cdf_multiplicity cdrf_spec)
+          <> joinedByArrow
+            ctx
+            break
+            (spansOf cdrf_names)
+            typeSpan
+            (reserved ctx "::")
+          <> conDeclField ctx cdrf_spec
+      )
+  where
+    typeSpan = spanOf (cdf_type cdrf_spec)
 
 -- | A constructor field, without its documentation or its multiplicity.
 conDeclField ::
