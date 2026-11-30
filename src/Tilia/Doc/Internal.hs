@@ -433,7 +433,7 @@ data Out = Out
     outUnwritten :: [(Maybe Span, Int, Int)],
     -- | The referents left with no text written in them, which a later part
     -- of theirs places again.
-    outBlank :: [Maybe Span],
+    outVacant :: [Maybe Span],
     -- | How many lines were begun.
     outBegun :: !Int,
     -- | The region of the comment written last, which a comment of the
@@ -508,7 +508,7 @@ emptyOut =
       outEnding = Written,
       outReferents = HashMap.empty,
       outUnwritten = [],
-      outBlank = [],
+      outVacant = [],
       outBegun = 0,
       outComment = Nothing
     }
@@ -609,7 +609,7 @@ go env = \case
   DReferent k d -> \out ->
     let naming = isJust k || printsNothing d
         recorded =
-          HashMap.member k (outReferents out) && k `notElem` outBlank out
+          HashMap.member k (outReferents out) && k `notElem` outVacant out
      in if naming && recorded
           then go env d out
           else
@@ -622,7 +622,7 @@ go env = \case
                       HashMap.insert k (baseAt env out) (outReferents out),
                     outUnwritten =
                       (k, current out, envIndent env) : outUnwritten out,
-                    outBlank = filter (/= k) (outBlank out)
+                    outVacant = filter (/= k) (outVacant out)
                   }
   DIndented n a d -> \out ->
     let names = referentsIn a
@@ -721,7 +721,7 @@ go env = \case
                   o
                     { outReferents = outReferents out,
                       outUnwritten = outUnwritten out,
-                      outBlank = outBlank out
+                      outVacant = outVacant out
                     }
               placedIn x =
                 HashMap.differenceWith
@@ -733,7 +733,7 @@ go env = \case
                     HashMap.unions [placedIn o, placedIn o', outReferents out],
                   outUnwritten =
                     filter (`elem` outUnwritten o') (outUnwritten o),
-                  outBlank = filter (`elem` outBlank o') (outBlank o)
+                  outVacant = filter (`elem` outVacant o') (outVacant o)
                 }
         steps =
           [ [directive ends ("#" <> guard'), alternative taken]
@@ -846,7 +846,7 @@ unplaced k out
   | any (\(k', _, _) -> k' == k) (outUnwritten out) =
       out
         { outUnwritten = filter (\(k', _, _) -> k' /= k) (outUnwritten out),
-          outBlank = k : outBlank out
+          outVacant = k : outVacant out
         }
   | otherwise = out
 
