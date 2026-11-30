@@ -171,6 +171,10 @@
 * What Tilia lists about a target that names no component, or about a file
   that does not parse, is indented under what it says, as was meant.
   [PR 595].
+* `check` and `inplace` run from a directory inside the project name each
+  file relative to the project's root, in diffs and in what they say about
+  it, as `git diff` does, so that `git apply` takes a diff there, rather
+  than naming a file outside the directory by its absolute path. [PR 595].
 
 ### Performance
 
