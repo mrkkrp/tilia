@@ -236,7 +236,7 @@ formatted       cca3a1b153ae  Agda-2.8.0/src/full/Agda/TypeChecking/MetaVars/Men
 formatted       8c3b354ba6a7  Agda-2.8.0/src/full/Agda/TypeChecking/MetaVars/Occurs.hs
 formatted       37a96e17d2f6  Agda-2.8.0/src/full/Agda/TypeChecking/Modalities.hs
 formatted       c5687b0f4f19  Agda-2.8.0/src/full/Agda/TypeChecking/Monad.hs
-formatted       f783a33baf96  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base.hs
+formatted       db83c7f29a42  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base.hs
 formatted       79e710832d60  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base/Types.hs
 formatted       e3e33c50988a  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Base/Warning.hs
 formatted       0983069998e5  Agda-2.8.0/src/full/Agda/TypeChecking/Monad/Benchmark.hs
@@ -1576,7 +1576,7 @@ formatted       36ab58f8ec92  conduit-1.3.6.1/src/Data/Conduit/Internal/Fusion.h
 formatted       419646c6279e  conduit-1.3.6.1/src/Data/Conduit/Internal/List/Stream.hs
 formatted       0e7624674869  conduit-1.3.6.1/src/Data/Conduit/Internal/Pipe.hs
 formatted       017e7cf1554a  conduit-1.3.6.1/src/Data/Conduit/Lift.hs
-formatted       b3c09df6804a  conduit-1.3.6.1/src/Data/Conduit/List.hs
+formatted       52965d8b906e  conduit-1.3.6.1/src/Data/Conduit/List.hs
 formatted       153889fc3176  conduit-1.3.6.1/src/Data/Streaming/FileRead.hs
 formatted       1cbfa3d251b7  conduit-1.3.6.1/src/Data/Streaming/Filesystem.hs
 formatted       80cce7c91005  conduit-1.3.6.1/test/Data/Conduit/Extra/ZipConduitSpec.hs
@@ -2023,7 +2023,7 @@ formatted       d4be2511948d  fay-0.24.2.0/examples/Separated.hs
 formatted       73cbc6340843  fay-0.24.2.0/examples/X.hs
 formatted       89a1e9058dc3  fay-0.24.2.0/examples/Y.hs
 formatted       55d7b8cf115f  fay-0.24.2.0/examples/alert.hs
-formatted       66e48d709cce  fay-0.24.2.0/examples/calc.hs
+formatted       9b61a68e3b2b  fay-0.24.2.0/examples/calc.hs
 formatted       659ab8d07900  fay-0.24.2.0/examples/canvaswater.hs
 formatted       97df12f5dfa2  fay-0.24.2.0/examples/console.hs
 formatted       15fe0d0cf60b  fay-0.24.2.0/examples/data.hs
@@ -2832,7 +2832,7 @@ formatted       09e2571a258f  idris-1.3.4/src/Idris/Core/Evaluate.hs
 formatted       e65c66b17496  idris-1.3.4/src/Idris/Core/Execute.hs
 formatted       e1acf0715128  idris-1.3.4/src/Idris/Core/ProofState.hs
 formatted       0831f0741adb  idris-1.3.4/src/Idris/Core/ProofTerm.hs
-formatted       873d9ffc9afd  idris-1.3.4/src/Idris/Core/TT.hs
+formatted       54ed0a2246e5  idris-1.3.4/src/Idris/Core/TT.hs
 formatted       e1996a34314b  idris-1.3.4/src/Idris/Core/Typecheck.hs
 formatted       09562fa82a5e  idris-1.3.4/src/Idris/Core/Unify.hs
 formatted       d4c3e6e8627c  idris-1.3.4/src/Idris/Core/WHNF.hs
@@ -5090,7 +5090,7 @@ formatted       409ac1adc6fc  vector-0.13.2.0/benchlib/Bench/Vector/TestData/Par
 formatted       a75736e56e3e  vector-0.13.2.0/benchmarks/Main.hs
 formatted       9b7ac7c6ca54  vector-0.13.2.0/internal/GenUnboxTuple.hs
 formatted       82fdb2542312  vector-0.13.2.0/src/Data/Vector.hs
-formatted       a191b3c29326  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle.hs
+formatted       594a1b300f50  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle.hs
 formatted       cb640b4fc64b  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle/Monadic.hs
 formatted       f56410e09507  vector-0.13.2.0/src/Data/Vector/Fusion/Bundle/Size.hs
 formatted       60f81a3227f8  vector-0.13.2.0/src/Data/Vector/Fusion/Stream/Monadic.hs
@@ -5098,8 +5098,8 @@ formatted       cd5994ff9508  vector-0.13.2.0/src/Data/Vector/Fusion/Util.hs
 formatted       68ba1aa12dba  vector-0.13.2.0/src/Data/Vector/Generic.hs
 formatted       5115e4ce0c32  vector-0.13.2.0/src/Data/Vector/Generic/Base.hs
 formatted       2b9d1d8d8da4  vector-0.13.2.0/src/Data/Vector/Generic/Mutable.hs
-formatted       aa6f367e1b35  vector-0.13.2.0/src/Data/Vector/Generic/Mutable/Base.hs
-formatted       61e7f4f52270  vector-0.13.2.0/src/Data/Vector/Generic/New.hs
+formatted       71716b8b2f94  vector-0.13.2.0/src/Data/Vector/Generic/Mutable/Base.hs
+formatted       1f50dfbcebf8  vector-0.13.2.0/src/Data/Vector/Generic/New.hs
 formatted       fcfae330eb4f  vector-0.13.2.0/src/Data/Vector/Internal/Check.hs
 formatted       1e1bbdaec7a1  vector-0.13.2.0/src/Data/Vector/Mutable.hs
 formatted       b73b783b6860  vector-0.13.2.0/src/Data/Vector/Primitive.hs

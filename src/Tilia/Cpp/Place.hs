@@ -30,13 +30,7 @@ import Data.Text qualified as T
 
 import Tilia.Comments
   ( Comment (..),
-    bracketed,
     commentPragma,
-    continuesHaddock,
-    holdsOff,
-    isDivider,
-    opensHaddock,
-    opensSectionHeading,
     transcendentComment,
   )
 import Tilia.Comments.Attach (Margin (..), attachScopedComments)
@@ -60,7 +54,6 @@ import Tilia.Doc
     foldRegions,
     mapChildren,
     onlySpacing,
-    printsNothing,
     referentIn,
     regionOf,
     separatorSide,
@@ -94,9 +87,7 @@ data CommentSummary = CommentSummary
     -- | Where every comment was written, whether a tree carries it or not.
     summaryComments :: Set Span,
     -- | Where every Haddock a tree carries begins.
-    summaryCarried :: Set (Int, Int),
-    -- | Where every Haddock that holds off a comment was written.
-    summaryHaddocks :: Set Span
+    summaryCarried :: Set (Int, Int)
   }
 
 -- | What two sets of configurations found between them.
@@ -110,8 +101,7 @@ instance Semigroup CommentSummary where
     CommentSummary
       { summaryLoose = Map.unionWith either' (summaryLoose a) (summaryLoose b),
         summaryComments = Set.union (summaryComments a) (summaryComments b),
-        summaryCarried = Set.union (summaryCarried a) (summaryCarried b),
-        summaryHaddocks = Set.union (summaryHaddocks a) (summaryHaddocks b)
+        summaryCarried = Set.union (summaryCarried a) (summaryCarried b)
       }
     where
       either' x y =
@@ -121,7 +111,7 @@ instance Semigroup CommentSummary where
           }
 
 instance Monoid CommentSummary where
-  mempty = CommentSummary Map.empty Set.empty Set.empty Set.empty
+  mempty = CommentSummary Map.empty Set.empty Set.empty
 
 -- | What one configuration found.
 summarizeComments ::
@@ -136,8 +126,7 @@ summarizeComments carried loose every =
   CommentSummary
     { summaryLoose = Map.fromList [(commentSpan c, c) | c <- loose],
       summaryComments = Set.fromList (fmap commentSpan every),
-      summaryCarried = Set.fromList carried,
-      summaryHaddocks = Set.fromList [commentSpan c | c <- every, holdsOff c]
+      summaryCarried = Set.fromList carried
     }
 
 -- | What was found, with the Haddocks a tree carries kept only between the
@@ -212,11 +201,7 @@ restoreUnprinted source macros found doc = do
       (putMacroLine written quoted)
       directed
       (filter (not . inComment . fst) macros)
-  pure $
-    keptApart
-      (summaryHaddocks found)
-      (Map.fromList [(commentSpan c, c) | c <- notes, not (bracketed c)])
-      placed
+  pure placed
   where
     written = linesOf (Written source)
     directiveAt n =
@@ -227,69 +212,6 @@ restoreUnprinted source macros found doc = do
         (summaryComments found)
     quoted = quotedIn doc
     quotedDirective d = DirectiveInQuotedText (dLine d) (dKeyword d)
-
--- | What was printed last, as far as two comments running into each other
--- goes.
-data Printed
-  = -- | Something that keeps them apart, a divider among them.
-    Apart
-  | -- | A Haddock written as @--@ lines.
-    AHaddock
-  | -- | A comment written as @--@ lines other than a divider.
-    ANote
-  deriving (Eq)
-
--- | Put an empty line between a comment written as @--@ lines and a Haddock
--- written the same way wherever one comes out right under the other: under
--- a Haddock a comment would be read as more of it, and above one it is kept
--- apart from it unless it is a divider.
-keptApart ::
-  -- | Where the Haddocks written as @--@ lines are.
-  Set Span ->
-  -- | The comments written as @--@ lines, by where they are.
-  Map Span Comment ->
-  -- | The document.
-  Doc ->
-  Doc
-keptApart haddocks notes = snd . go Apart
-  where
-    go before = \case
-      DLocated s x
-        | Just c <- Map.lookup s notes ->
-            let under = before == AHaddock && continuesHaddock c
-             in ( if isDivider c then Apart else ANote,
-                  DLocated
-                    s
-                    ( includeWhen under (newline <> declDelimiter DeclSeparate)
-                        <> x
-                    )
-                )
-        | Set.member s haddocks ->
-            ( AHaddock,
-              DLocated
-                s
-                ( includeWhen
-                    (before == ANote)
-                    (newline <> declDelimiter DeclSeparate)
-                    <> snd (go Apart x)
-                )
-            )
-      DText t
-        | "--" `T.isPrefixOf` t,
-          opensHaddock t,
-          not (opensSectionHeading t),
-          before == ANote ->
-            (Apart, newline <> declDelimiter DeclSeparate <> DText t)
-      Cat a b ->
-        let (between, a') = go before a
-            (after, b') = go between b
-         in (after, DCat a' b')
-      DVariant a b -> DVariant (snd (go before a)) <$> go before b
-      d@DCppChoice{} -> (Apart, mapChildren (snd . go Apart) d)
-      d
-        | Just (w, x) <- unwrap d -> wrap w <$> go before x
-        | onlySpacing d || printsNothing d -> (before, d)
-        | otherwise -> (Apart, d)
 
 -- | Widen every region to take in the choices printed inside it, each past
 -- the end of the last line it prints, after which comes its @#endif@.

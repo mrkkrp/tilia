@@ -90,6 +90,9 @@
 * A divider, a comment of three dashes or more and nothing else, stays
   right above a Haddock and right under a module's Haddock rather than
   being held off it by an empty line. [PR 596].
+* A comment no longer runs into a Haddock moved right above it, and is held
+  off a Haddock by an empty line only where the two come out next to each
+  other. [PR 604].
 
 ### Conditional compilation
 
@@ -290,6 +293,7 @@
 [PR 595]: https://github.com/mrkkrp/tilia/pull/595
 [PR 596]: https://github.com/mrkkrp/tilia/pull/596
 [PR 597]: https://github.com/mrkkrp/tilia/pull/597
+[PR 604]: https://github.com/mrkkrp/tilia/pull/604
 
 ## Tilia 0.1.4.0
 

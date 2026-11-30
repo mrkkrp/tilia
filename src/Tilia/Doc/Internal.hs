@@ -37,6 +37,7 @@ import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 
+import Tilia.Comments (continuesHaddock, holdsOff, isDivider, opensHaddock)
 import Tilia.Settings (Settings (..), indentationColumns)
 import Tilia.Source.Lines (endsInBackslash)
 import Tilia.Span (Span)
@@ -433,7 +434,10 @@ data Out = Out
     -- of theirs places again.
     outBlank :: [Maybe Span],
     -- | How many lines were begun.
-    outBegun :: !Int
+    outBegun :: !Int,
+    -- | The region of the comment written last, which a comment of the
+    -- same region carries on, as the merge cuts one into lines.
+    outComment :: !(Maybe Span)
   }
 
 -- | What the line being built ends with, so far as what is written next
@@ -461,7 +465,13 @@ data Line = Line
     lineDirective :: !(Maybe CppDirectiveType),
     -- | Where in its body a line comment held back for its end begins, where
     -- one was and nothing went under it.
-    lineRemark :: !(Maybe Int)
+    lineRemark :: !(Maybe Int),
+    -- | Whether a Haddock written as @--@ lines runs to its end, so that
+    -- the lexer reads a line under it that 'continuesHaddock' as more of it.
+    lineHaddock :: !Bool,
+    -- | Whether a comment that 'holdsOffHaddock' ends it, other than a
+    -- remark held back for its end.
+    lineComment :: !Bool
   }
 
 -- | The type of a preprocessor directive.
@@ -484,7 +494,9 @@ newLine =
       linePinned = False,
       lineNote = False,
       lineDirective = Nothing,
-      lineRemark = Nothing
+      lineRemark = Nothing,
+      lineHaddock = False,
+      lineComment = False
     }
 
 -- | A line as it is printed.
@@ -507,7 +519,8 @@ emptyOut =
       outReferents = HashMap.empty,
       outUnwritten = [],
       outBlank = [],
-      outBegun = 0
+      outBegun = 0,
+      outComment = Nothing
     }
 
 -- | Turn a document into text.
@@ -576,7 +589,10 @@ go env = \case
   DText t
     | T.null t -> id
     | otherwise ->
-        placed . putText (envIndent env) t . noting (envNote env)
+        placed
+          . putText (envIndent env) t
+          . noting (envNote env)
+          . heldOffComment t
   DSpace -> putSpace
   DBreak -> case envLayout env of
     Broken -> endLine
@@ -670,27 +686,36 @@ go env = \case
   DSeparator TrailingSeparator _ t -> go env t
   DBracket OpeningBracket _ d -> opened . go env d
   DBracket ClosingBracket _ d -> go env d
-  DComment shape c d -> case shape of
-    InPlace -> go env d
-    EndsTheLine ->
-      endLine . go env d . putSpace . crowding True
-    HeldBack spill -> \out ->
-      let held =
-            foldl
-              ( \o (s, t) ->
-                  placed (putHeldBack (envIndent env) s t (noting False o))
-              )
-              (crowding False out)
-              (heldBackLines spill d)
-       in if isNothing (outRemark out) && not (null (outHeldBack held))
-            then held{outRemark = Just (c, outColumn out)}
-            else held
-    OnItsOwnLines gap -> \out ->
-      let begun
-            | outEnding out == Opened && null (outHeldBack out) = putSpace out
-            | gap = emptyLine (envIndent env) (endLine out)
-            | otherwise = endLine out
-       in endLine (go env d begun)
+  DComment shape c d ->
+    (\out -> out{outComment = Just c}) . case shape of
+      InPlace -> go env d
+      EndsTheLine ->
+        endLine
+          . go env d
+          . putSpace
+          . crowding True
+          . endedByComment c d
+          . heldOffHaddock c d
+      HeldBack spill -> \out ->
+        let begun = heldOffHaddock c d out
+            held =
+              foldl
+                ( \o (s, t) ->
+                    placed (putHeldBack (envIndent env) s t (noting False o))
+                )
+                ( crowding False $
+                    if hasContent begun then begun else endedByComment c d begun
+                )
+                (heldBackLines spill d)
+         in if isNothing (outRemark out) && not (null (outHeldBack held))
+              then held{outRemark = Just (c, outColumn out)}
+              else held
+      OnItsOwnLines gap -> \out ->
+        let begun
+              | outEnding out == Opened && null (outHeldBack out) = putSpace out
+              | gap = emptyLine (envIndent env) (endLine out)
+              | otherwise = endLine out
+         in endLine (go env d (endedByComment c d (heldOffHaddock c d begun)))
   DCppChoice cs branches fallback -> \out ->
     let afterElse = foldMap conditionalElse (listToMaybe cs)
         afterEndif = foldMap conditionalEndif (listToMaybe cs)
@@ -737,6 +762,72 @@ go env = \case
      in foldr (flip (.)) id (concat steps) out
   DCppDirective _ t -> directive CppDirectiveOpaque ("#" <> t)
   DDeclarationsStart -> id
+
+-- | Leave an empty line where a comment is about to begin a line right
+-- under the end of a Haddock written as @--@ lines, which the lexer would
+-- read it as more of.
+heldOffHaddock ::
+  -- | Where the comment was written.
+  Span ->
+  -- | The comment.
+  Doc ->
+  -- | The output so far.
+  Out ->
+  Out
+heldOffHaddock c d out
+  | not (hasContent out),
+    outComment out /= Just c,
+    l : _ <- outLines out,
+    lineHaddock l,
+    maybe False continuesHaddock (firstText d) =
+      completing TrimWhitespace out
+  | otherwise = out
+
+-- | Note that a comment that 'holdsOffHaddock' ends the line being built,
+-- where nothing but an opener is on it yet.
+endedByComment ::
+  -- | Where the comment was written.
+  Span ->
+  -- | The comment.
+  Doc ->
+  -- | The output so far.
+  Out ->
+  Out
+endedByComment c d out
+  | not (hasContent out) || outEnding out == Opened,
+    outComment out /= Just c,
+    maybe False holdsOffHaddock (firstText d) =
+      out{outLine = (outLine out){lineComment = True}}
+  | otherwise = out
+
+-- | Does this text begin a comment written as @--@ lines, other than a
+-- divider or a Haddock, which a Haddock under it is held off?
+holdsOffHaddock :: Text -> Bool
+holdsOffHaddock t =
+  "--" `T.isPrefixOf` t && not (isDivider t) && not (opensHaddock t)
+
+-- | Leave an empty line where a Haddock is about to begin a line right
+-- under one that a comment ends.
+heldOffComment ::
+  -- | The text about to be written.
+  Text ->
+  -- | The output so far.
+  Out ->
+  Out
+heldOffComment t out
+  | not (hasContent out),
+    l : _ <- outLines out,
+    lineComment l,
+    opensHaddock t =
+      completing TrimWhitespace out
+  | otherwise = out
+
+-- | The first text a document prints, if it prints any.
+firstText :: Doc -> Maybe Text
+firstText = \case
+  DText t | not (T.null t) -> Just t
+  DCat a b -> firstText a <|> firstText b
+  d -> firstText . snd =<< unwrap d
 
 -- | Where a step from a part entered here counts from: 'envBase' on the
 -- line the innermost relation was entered on, the indentation elsewhere.
@@ -951,8 +1042,15 @@ directive type' t =
       (_, rest) -> rest
 
 -- | Append a fragment, starting the line at the indentation if this is the
--- first thing on it.
-putText :: Int -> Text -> Out -> Out
+-- first thing on it, and noting a Haddock it opens that 'holdsOff'.
+putText ::
+  -- | The indentation in force.
+  Int ->
+  -- | The fragment.
+  Text ->
+  -- | The output so far.
+  Out ->
+  Out
 putText indent t out0
   | T.null t = out0
   | started out =
@@ -967,7 +1065,13 @@ putText indent t out0
           outLine = (outLine out){lineIndent = indent}
         }
   where
-    out = out0{outEnding = Written}
+    out
+      | holdsOff t =
+          out0
+            { outEnding = Written,
+              outLine = (outLine out0){lineHaddock = True}
+            }
+      | otherwise = out0{outEnding = Written}
 
 -- | Hold a fragment back until the line ends.
 putHeldBack :: Int -> Spill -> Text -> Out -> Out
@@ -1036,7 +1140,15 @@ completing ::
 completing trailing out =
   fresh out{outLines = reverse (finished : spilledLines) <> outLines out}
   where
-    finished = (outLine out){lineBody = body, lineRemark = remark}
+    finished =
+      (outLine out)
+        { lineBody = body,
+          lineRemark = remark,
+          lineHaddock = lineHaddock (outLine out) || carriedOn
+        }
+    carriedOn = case outLines out of
+      l : _ -> lineHaddock l && continuesHaddock body
+      [] -> False
     body
       | T.null written = heldBack
       | T.null heldBack = written
@@ -1062,7 +1174,8 @@ completing trailing out =
     below column (spill, t) =
       newLine
         { lineIndent = if spill == SpillAtMargin then 0 else column,
-          lineBody = adjustTrailingWhitespace trailing t
+          lineBody = adjustTrailingWhitespace trailing t,
+          lineComment = spill /= SpillUnderPrevious && holdsOffHaddock t
         }
     columnFor previous = \case
       SpillAtIndentation -> lineIndent finished + commaLed body

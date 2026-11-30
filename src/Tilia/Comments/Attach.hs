@@ -14,10 +14,9 @@ where
 
 import Control.Applicative ((<|>))
 import Data.Bifunctor (first)
-import Data.List (unsnoc)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust, listToMaybe)
+import Data.Maybe (isJust)
 import Data.Set qualified as Set
 import Data.Text (Text)
 
@@ -28,7 +27,6 @@ import Tilia.Doc
     Doc (..),
     SeparatorSide (..),
     foldlChildren',
-    layoutInside,
     namesOnly,
     printsNothing,
     unwrap,
@@ -295,8 +293,7 @@ walk margin = go
         (mine, p') ->
           let (d', p'') = go p' d
               write = foldMap (uncurry (writtenAs margin (zeroWidth s)))
-              before' =
-                (Before,) <$> heldOffFrom d [c | (Before, c) <- mine]
+              before' = [(q, c) | (q, c) <- mine, q == Before]
               after' =
                 [(q, c) | (q, c) <- mine, q /= Before, not (linedUpWithIt q)]
               under' = [(q, c) | (q, c) <- mine, linedUpWithIt q]
@@ -409,44 +406,6 @@ openingRegion = \case
     after a b
       | printsNothing a = openingRegion b
       | otherwise = openingRegion a
-
--- | Hold the last comment, if written as @--@ lines and not a divider, off
--- a Haddock about to be written under it.
-heldOffFrom ::
-  -- | The region the comments go above.
-  Doc ->
-  -- | The comments placed above it.
-  [Comment] ->
-  [Comment]
-heldOffFrom d cs = case unsnoc cs of
-  Just (earlier, c)
-    | not (bracketed c),
-      not (isDivider c),
-      opensWithHaddock d ->
-        earlier <> [c{commentGapBelow = True}]
-  _ -> cs
-
--- | Does this region begin its first line with a Haddock other than a
--- section heading?
-opensWithHaddock :: Doc -> Bool
-opensWithHaddock d = case listToMaybe (fst (firstLine Broken d)) of
-  Just l -> opensHaddock l && not (opensSectionHeading l)
-  Nothing -> False
-  where
-    firstLine layout = \case
-      DText t -> ([t], False)
-      DCat a b -> both layout a b
-      DIndented _ a b | not (namesOnly a) -> both layout a b
-      DVariant a b -> firstLine layout (case layout of Broken -> b; _ -> a)
-      DNewline -> ([], True)
-      DBreak -> ([], layout == Broken)
-      DBreak' -> ([], layout == Broken)
-      y
-        | Just (w, x) <- unwrap y -> firstLine (layoutInside layout w) x
-        | otherwise -> ([], False)
-    both layout a b = case firstLine layout a of
-      (before, True) -> (before, True)
-      (before, False) -> first (before <>) (firstLine layout b)
 
 -- | Render one 'Comment' where it was placed.
 writtenAs ::

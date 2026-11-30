@@ -10,31 +10,19 @@ where
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Char (isSpace)
-import Data.Generics.Schemes (listify)
 import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet (IntSet)
 import Data.IntSet qualified as IntSet
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe)
+import Data.Maybe (isNothing, listToMaybe, mapMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import GHC.Hs
-  ( ConDecl (..),
-    HsConDeclField (..),
-    HsConDeclGADTDetails (..),
-    HsModule (..),
-    HsSigType (..),
-    HsType (..),
-    LHsConDeclRecField,
-    LHsSigType,
-    TyClDecl (..),
-    XModulePs (..),
-  )
+import GHC.Hs (HsModule (..), XModulePs (..))
 import GHC.Hs.Extension (GhcPs)
-import GHC.Types.SrcLoc (getLoc, unLoc)
+import GHC.Types.SrcLoc (getLoc)
 
 import Tilia.Comments
   ( Comment (..),
@@ -43,8 +31,6 @@ import Tilia.Comments
     carriedOnFrom,
     commentRuns,
     commentTrailing,
-    continuesHaddock,
-    holdsOff,
     isDivider,
     widenTrigger,
   )
@@ -67,7 +53,6 @@ import Tilia.Render.Header
     takeStackHeader,
   )
 import Tilia.Render.Signature (sigDecl)
-import Tilia.Render.Type (documentedParts, fieldDoc)
 import Tilia.Settings (Settings (..))
 import Tilia.Source (Lines, blankAt, comments, lineAt, sourceLines)
 import Tilia.Span
@@ -105,9 +90,7 @@ renderConfiguration render parsed =
         (sourceLines (pmSource parsed))
         (pmGathered parsed)
         (comments (pmSource parsed))
-    plain =
-      heldOff (documentedBelow (rcSettings render) hsMod) haddocks loose'
-    (stackHeader, rest) = takeStackHeader (pmPrologue parsed) plain
+    (stackHeader, rest) = takeStackHeader (pmPrologue parsed) loose'
     (pragmas, uncovered) =
       takeHeaderPragmas (pmSource parsed) (pmHeaderEnd parsed) rest
     held = heldOffModuleDoc hsMod haddocks pragmas uncovered
@@ -196,102 +179,6 @@ moduleCtx render parsed held =
     holds n (from, to) = from <= n && n <= to
     magicCommentRanges = preservedLines (pmSource parsed)
 
--- | Keep a comment from running into a Haddock.
-heldOff ::
-  -- | The last line of each part that has its Haddock moved under it,
-  -- with the first line of that Haddock as written.
-  [(Int, Int)] ->
-  -- | The Haddocks, as written.
-  [Comment] ->
-  -- | The comments.
-  [Comment] ->
-  [Comment]
-heldOff movedUnder haddocks = fmap holdOff
-  where
-    written = filter holdsOff haddocks
-    ends =
-      Set.fromList
-        (fmap fst movedUnder <> fmap (spanEndLine . commentSpan) written)
-    starts =
-      Set.fromList
-        [ spanStartLine (commentSpan h)
-        | h <- written,
-          not (commentTrailing h)
-        ]
-        `Set.difference` Set.fromList (fmap snd movedUnder)
-    holdOff c
-      | bracketed c = c
-      | otherwise =
-          c
-            { commentGapAbove =
-                commentGapAbove c
-                  || continuesHaddock c
-                    && Set.member (spanStartLine s - 1) ends,
-              commentGapBelow =
-                commentGapBelow c
-                  || not (isDivider c)
-                    && Set.member (spanEndLine s + 1) starts
-            }
-      where
-        s = commentSpan c
-
--- | The last line of what has its Haddock put under it, with the first
--- line of that Haddock as written: the record fields of leading commas,
--- and the arguments of leading arrows, those of a type synonym among them.
-documentedBelow ::
-  -- | What the project sets.
-  Settings ->
-  -- | The module.
-  HsModule GhcPs ->
-  [(Int, Int)]
-documentedBelow settings hsMod = fields <> arguments
-  where
-    fields = case settingsCommaStyle settings of
-      TrailingCommas -> []
-      LeadingCommas ->
-        [ (spanEndLine s, spanStartLine d)
-        | field <- listify documentedField hsMod,
-          Just s <- [spanOf field],
-          Just d <- [spanOf =<< fieldDoc (unLoc field)]
-        ]
-    arguments = case settingsArrowStyle settings of
-      TrailingArrows -> []
-      LeadingArrows ->
-        [ (spanEndLine s, spanStartLine d)
-        | (part, doc) <- documented,
-          Just s <- [spanOf part],
-          Just d <- [spanOf doc]
-        ]
-    documented =
-      foldMap
-        (foldMap withDoc . documentedParts . sig_body . unLoc)
-        (listify (const True :: LHsSigType GhcPs -> Bool) hsMod)
-        <> foldMap
-          gadtParts
-          (listify (const True :: ConDecl GhcPs -> Bool) hsMod)
-        <> foldMap
-          synonymParts
-          (listify (const True :: TyClDecl GhcPs -> Bool) hsMod)
-    withDoc part = case unLoc part of
-      HsDocTy _ _ doc -> [(part, doc)]
-      _ -> []
-    gadtParts con = case con of
-      ConDeclGADT{con_g_args, con_res_ty} ->
-        [ (cdf_type x, doc)
-        | PrefixConGADT _ xs <- [con_g_args],
-          x <- xs,
-          Just doc <- [cdf_doc x]
-        ]
-          <> foldMap withDoc (documentedParts con_res_ty)
-      _ -> []
-    synonymParts decl = case decl of
-      SynDecl{tcdRhs} -> case unLoc tcdRhs of
-        HsDocTy{} -> []
-        _ -> foldMap withDoc (documentedParts tcdRhs)
-      _ -> []
-    documentedField :: LHsConDeclRecField GhcPs -> Bool
-    documentedField = isJust . fieldDoc . unLoc
-
 -- | Hold the comment that comes out right under the module's own Haddock
 -- off it unless it is a divider: the first one between the Haddock and the
 -- module line with no pragma after it, since one with a pragma after it is
@@ -310,7 +197,7 @@ heldOffModuleDoc hsMod haddocks pragmas cs
   | Just ended <- endOfModuleDoc,
     Just began <- startOfModuleLine,
     (before', c : after') <- break (uncoveredBetween ended began) cs,
-    not (isDivider c) =
+    not (isDivider (NE.head (commentBody c))) =
       before' <> (c{commentGapAbove = True} : after')
   | otherwise = cs
   where

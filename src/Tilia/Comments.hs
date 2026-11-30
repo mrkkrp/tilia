@@ -23,7 +23,6 @@ module Tilia.Comments
     asOrdinary,
     triggerEscaped,
     opensHaddock,
-    opensSectionHeading,
     splitTrigger,
     afterOpener,
     triggerOn,
@@ -39,7 +38,7 @@ import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
-import Data.Maybe (isJust, listToMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Parser.Lexer qualified as GHC
@@ -320,26 +319,25 @@ bracketed c = "{-" `T.isPrefixOf` T.stripStart (NE.head (commentBody c))
 commentTrailing :: Comment -> Bool
 commentTrailing = isJust . commentCodeBeforeStopsAt
 
--- | Is this a Haddock written as @--@ lines that can go on past its first
--- line, so that a comment written against it is held off from it?
-holdsOff :: Comment -> Bool
-holdsOff c =
-  commentStyle c == DocComment
-    && not (bracketed c)
-    && not (opensSectionHeading (NE.head (commentBody c)))
+-- | Does this text open a Haddock written as @--@ lines, which the lexer
+-- carries on to the lines under it that 'continuesHaddock'?
+holdsOff :: Text -> Bool
+holdsOff t = case T.uncons =<< T.stripPrefix "-- " t of
+  Just (ch, _) -> ch `elem` ("|^$" :: String)
+  Nothing -> False
 
--- | Would the lexer read this comment as more of a Haddock written as @--@
--- lines right above it?
-continuesHaddock :: Comment -> Bool
-continuesHaddock c =
-  not (bracketed c) && not ("---" `T.isPrefixOf` NE.head (commentBody c))
+-- | Would the lexer read a line beginning with this text as more of a
+-- Haddock written as @--@ lines that runs to the end of the line above?
+continuesHaddock :: Text -> Bool
+continuesHaddock t =
+  "--" `T.isPrefixOf` t
+    && not ("---" `T.isPrefixOf` t)
+    && not ("-- $" `T.isPrefixOf` t)
 
--- | Is this comment a divider, a line of three dashes or more and nothing
+-- | Is this text a divider, a line of three dashes or more and nothing
 -- else?
-isDivider :: Comment -> Bool
-isDivider c = "---" `T.isPrefixOf` l && T.all (== '-') l
-  where
-    l = NE.head (commentBody c)
+isDivider :: Text -> Bool
+isDivider t = "---" `T.isPrefixOf` t && T.all (== '-') t
 
 -- | Is this comment a single line?
 singleLine :: Comment -> Bool
@@ -498,13 +496,15 @@ triggered t = case T.uncons t of
   Just (ch, _) -> ch `elem` ("|^*$" :: String)
   Nothing -> False
 
--- | Does this line open a Haddock?
+-- | Does this text open a Haddock other than a section heading, or a named
+-- chunk written between brackets?
 opensHaddock :: Text -> Bool
-opensHaddock = isJust . splitTrigger
-
--- | Does this line open a Haddock section heading, @-- *@?
-opensSectionHeading :: Text -> Bool
-opensSectionHeading = maybe False (T.isSuffixOf "*" . fst) . splitTrigger
+opensHaddock t =
+  holdsOff t || case T.stripPrefix "{-" t of
+    Just rest -> documenting (fromMaybe rest (T.stripPrefix " " rest))
+    Nothing -> False
+  where
+    documenting = maybe False ((`elem` ("|^" :: String)) . fst) . T.uncons
 
 -- | Split a doc comment's opening line into everything up to and including
 -- its trigger, and whatever follows.
