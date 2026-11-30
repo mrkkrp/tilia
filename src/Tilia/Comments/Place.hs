@@ -373,8 +373,8 @@ claimPlaced s p = case Map.lookup s (placedAt p) of
   Nothing -> ([], p)
   Just found -> (found, p{placedAt = Map.delete s (placedAt p)})
 
--- | Claim the comments to be written before the given 'Span' on lines of
--- their own, up to the first that is to stay in place, leaving it the rest.
+-- | Claim the comments given to come before the given 'Span', up to the
+-- first that is to stay in place, leaving it the rest.
 claimOwnLines ::
   -- | The region.
   Span ->
