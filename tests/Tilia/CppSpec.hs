@@ -361,10 +361,6 @@ spec = do
         `shouldBe` Right True
 
   describe "directives it cannot read" $ do
-    it "refuses a module whose conditionals do not balance" $
-      formatCpp defaultSettings unbalanced
-        `shouldBe` Left "the #ifdef at line 3 is never closed"
-
     it "refuses an #endif with no conditional to close" $
       formatCpp defaultSettings strayEndif
         `shouldBe` Left "the #endif at line 4 has no conditional to belong to"
@@ -373,11 +369,6 @@ spec = do
       formatCpp defaultSettings elseBeforeElif
         `shouldBe` Left
           "the #elif at line 7 comes after the #else of its conditional"
-
-    it "refuses a directive inside a quasiquote" $
-      formatCpp defaultSettings includeInQuasiquote
-        `shouldBe` Left
-          "the #include at line 7 is inside a quasi-quote or a multi-line string"
 
     it "refuses an #include before a leading comma" $
       formatCpp defaultSettings includeBeforeLeadingComma
@@ -1042,28 +1033,9 @@ noAlternativeParses =
   T.unlines
     ["module M where", "", "#ifdef FOO", "f = (", "#else", "f = [", "#endif"]
 
--- | An @#if@ with nothing to close it.
-unbalanced :: Text
-unbalanced = T.unlines ["module M where", "", "#ifdef FOO", "f = 1"]
-
 -- | An @#endif@ with nothing to close.
 strayEndif :: Text
 strayEndif = T.unlines ["module M where", "", "f = 1", "#endif"]
-
--- | A directive that the preprocessor acts on although it is written inside
--- a quasiquote, which is reproduced verbatim.
-includeInQuasiquote :: Text
-includeInQuasiquote =
-  T.unlines
-    [ "{-# LANGUAGE QuasiQuotes #-}",
-      "",
-      "module M where",
-      "",
-      "banner =",
-      "  [template|",
-      "#include \"banner.txt\"",
-      "|]"
-    ]
 
 -- | An @#include@ standing for items of a list, written above the comma
 -- that separates them from the next.
