@@ -221,7 +221,7 @@ signaturePart ::
 signaturePart ctx render l = case unLoc l of
   HsDocTy _ t str -> case ctxArrowStyle ctx of
     TrailingArrows -> at ctx l (const (haddockInline ctx Pipe str <> render t))
-    LeadingArrows -> render t <> newline <> haddock ctx Caret Open str
+    LeadingArrows -> render t <> newline <> haddock ctx Caret str
   _ -> render l
 
 -- | A chain of type operators, regrouped by precedence.
@@ -746,7 +746,7 @@ recordFields ctx enclosing braces xs =
       LeadingCommas -> \l ->
         align (at_ ctx (recordField ctx) l)
           <> foldMap
-            (\d -> newline <> haddock ctx Caret Open d)
+            (\d -> newline <> haddock ctx Caret d)
             (fieldDoc (unLoc l))
 
 -- | Do the fields of a record have their Haddocks put under them, as with

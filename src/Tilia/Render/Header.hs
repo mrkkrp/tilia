@@ -324,7 +324,8 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
             )
           <> keywordAt (spanOf (am_where (anns hsmodAnn))) "where"
           <> newline
-    documentation = foldMap (haddock ctx Pipe Closed) hsmodHaddockModHeader
+    documentation =
+      foldMap ((<> newline) . haddock ctx Pipe) hsmodHaddockModHeader
     warning modName w =
       at
         ctx
@@ -394,7 +395,7 @@ importExportItems ctx xs = case ctxCommaStyle ctx of
         ieItem ctx (spanOf x) ie
           <> includeWhen (withComma && not (isDocEntry ie)) comma
           <> foldMap
-            (\d -> break <> haddock ctx Caret Open d)
+            (\d -> break <> haddock ctx Caret d)
             (itemDoc ie)
     gapAbove before x@(L _ here) = case before of
       Nothing -> mempty
@@ -474,8 +475,8 @@ ieItem ctx here = \case
     region $
       exportWarning warning
         <> at ctx m (\n -> txt "module" <> space <> outputable n)
-  IEGroup NoExtField n str -> haddock ctx (Section n) Open str
-  IEDoc NoExtField str -> haddock ctx Pipe Open str
+  IEGroup NoExtField n str -> haddock ctx (Section n) str
+  IEDoc NoExtField str -> haddock ctx Pipe str
   IEDocNamed NoExtField n -> case writtenHaddock ctx here of
     Just c -> verbatimLines AtIndent TrimWhitespace (NE.toList (commentBody c))
     Nothing -> txt (docSectionName n)
