@@ -391,7 +391,9 @@ asImports path x y = case (cast x, cast y) of
   where
     normalised :: [LImportDecl GhcPs] -> [LImportDecl GhcPs]
     normalised =
-      concat . normalizeImports (Is #implicitPrelude) Map.empty [] [] []
+      fmap fst
+        . concat
+        . normalizeImports (Is #implicitPrelude) Map.empty [] [] []
     alongside before after
       | length before /= length after =
           Just (describe path "the module imports a different set of modules")

@@ -78,6 +78,9 @@
 * An import that a conditional continues is folded with no other import of
   its module and sorts the same in every configuration, rather than being
   copied into each branch. [PR 606].
+* A comment written above, beside or under an import folded into another
+  stays with the import it is folded into, and a `#define` written between
+  the two formats in one pass. [PR 606].
 
 ### Comments
 

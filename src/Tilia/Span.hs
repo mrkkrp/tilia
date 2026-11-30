@@ -11,6 +11,7 @@ module Tilia.Span
     endOf,
     startPoint,
     endPoint,
+    farRight,
   )
 where
 
@@ -93,3 +94,8 @@ startPoint s = (spanStartLine s, spanStartColumn s)
 -- | Where a span ends.
 endPoint :: Span -> (Int, Int)
 endPoint s = (spanEndLine s, spanEndColumn s)
+
+-- | A column past the end of any line, for an anchor that has to come after
+-- everything written on its line.
+farRight :: Int
+farRight = maxBound `div` 2
