@@ -27,7 +27,7 @@ spec = withEachSettings $ \settings -> do
     it "lets an inner group override the enclosing layout" $
       out (flat (txt "a" <> broken (break <> txt "b")))
         `shouldBe` "a\nb\n"
-    it "ignores a hard line's enclosing layout" $
+    it "starts a new line whatever the enclosing layout" $
       out (flat (txt "a" <> newline <> txt "b")) `shouldBe` "a\nb\n"
 
   describe "variant" $ do
