@@ -75,13 +75,14 @@ import Tilia.Source (Lines, lineAt, offsetOf)
 import Tilia.Span (Span (..), covers, endOf, meets, startOf)
 
 -- | A conditional other than the one asked about that answering a question
--- settles, for some answers at least.
+-- settles, or rules branches of out, for some answers at least.
 data Settled = Settled
   { -- | The conditional, as written.
     settledConditional :: Conditional,
-    -- | The branch each answer settles it on, though it may print the
-    -- conditional whole, or 'Nothing' where it leaves it open.
-    settledBranches :: [Maybe Int]
+    -- | The branches each answer can take, one where it settles it, though
+    -- it may print the conditional whole, or 'Nothing' where it can take
+    -- any.
+    settledBranches :: [Maybe [Int]]
   }
 
 -- | Merge the documents one conditional's branches printed to.
@@ -97,7 +98,7 @@ merge ::
   [Guard] ->
   -- | The lines its answer can change.
   Varied ->
-  -- | The other conditionals its answers settle.
+  -- | The other conditionals its answers settle or rule branches of out.
   [Settled] ->
   -- | One document per answer.
   [Doc] ->
@@ -661,9 +662,13 @@ merge written conditionals guards varied settledOthers = go Broken
           and (zipWith (fits open') (settledBranches s) ds)
         ]
       where
-        fits open' k d = alike layout (inLines open') (inLines d)
+        fits open' ks d =
+          and
+            [ alike layout (inLines k open') (inLines k d)
+            | k <- maybe [Nothing] (fmap Just) ks
+            ]
           where
-            inLines =
+            inLines k =
               fst . printedLines layout . spineAt layout . maybe id taking k
         holds = \case
           DCppChoice cs _ _ | settled cs -> True
@@ -676,7 +681,7 @@ merge written conditionals guards varied settledOthers = go Broken
 
     asTaken ws k alternatives = fromMaybe alternatives $ do
       s <- find ((`elem` ws) . settledConditional) settledOthers
-      let taking = fmap (all (== k)) (settledBranches s)
+      let taking = fmap (maybe True (elem k)) (settledBranches s)
       taken <- listToMaybe [a | (a, True) <- zip alternatives taking]
       Just [if t then a else taken | (a, t) <- zip alternatives taking]
 

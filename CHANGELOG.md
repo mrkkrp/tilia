@@ -127,6 +127,10 @@
 * Conditionals asking one question in different spellings, or about the
   operating system or the architecture, no longer have a module declined.
   [PR 467], [PR 556].
+* A conditional some of whose branches the answer to a pragma's
+  conditional rules out, such as `#if defined(A)` / `#elif defined(C)`
+  beside a pragma behind `#if defined(A) || defined(B)`, no longer has a
+  module declined. [PR 612].
 * Macros, lines joined with a backslash and lines of comments that look
   like directives are read as cpp reads them. [PR 521], [PR 531], [PR 547].
 * Comments and empty lines around conditionals stay where they were
@@ -309,6 +313,7 @@
 [PR 605]: https://github.com/mrkkrp/tilia/pull/605
 [PR 606]: https://github.com/mrkkrp/tilia/pull/606
 [PR 608]: https://github.com/mrkkrp/tilia/pull/608
+[PR 612]: https://github.com/mrkkrp/tilia/pull/612
 
 ## Tilia 0.1.4.0
 
