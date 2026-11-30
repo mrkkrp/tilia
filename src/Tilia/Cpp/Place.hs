@@ -78,7 +78,7 @@ import Tilia.Source
     lineTextsFrom,
     linesOf,
   )
-import Tilia.Span (Span (..), mkSpan, startPoint)
+import Tilia.Span (Span (..), farRight, mkSpan, startPoint)
 
 -- | What the configurations of a module had besides their code.
 data CommentSummary = CommentSummary
@@ -424,11 +424,6 @@ beforeWrittenAfter point body = go
       Cat a b -> (`DCat` b) <$> go a <|> DCat a <$> go b
       DVariant a b -> DVariant (fromMaybe (a <> body) (go a)) <$> go b
       d -> unwrap d >>= \(w, x) -> wrap w <$> go x
-
--- | A column past the end of any line, for an anchor that has to come after
--- everything written on its line.
-farRight :: Int
-farRight = maxBound `div` 2
 
 -- | Make sure a conditional is in the document, putting it where it was
 -- written if the merge left it out.

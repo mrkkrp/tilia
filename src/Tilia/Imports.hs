@@ -61,10 +61,11 @@ normalizeImports ::
   [Comment] ->
   -- | Original imports.
   [LImportDecl GhcPs] ->
-  -- | Normalized imports, in runs that an empty line keeps apart: a run
-  -- begins wherever the imports pass between the project's own modules and
-  -- those of other packages.
-  [[LImportDecl GhcPs]]
+  -- | Normalized imports, each with the spans of the imports it is folded
+  -- out of, in runs that an empty line keeps apart: a run begins wherever
+  -- the imports pass between the project's own modules and those of other
+  -- packages.
+  [[(LImportDecl GhcPs, [Span])]]
 normalizeImports
   implicitPrelude
   ownModules
@@ -73,12 +74,18 @@ normalizeImports
   written
   imports =
     fmap (fmap snd) . groupBy ((==) `on` fst) $
-      [(ours i, i) | i <- concatMap stretch (cutAtBarriers barriers tidied)]
+      [ (ours i, x)
+      | x@(i, _) <- concatMap stretch (cutAtBarriers barriers tidied)
+      ]
     where
       tidied = fmap (fmap (tidyImportList directives)) imports
       identity = importIdentity implicitPrelude ownModules
       ours = iiOwn . identity
-      stretch is = foldRuns (foldImports directives) [(key i, i) | i <- is]
+      stretch is = foldRuns folded [(key i, i) | i <- is]
+      folded run =
+        ( foldl1 (foldImports directives) run,
+          mapMaybe spanOf (NE.toList run)
+        )
       key i
         | Set.member (lineOf i) continued =
             (bare (identity i), Nothing, lineOf i)
@@ -197,14 +204,14 @@ lineOf = maybe 0 spanStartLine . spanOf
 -- folded out of it.
 foldRuns ::
   Ord k =>
-  -- | How to fold two values that share a key.
-  (a -> a -> a) ->
+  -- | How to fold the values that share a key, in the order given.
+  (NonEmpty a -> b) ->
   -- | The values, each under the key it sorts and folds by.
   [(k, a)] ->
   -- | One value per distinct key, in key order.
-  [a]
+  [b]
 foldRuns fold' =
-  fmap (foldl1 fold' . fmap snd) . groupBy ((==) `on` fst) . sortOn fst
+  fmap (fold' . fmap snd) . NE.groupBy ((==) `on` fst) . sortOn fst
 
 -- | What has to agree before two imports may be folded together.
 --
@@ -311,15 +318,15 @@ bare ii =
 foldImports ::
   -- | The lines the names of a list are not sorted across.
   [Int] ->
-  -- | The import kept, whose spelling the result takes.
+  -- | The import kept, whose spelling and span the result takes.
   LImportDecl GhcPs ->
-  -- | The import folded in, which gives up its list and its span.
+  -- | The import folded in, which gives up its list.
   LImportDecl GhcPs ->
-  -- | The first, listing what both named, across both their spans.
+  -- | The first, listing what both named.
   LImportDecl GhcPs
-foldImports directives (L ann kept) (L other folded) =
+foldImports directives (L ann kept) (L _ folded) =
   L
-    ann{entry = EpaSpan (combineSrcSpans (locA ann) (locA other))}
+    ann
     kept{ideclImportList = both (ideclImportList kept) (ideclImportList folded)}
   where
     both (Just (interpretation, L l xs)) (Just (_, L l' ys)) =
@@ -378,7 +385,7 @@ tidyImportItems directives interpretation items
   where
     tidied stretch =
       foldRuns
-        wider
+        (foldl1 wider)
         [ ((nameIdentity (unLoc i), apart (unLoc i)), fmap sortSubnames i)
         | i <- stretch
         ]
@@ -437,7 +444,7 @@ sortSubnames = \case
 -- | Deduplicate names in sub-lists.
 dedupeSubnames :: [LIEWrappedName GhcPs] -> [LIEWrappedName GhcPs]
 dedupeSubnames subs =
-  foldRuns const [(wrappedNameIdentity (unLoc s), s) | s <- subs]
+  foldRuns NE.head [(wrappedNameIdentity (unLoc s), s) | s <- subs]
 
 -- | Where a name sorts, and what makes two of them name one thing.
 --

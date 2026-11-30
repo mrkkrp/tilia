@@ -282,18 +282,25 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
     importLines pending later = \case
       [] -> mempty
       [] : runs -> importLines pending True runs
-      (i : is) : runs ->
+      ((i, written) : is) : runs ->
         foldMap anchor above
           <> includeWhen later (declDelimiter DeclSeparate)
-          <> at ctx i (importDecl ctx)
-          <> foldMap anchor (IntMap.lookup start mcUnderImports)
+          <> at ctx i ((<> endings) . importDecl ctx)
+          <> foldMap
+            (foldMap anchor . (`IntMap.lookup` mcUnderImports) . spanStartLine)
+            written
           <> includeWhen (null is && null runs) (foldMap anchor mcBelowImports)
           <> newline
           <> importLines rest False (is : runs)
         where
           start = maybe 0 spanStartLine (spanOf i)
           (above, rest) = span (< start) pending
+          endings = case written of
+            _ : _ : _ -> foldMap ending written
+            _ -> mempty
     anchor l = located (mkSpan (l, 1) (l, 2)) mempty
+    ending s =
+      emptyAnchor (mkSpan (spanEndLine s, farRight) (spanEndLine s, farRight))
     declarationLayout = case (hsmodDecls, spansOf hsmodDecls) of
       (_ : _ : _, Just s) | isSingleLine s -> flat
       _ -> id
