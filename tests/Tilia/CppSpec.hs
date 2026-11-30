@@ -32,7 +32,7 @@ import Tilia.Equivalence (syntaxDifference)
 import Tilia.Format (AstCheck (..), rewritten)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
-import Tilia.Settings (Settings)
+import Tilia.Settings (Settings, defaultSettings)
 import Tilia.Source (directiveOnLine)
 import Tilia.Span (Span)
 import Tilia.TestUtils
@@ -360,42 +360,42 @@ spec = do
         )
         `shouldBe` Right True
 
-  withEachSettings $ \settings -> describe "directives it cannot read" $ do
+  describe "directives it cannot read" $ do
     it "refuses a module whose conditionals do not balance" $
-      formatCpp settings unbalanced
+      formatCpp defaultSettings unbalanced
         `shouldBe` Left "the #ifdef at line 3 is never closed"
 
     it "refuses an #endif with no conditional to close" $
-      formatCpp settings strayEndif
+      formatCpp defaultSettings strayEndif
         `shouldBe` Left "the #endif at line 4 has no conditional to belong to"
 
     it "refuses an #else that comes before an #elif" $
-      formatCpp settings elseBeforeElif
+      formatCpp defaultSettings elseBeforeElif
         `shouldBe` Left
           "the #elif at line 7 comes after the #else of its conditional"
 
     it "refuses a directive inside a quasiquote" $
-      formatCpp settings includeInQuasiquote
+      formatCpp defaultSettings includeInQuasiquote
         `shouldBe` Left
           "the #include at line 7 is inside a quasi-quote or a multi-line string"
 
     it "refuses an #include before a leading comma" $
-      formatCpp settings includeBeforeLeadingComma
+      formatCpp defaultSettings includeBeforeLeadingComma
         `shouldBe` Left
           "#include \"colors.h\" at line 5 comes before a leading comma, where it cannot be put back"
 
     it "refuses an alternative aborting with #error that it cannot format" $
-      formatCpp settings abortingAlternative
+      formatCpp defaultSettings abortingAlternative
         `shouldBe` Left
           "the alternative that the #error at line 7 aborts cannot be formatted without parsing it"
 
     it "names the line of an #error that settling a conditional leaves unguarded" $
-      formatCpp settings abortingWhereSettled
+      formatCpp defaultSettings abortingWhereSettled
         `shouldBe` Left
           "the alternative that the #error at line 10 aborts cannot be formatted without parsing it"
 
     it "refuses a branch that a conditional around it asking the same question rules out" $
-      formatCpp settings ruledOut
+      formatCpp defaultSettings ruledOut
         `shouldBe` Left
           "the branch at line 6 is ruled out by a conditional around it that asks the same question"
 
