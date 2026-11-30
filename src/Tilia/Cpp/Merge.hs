@@ -777,7 +777,8 @@ unreferred = \case
   DReferent _ d -> unreferred d
   d -> d
 
--- | Is this a region printed from lines the conditional left alone?
+-- | Is this a region, or a choice another conditional makes, printed from
+-- lines the conditional left alone?
 untouchedRegion ::
   -- | The lines the answer can change.
   Varied ->
@@ -786,6 +787,7 @@ untouchedRegion ::
   Bool
 untouchedRegion varied = \case
   DLocated s x -> untouched varied (spanWithHaddock s x)
+  d@DCppChoice{} -> maybe False (untouched varied) (regionOf d)
   _ -> False
 
 -- | Is this document one choice, in nothing but wrappers?
