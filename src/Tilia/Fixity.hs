@@ -977,15 +977,16 @@ data Unknown
     Ambiguous (NonEmpty (Text, Fixity))
   deriving (Eq, Show)
 
--- | Every operator the module uses where its fixity decides the layout and
--- the scope has to settle it, which is all of them but the uses
--- 'capturedUses' settles.
+-- | Every operator of a chain in an expression or a type, whose fixity the
+-- scope has to settle, which is all of them but the uses 'capturedUses'
+-- settles.
 --
--- Only these positions. An operator chain in an expression and one in a type
--- are regrouped by precedence, so getting the precedence wrong changes what
--- the code means. Everywhere else—a section, the left-hand side of a
--- definition, an @infix@ declaration—the operator stands on its own and
--- nothing is regrouped around it.
+-- Only these positions. Such a chain is regrouped by precedence, so getting
+-- the precedence wrong changes what the code means. A chain of commands is
+-- regrouped too but left out here, so an operator in one whose fixity is
+-- not known is guessed rather than declined. Everywhere else—a section, the
+-- left-hand side of a definition, an @infix@ declaration—the operator
+-- stands on its own and nothing is regrouped around it.
 operatorsUsed :: Gathered -> [(Namespace, (Maybe Text, OpName))]
 operatorsUsed found =
   fmap (named InTerms) inExpressions
