@@ -292,12 +292,17 @@ conDecl ctx ConDeclGADT{..} =
     -- making up the whole signature, which would be read as the
     -- constructor's own.
     resultType = case unLoc con_res_ty of
-      HsKindSig{} -> parens (Nothing, Nothing) (hsType ctx con_res_ty)
-      HsForAllTy{}
-        | standsAlone -> parens (Nothing, Nothing) (hsType ctx con_res_ty)
-      HsQualTy{}
-        | standsAlone -> parens (Nothing, Nothing) (hsType ctx con_res_ty)
-      _ -> signaturePart ctx (hsType ctx) con_res_ty
+      HsKindSig{} -> written bracketed
+      HsForAllTy{} | standsAlone -> written bracketed
+      HsQualTy{} | standsAlone -> written bracketed
+      _ -> signaturePart ctx (written . hsType ctx) con_res_ty
+    bracketed = parens resultBrackets (hsType ctx con_res_ty)
+    written = maybe id located (uncurry (<>) resultBrackets)
+    resultBrackets = case (acdg_openp con_g_ext, acdg_closep con_g_ext) of
+      (o : _, c : _)
+        | fmap endPoint argsSpan <= fmap startPoint (spanOf o) ->
+            (spanOf o, spanOf c)
+      _ -> (Nothing, Nothing)
     standsAlone = case (unLoc con_outer_bndrs, con_g_args) of
       (HsOuterImplicit{}, PrefixConGADT _ []) ->
         null con_inner_bndrs && null con_mb_cxt
@@ -335,10 +340,10 @@ conDecl ctx ConDeclGADT{..} =
 
     declSpan = spansOf (NE.toList con_names) <> sigSpan
     sigSpan = spanOf con_outer_bndrs <> foldMap spanOf con_mb_cxt <> argResSpan
-    argResSpan =
-      spanOf con_res_ty <> case con_g_args of
-        PrefixConGADT NoExtField xs -> spansOf (fmap cdf_type xs)
-        RecConGADT _ x -> spanOf x
+    argResSpan = spanOf con_res_ty <> argsSpan
+    argsSpan = case con_g_args of
+      PrefixConGADT NoExtField xs -> spansOf (fmap cdf_type xs)
+      RecConGADT _ x -> spanOf x
 conDecl ctx ConDeclH98{..} = case con_args of
   PrefixCon xs ->
     ownDoc
