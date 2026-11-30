@@ -68,7 +68,7 @@
   begins on the line of the equation, as one after `$` does. [PR 591].
 * Several layouts that did not parse, or that GHC read as another program,
   are no longer printed. [PR 428], [PR 522], [PR 548], [PR 549],
-  [PR 591].
+  [PR 591], [PR 597].
 
 ### Imports
 
@@ -259,6 +259,7 @@
 [PR 590]: https://github.com/mrkkrp/tilia/pull/590
 [PR 591]: https://github.com/mrkkrp/tilia/pull/591
 [PR 596]: https://github.com/mrkkrp/tilia/pull/596
+[PR 597]: https://github.com/mrkkrp/tilia/pull/597
 
 ## Tilia 0.1.4.0
 
