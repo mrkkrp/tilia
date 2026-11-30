@@ -109,10 +109,19 @@ merge written conditionals guards varied settledOthers = go Broken
       | s : others <- spines,
         all (agreeAll varied layout s) others =
           foldl aliased d (drop 1 ds)
+      | any (isJust . ungrouped) spines,
+        not (all grouped spines) =
+          go layout [fromMaybe (mconcat s) (ungrouped s) | s <- spines]
       | Just xs <- traverse sole spines = alongside layout xs
       | otherwise = factored middle layout spines
       where
         spines = fmap (spineAt layout) ds
+        ungrouped = \case
+          [DGroup Broken x] | layout == Broken -> Just x
+          _ -> Nothing
+        grouped = \case
+          [DGroup{}] -> True
+          _ -> False
 
     alongside _ [] = mempty
     alongside layout xs
@@ -149,17 +158,12 @@ merge written conditionals guards varied settledOthers = go Broken
               zipWith (asTaken ws) [0 ..] (transpose alternatives) ->
             Doc.cppChoice ws (zip (fmap fst bs) merged) fallback
       _
-        | any (isJust . ungrouped) xs ->
-            go layout [fromMaybe d (ungrouped d) | d <- xs]
         | Just spans <- traverse regionOf xs,
           Just opened <- unwrapping layout spans xs (const True) ->
             opened
         | otherwise -> choice layout xs
       where
         every f = traverse f xs
-        ungrouped = \case
-          DGroup Broken d | layout == Broken -> Just d
-          _ -> Nothing
 
     -- Does this document print anything from lines the conditional left
     -- alone?
