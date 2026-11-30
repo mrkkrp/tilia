@@ -688,7 +688,7 @@ go env = \case
   DBracket ClosingBracket _ d -> go env d
   DComment shape c d ->
     (\out -> out{outComment = Just c}) . case shape of
-      InPlace -> go env d
+      InPlace -> go env d . crowding False
       EndsTheLine ->
         endLine
           . go env d

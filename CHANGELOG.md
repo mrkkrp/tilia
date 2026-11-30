@@ -99,6 +99,8 @@
 * A comment no longer runs into a Haddock moved right above it, and is held
   off a Haddock by an empty line only where the two come out next to each
   other. [PR 604].
+* A remark no longer comes out after a block comment written after it on
+  its line. [PR 608].
 
 ### Conditional compilation
 
@@ -305,6 +307,7 @@
 [PR 604]: https://github.com/mrkkrp/tilia/pull/604
 [PR 605]: https://github.com/mrkkrp/tilia/pull/605
 [PR 606]: https://github.com/mrkkrp/tilia/pull/606
+[PR 608]: https://github.com/mrkkrp/tilia/pull/608
 
 ## Tilia 0.1.4.0
 
