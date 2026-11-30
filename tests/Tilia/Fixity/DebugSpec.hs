@@ -152,11 +152,19 @@ spec = do
                 \→ Test.QuickCheck.Property, which this run could not read"
             )
 
-    it "says what an import that could not be read was reached through" $
+    it "says where reading an import that could not be read stopped" $
       throughHspec
         >>= ( `mentions`
-                "Test.Hspec: could not be read, through Test.Hspec.Core.Spec \
-                \→ Test.QuickCheck.Property"
+                "Test.Hspec: could not be read, stopped at \
+                \Test.QuickCheck.Property (via Test.Hspec.Core.Spec)"
+            )
+
+    it "says where reading an import read in part stopped" $
+      notesAgainst readInPart "import Servant.Foreign\nf a b = a :> b\n"
+        >>= ( `mentions`
+                "Servant.Foreign: 1 operator, incomplete at Data.Vault.Lazy \
+                \(via Servant.API → Servant.API.Vault) and \
+                \Servant.Foreign.Internal"
             )
 
     it "adds nothing for an import unread on its own account" $
@@ -172,7 +180,7 @@ spec = do
       told <- throughHspec
       let indentOf = T.length . T.takeWhile (== ' ')
           opens l = "·" `T.isPrefixOf` T.stripStart l
-      case break (T.isInfixOf "Test.QuickCheck.Property") told of
+      case break (T.isInfixOf "Test.Hspec.Core.Spec") told of
         (above, broken : _)
           | not (opens broken),
             (entry : _) <- filter opens (reverse above) ->
@@ -281,6 +289,21 @@ throughHspec =
     [("Test.Hspec", ["Test.Hspec.Core.Spec", "Test.QuickCheck.Property"])]
     [("Prelude", Just [])]
     "import Test.Hspec\nf a b = a <?> b\n"
+
+-- | An import read in part: it settles one operator, but reading stopped at
+-- a module two re-exports down and at one it re-exports directly.
+readInPart :: Text -> Established
+readInPart "Servant.Foreign" =
+  mempty
+    { establishedFixities =
+        inBothNamespaces (Map.singleton (OpName ":>") (Fixity RightAssoc 4)),
+      establishedUntold =
+        Set.fromList
+          [ ["Servant.API", "Servant.API.Vault", "Data.Vault.Lazy"],
+            ["Servant.Foreign.Internal"]
+          ]
+    }
+readInPart _ = mempty
 
 -- | Is this line among them, whatever it was indented by?
 shouldContain' :: [Text] -> Text -> Expectation

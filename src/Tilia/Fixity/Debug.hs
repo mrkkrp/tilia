@@ -12,6 +12,7 @@ where
 
 import Data.Choice (Choice)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (mapMaybe)
@@ -46,7 +47,7 @@ import Tilia.Fixity
   )
 import Tilia.Palette (Color (Operator, Place), Palette, paint)
 import Tilia.Parser (ParsedModule (..))
-import Tilia.Utils (indent, tshow, wrappedUnder)
+import Tilia.Utils (indent, spellList, tshow, wrappedUnder)
 
 -- | Everything that decided one module's fixities.
 data FixityNotes = FixityNotes
@@ -210,21 +211,21 @@ aboutFile palette notes =
         <> qualification i
         <> ": "
         <> case noteOperatorCount i of
-          Nothing -> "could not be read" <> through (noteUnsettled i)
+          Nothing -> "could not be read" <> stops ", stopped at " i
           Just n
             | null (noteUnsettled i) -> operators n
-            | otherwise ->
-                operators n
-                  <> ", not settling every name"
-                  <> through (noteUnsettled i)
+            | otherwise -> operators n <> ", incomplete" <> stops " at " i
 
-    through ways = case mapMaybe nonEmpty ways of
+    stops lead i = case mapMaybe nonEmpty (noteUnsettled i) of
       [] -> ""
-      below ->
-        ", through "
-          <> T.intercalate
-            " or "
-            (fmap (spellModuleChain palette . ModuleChain) below)
+      below -> lead <> spellList (fmap stop below)
+    stop way =
+      named (NE.last way)
+        <> foldMap
+          ( \path ->
+              " (via " <> spellModuleChain palette (ModuleChain path) <> ")"
+          )
+          (nonEmpty (NE.init way))
 
     qualification i = case (noteQualified i, noteAlias i) of
       (True, Just alias) -> " qualified as " <> named alias
