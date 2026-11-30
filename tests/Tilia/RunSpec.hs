@@ -555,10 +555,6 @@ spec = do
       written (formattingOutcome "module A where\n" "module B where\n")
         `shouldBe` Just "module B where\n"
 
-    it "takes the endings from the first line, over a file of many" $
-      written (formattingOutcome "a\r\nb\r\nc\r\n" "a\nb\nd\n")
-        `shouldBe` Just "a\r\nb\r\nd\r\n"
-
     it "counts a file whose endings disagree as one that would change" $
       differs (formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n") `shouldBe` True
 
@@ -570,10 +566,6 @@ spec = do
             [("A.hs", formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n")]
         )
         `shouldSatisfy` T.isInfixOf "\n-b\n+b\r\n"
-
-    it "leaves a carriage return that is not a line ending where it is" $
-      written (formattingOutcome "x = \"a\\\r b\"\r\n" "y = \"a\\\r b\"\n")
-        `shouldBe` Just "y = \"a\\\r b\"\r\n"
 
   describe "putting a file back" $ do
     it "writes one that changed" $

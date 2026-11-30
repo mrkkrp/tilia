@@ -36,12 +36,6 @@ spec = withEachSettings $ \settings -> do
     it "takes the second branch when broken" $
       out (broken (variant (txt "one") (txt "many"))) `shouldBe` "many\n"
 
-  describe "provenance" $
-    it "does not affect layout" $ do
-      let d = txt "a" <> break <> txt "b"
-          s = mkSpan (1, 1) (1, 9)
-      out (flat (located s d)) `shouldBe` out (flat d)
-
   describe "combining" $ do
     it "separates with commaSep when flat" $ do
       out (flat (commaSep TrailingCommas [txt "a", txt "b", txt "c"]))

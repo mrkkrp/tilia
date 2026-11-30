@@ -10,7 +10,6 @@ module Tilia.TestUtils
     installedEntries,
     switchedOn,
     underAsciiLocale,
-    orthogonalityMode,
     settingsToTest,
     withEachSettings,
     indentedBy,

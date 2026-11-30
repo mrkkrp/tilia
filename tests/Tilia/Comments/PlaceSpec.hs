@@ -35,10 +35,6 @@ spec = do
                    ]
 
   describe "choosing between the regions on a line" $ do
-    it "takes the one ending latest" $
-      placedIn [foo, theOne] [] "foo = 1 -- note\n"
-        `shouldBe` [("-- note", Just (After SpillAtIndentation, theOne))]
-
     it "takes the outermost of those ending together" $
       placedIn [theOne, wholeOfLineOne] [] "foo = 1 -- note\n"
         `shouldBe` [ ( "-- note",

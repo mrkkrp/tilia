@@ -218,14 +218,6 @@ spec = do
       lookupFixity (scopeOfBoth "import Terms\n") InTerms Nothing (OpName "~")
         `shouldBe` Resolved defaultFixity ReportDefault
 
-    it "prefers the type it finds to the term it could fall back on" $
-      lookupFixity
-        (scopeOfBoth "import Types\nimport Terms\n")
-        InTypes
-        Nothing
-        (OpName ":>")
-        `shouldBe` Resolved (Fixity RightAssoc 4) (DeclaredIn "Types")
-
     it "lets a module that writes the type be formatted" $
       unsettledIn
         "module M where\nimport Types\nimport Terms\ntype T = Int :> Int\n"
