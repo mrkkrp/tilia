@@ -602,7 +602,7 @@ go env = \case
     _ -> id
   DNewline -> endLine
   DVerbatimBreak lineStart trailing ->
-    verbatimBreakLine (envNote env) lineStart trailing
+    verbatimBreakLine (envNote env) lineStart trailing . crowding True
   d@(DCat a b)
     | runsInto d -> \out ->
         foldl
@@ -1273,11 +1273,11 @@ data Bracketing
       -- | Whether more of the document followed such a comment.
       !Bool
 
--- | Record the remark held back for the line as crowded where a comment
--- about to join the line would come before it: after code written after
--- it, or anywhere if the comment ends the line.
+-- | Record the remark held back for the line as crowded where what comes
+-- next would come before it: a comment after code written after it, or a
+-- comment or a verbatim break that ends the line.
 crowding ::
-  -- | Does the comment end the line?
+  -- | Does what comes next end the line?
   Bool ->
   -- | The output so far.
   Out ->
