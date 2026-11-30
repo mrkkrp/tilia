@@ -56,9 +56,8 @@ grouped :: [Int] -> [[Int]]
 grouped xs =
     [ x
     | x <- xs
-    ,
       -- by speed
-      then group by
+    , then group by
         x
       using
         groupWith
