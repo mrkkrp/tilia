@@ -216,15 +216,15 @@ typeBody ctx documented here = \case
 signaturePart ::
   -- | The context.
   Ctx ->
-  -- | How to print a part with no Haddock.
+  -- | How to print the part, or the type under its Haddock.
   (LHsType GhcPs -> Doc) ->
   -- | The part.
   LHsType GhcPs ->
   Doc
 signaturePart ctx render l = case unLoc l of
-  HsDocTy _ t str
-    | ctxArrowStyle ctx == LeadingArrows ->
-        hsType ctx t <> newline <> haddock ctx Caret Open str
+  HsDocTy _ t str -> case ctxArrowStyle ctx of
+    TrailingArrows -> at ctx l (const (haddockInline ctx Pipe str <> render t))
+    LeadingArrows -> render t <> newline <> haddock ctx Caret Open str
   _ -> render l
 
 -- | The parts of a signature's type that carry a Haddock and end a line of
