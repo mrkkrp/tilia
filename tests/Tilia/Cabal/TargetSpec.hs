@@ -230,6 +230,25 @@ spec = do
             expectationFailure (T.unpack (describeTargetProblem problem))
           Right cs -> sort (fmap componentPackage cs) `shouldBe` ["one", "two"]
 
+    it "reads a quoted entry as a Haskell string, as cabal does"
+      $ withProject
+        [ ( "cabal.project",
+            "packages: \"one\", \"my two\", 'four', \"p\\x6Bgs/t*\"\n"
+          ),
+          ("one/one.cabal", package "one" "src"),
+          ("my two/two.cabal", package "two" "src"),
+          ("pkgs/three/three.cabal", package "three" "src"),
+          ("'four'/four.cabal", package "four" "src"),
+          ("pkgs/five/five.cabal", package "five" "src")
+        ]
+      $ \root ->
+        componentsOfTarget root Everything >>= \case
+          Left problem ->
+            expectationFailure (T.unpack (describeTargetProblem problem))
+          Right cs ->
+            sort (fmap componentPackage cs)
+              `shouldBe` ["four", "one", "three", "two"]
+
     it "expands a double star to any depth, none included"
       $ withProject
         [ ("cabal.project", "packages: pkgs/**/*.cabal\n"),

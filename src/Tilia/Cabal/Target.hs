@@ -28,9 +28,12 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as T
-import Distribution.Fields.Field (Field (..), FieldLine (..), Name (..))
+import Distribution.CabalSpecVersion (cabalSpecLatest)
+import Distribution.FieldGrammar.Parsec (runFieldParser)
+import Distribution.Fields.Field (Field (..), Name (..))
+import Distribution.Fields.ParseResult (runParseResult)
 import Distribution.PackageDescription (GenericPackageDescription (..))
+import Distribution.Parsec (parsecLeadingOptCommaList, parsecToken)
 import Distribution.Parsec.Position (Position)
 import System.Directory
   ( canonicalizePath,
@@ -62,7 +65,7 @@ import Tilia.Cabal.Project
     projectConfigFiles,
   )
 import Tilia.Ignore (withoutIgnored)
-import Tilia.Utils (fieldWords, quietly, tshow)
+import Tilia.Utils (quietly, tshow)
 
 -- | Which components a run was asked for.
 data Target
@@ -320,17 +323,21 @@ declaredIn file =
         | name <- declaredModuleNames described
         ]
 
--- | The entries of a project configuration file's @packages@ fields.
+-- | The entries of a project configuration file's @packages@ and
+-- @optional-packages@ fields, read with the parser @cabal@ reads them with,
+-- and none from a field it cannot read.
 packagesInProjectConfig :: [Field Position] -> [Text]
-packagesInProjectConfig = concatMap entries . packagesIn
-  where
-    packagesIn = concatMap $ \case
-      Field (Name _ name) ls
-        | name `elem` ["packages", "optional-packages"] ->
-            [T.unwords [T.decodeUtf8Lenient value | FieldLine _ value <- ls]]
-        | otherwise -> []
-      Section _ _ inner -> packagesIn inner
-    entries = fieldWords
+packagesInProjectConfig = concatMap $ \case
+  Field (Name position name) ls
+    | name `elem` ["packages", "optional-packages"] ->
+        either (const []) (fmap T.pack) . snd . runParseResult $
+          runFieldParser
+            position
+            (parsecLeadingOptCommaList parsecToken)
+            cabalSpecLatest
+            ls
+    | otherwise -> []
+  Section _ _ inner -> packagesInProjectConfig inner
 
 -- | Turn one entry of a @packages@ field into the @.cabal@ files it names.
 packageToCabalFile :: FilePath -> Text -> IO [FilePath]
