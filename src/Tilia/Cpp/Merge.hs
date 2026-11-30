@@ -118,7 +118,7 @@ merge written conditionals guards varied settledOthers = go Broken
       where
         spines = fmap (spineAt layout) ds
         ungrouped = \case
-          [DGroup Broken x] | layout == Broken -> Just x
+          [DGroup Broken x] | layout == Broken || layoutFree x -> Just x
           _ -> Nothing
         grouped = \case
           [DGroup{}] -> True
@@ -1177,19 +1177,23 @@ plain = \case
   DFence _ d | onlyRegions d -> plain d
   d -> mapChildren plain d
   where
-    layoutFree = \case
-      DBreak -> False
-      DBreak' -> False
-      DVariant{} -> False
-      DCppChoice{} -> False
-      DGroup{} -> True
-      d -> getAll (foldChildren (All . layoutFree) d)
     onlyRegions d = isJust (regionOf d) && not (bare d)
     bare = \case
       DLocated{} -> False
       DFence{} -> False
       DText t -> not (T.null t)
       d -> getAny (foldChildren (Any . bare) d)
+
+-- | Does nothing this document prints depend on the layout of the group it
+-- is printed in?
+layoutFree :: Doc -> Bool
+layoutFree = \case
+  DBreak -> False
+  DBreak' -> False
+  DVariant{} -> False
+  DCppChoice{} -> False
+  DGroup{} -> True
+  d -> getAll (foldChildren (All . layoutFree) d)
 
 -- | Where a part of a run of documents begins.
 data PartStart
