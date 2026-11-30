@@ -1660,7 +1660,7 @@ patSynBind ctx PSB{..} =
       includeUnless isEmpty break <> align (sepBy break rendered)
 
     definition argSpans =
-      space <> case psb_dir of
+      case psb_dir of
         Unidirectional -> rhs "<-"
         ImplicitBidirectional -> rhs "="
         ExplicitBidirectional mg ->
@@ -1679,8 +1679,11 @@ patSynBind ctx PSB{..} =
                )
       where
         rhs arrow =
-          layoutFrom ctx (fmap endOf headSpan <> spanOf psb_def) $
-            txt (reserved ctx arrow) <> break <> hsPat ctx psb_def
+          trailing (txt (reserved ctx arrow))
+            <> layoutFrom
+              ctx
+              (fmap endOf headSpan <> spanOf psb_def)
+              (break <> hsPat ctx psb_def)
         headSpan =
           spanOf psb_id <> argSpans <> foldMap spanOf (ap_closec psb_ext)
 
