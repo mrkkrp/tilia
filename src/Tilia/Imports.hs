@@ -54,7 +54,8 @@ normalizeImports ::
   Map Text (Set Text) ->
   -- | The lines the imports are not sorted across.
   [Int] ->
-  -- | The lines the names of a list are not sorted across.
+  -- | The lines of every conditional's directives, which the names of a
+  -- list are not sorted across.
   [Int] ->
   -- | The module's comments.
   [Comment] ->
@@ -77,10 +78,21 @@ normalizeImports
       tidied = fmap (fmap (tidyImportList directives)) imports
       identity = importIdentity implicitPrelude ownModules
       ours = iiOwn . identity
-      stretch is =
-        foldRuns
-          (foldImports directives)
-          [((identity i, hiddenNames i, alone i), i) | i <- is]
+      stretch is = foldRuns (foldImports directives) [(key i, i) | i <- is]
+      key i
+        | Set.member (lineOf i) continued =
+            (bare (identity i), Nothing, lineOf i)
+        | otherwise = (identity i, hiddenNames i, alone i)
+      continued =
+        Set.fromList
+          [ l
+          | d <- directives,
+            Just (l, True) <- [IntMap.lookupLT d begins],
+            d `notElem` barriers
+          ]
+      begins =
+        IntMap.fromList
+          ([(b, False) | b <- barriers] <> [(lineOf i, True) | i <- imports])
       alone i
         | any strands (spanOf i) = lineOf i
         | otherwise = 0
@@ -280,6 +292,20 @@ importIdentity implicitPrelude ownModules (L _ decl) =
     quoted = \case
       ImportDeclSplice -> False
       ImportDeclQuote -> True
+
+-- | The identity an import that a conditional continues sorts by, which is
+-- the same in every configuration: its fields as far as the module name,
+-- and the rest as an import that writes nothing after it.
+bare :: ImportIdentity -> ImportIdentity
+bare ii =
+  ii
+    { iiBoot = False,
+      iiSafe = False,
+      iiQualified = False,
+      iiAlias = Nothing,
+      iiHides = Nothing,
+      iiLevel = Nothing
+    }
 
 -- | Keep the first import and give it everything the second named.
 foldImports ::

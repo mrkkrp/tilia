@@ -75,6 +75,9 @@
 * Imports of a project's own modules come after the others, as a group of
   their own. [Issue 349].
 * `import safe` parses wherever a Safe Haskell mode is in force. [PR 556].
+* An import that a conditional continues is folded with no other import of
+  its module and sorts the same in every configuration, rather than being
+  copied into each branch. [PR 606].
 
 ### Comments
 
@@ -298,6 +301,7 @@
 [PR 597]: https://github.com/mrkkrp/tilia/pull/597
 [PR 604]: https://github.com/mrkkrp/tilia/pull/604
 [PR 605]: https://github.com/mrkkrp/tilia/pull/605
+[PR 606]: https://github.com/mrkkrp/tilia/pull/606
 
 ## Tilia 0.1.4.0
 
