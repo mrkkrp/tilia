@@ -296,13 +296,8 @@ at ctx l f = atSpan ctx s $ case s of
 at_ :: HasLoc l => Ctx -> (a -> Doc) -> GenLocated l a -> Doc
 at_ ctx f l = at ctx l f
 
--- | Lay a region out as 'layoutFrom' does, and claim it.
---
--- Claiming is the difference between this and 'layoutFrom': a comment
--- written anywhere inside the region attaches to this document. So it is
--- for the handful of things a comment can be written against that the
--- syntax tree gives no node for—the @where@ that opens a body, the @then@
--- of an @if@—and for nothing else.
+-- | Lay a region out as 'layoutFrom' does, and claim it: a comment written
+-- anywhere inside the region attaches to this document.
 atSpan :: Ctx -> Maybe Span -> Doc -> Doc
 atSpan _ Nothing d = d
 atSpan ctx (Just s) d = located s (layoutFrom ctx (Just s) d)
