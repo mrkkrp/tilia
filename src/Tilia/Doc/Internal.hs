@@ -874,7 +874,7 @@ columnAt ::
   Out ->
   Int
 columnAt env out
-  | linePinned (outLine out) || started out = outColumn out
+  | started out = outColumn out
   | otherwise = envIndent env
 
 -- | The line being written, counted by 'outBegun', if it has begun.
@@ -1196,8 +1196,7 @@ verbatimBreakLine ::
   Out
 verbatimBreakLine note lineStart trailing out =
   (completing trailing out)
-    { outLine = newLine{linePinned = lineStart == AtMargin, lineNote = note},
-      outEnding = Written
+    { outLine = newLine{linePinned = lineStart == AtMargin, lineNote = note}
     }
 
 -- | Would this empty line be the first line or a second empty one in a
