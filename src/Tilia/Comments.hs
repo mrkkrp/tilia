@@ -72,8 +72,8 @@ data Comment = Comment
     -- | What was on the line above it.
     commentAbove :: Above,
     -- | Where the nearest line above it that is not a directive and begins
-    -- at or left of it begins, with no empty line in between, if there is
-    -- one.
+    -- at or left of it begins, if no empty line or line that opens a
+    -- comment comes first.
     commentBackTo :: Maybe (Int, Int),
     -- | Where the code before it on its opening line stops: the column one
     -- past the last character of that code, or 'Nothing' when the comment
@@ -255,9 +255,8 @@ transcendentComment ls c = case commentStyle c of
   where
     s = commentSpan c
 
--- | Apply the normalizations, in the only order that works: dedent before
--- stripping, since a line of nothing but spaces has to still count as
--- indented when the common indentation is measured.
+-- | Split the text of a comment written at the given column into lines,
+-- dedented, with a space after its dashes and no trailing whitespace.
 normalizeBody :: Int -> CommentStyle -> Text -> NonEmpty Text
 normalizeBody column style raw =
   case NE.nonEmpty (T.lines raw) of
