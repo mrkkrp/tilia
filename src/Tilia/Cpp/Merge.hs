@@ -789,7 +789,7 @@ onlyChoice = \case
   DCppChoice{} -> True
   d -> maybe False (onlyChoice . snd) (unwrap d)
 
--- | Is one of these regions, but the one covering them all, among these
+-- | Is each of these regions, but the one covering them all, among these
 -- parts?
 coveredAmong ::
   -- | The regions.
@@ -797,9 +797,10 @@ coveredAmong ::
   -- | The parts.
   [Doc] ->
   Bool
-coveredAmong spans = any (maybe False covered . regionOf)
+coveredAmong spans parts =
+  and [s `elem` regions | s <- spans, not (all (covers s) spans)]
   where
-    covered s = s `elem` spans && not (all (covers s) spans)
+    regions = mapMaybe regionOf parts
 
 -- | Does this document, laid out flat, print a choice before anything else?
 beginsWithChoice :: Doc -> Bool
