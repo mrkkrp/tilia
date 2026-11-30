@@ -29,6 +29,7 @@ import Data.Text qualified as T
 import GHC.Data.FastString (unpackFS)
 import GHC.Hs hiding (Fixity, UnicodeSyntax)
 import GHC.LanguageExtensions.Type (Extension (..))
+import GHC.Parser.CharClass (is_symbol)
 import GHC.Types.Basic (Boxity (..), funPrec)
 import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.Name.Occurrence (occNameString)
@@ -43,6 +44,7 @@ import GHC.Types.SrcLoc
 import Language.Haskell.Syntax.Basic (field_label)
 import Prelude hiding (break)
 
+import Tilia.Doc (BracketSide (..), edgeTexts)
 import Tilia.Doc.Combinators
 import Tilia.Fixity
   ( Fixity,
@@ -98,8 +100,14 @@ exprBody ctx site here = \case
   NegApp minus e _ ->
     keywordAt (spanOf minus) "-"
       >+> includeWhen (isLiteral e) (negativeLiteralGap ctx)
-        <> includeWhen (startsWithSymbol e) space
-        <> hsExprIn ctx (rightmost site) e
+        <> includeWhen symbolFirst space
+        <> operand
+    where
+      operand = hsExprIn ctx (rightmost site) e
+      symbolFirst =
+        any
+          (maybe False (is_symbol . fst) . T.uncons)
+          (edgeTexts OpeningBracket operand)
   HsPar tokens e ->
     layoutFrom ctx (spanOf e) $
       bracketWith
@@ -340,21 +348,6 @@ isLiteral :: LHsExpr GhcPs -> Bool
 isLiteral e = case unLoc e of
   HsLit{} -> True
   HsOverLit{} -> True
-  _ -> False
-
--- | Does this expression begin with a symbol character, which an operator
--- written right before it would take into its name?
-startsWithSymbol :: LHsExpr GhcPs -> Bool
-startsWithSymbol e = case unLoc e of
-  HsIPVar{} -> True
-  HsOverLabel{} -> True
-  HsLam{} -> True
-  HsUntypedSplice _ HsUntypedSpliceExpr{} -> True
-  HsTypedSplice{} -> True
-  HsApp _ f _ -> startsWithSymbol f
-  HsAppType _ f _ -> startsWithSymbol f
-  RecordUpd{rupd_expr} -> startsWithSymbol rupd_expr
-  HsGetField{gf_expr} -> startsWithSymbol gf_expr
   _ -> False
 
 -- | A function applied to arguments.
