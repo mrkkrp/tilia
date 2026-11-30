@@ -764,6 +764,21 @@ reexports = describe "an operator a module passes on" $ do
     chased "module M (module P) where\nimport qualified Text.PrettyPrint as P\n"
       `shouldReturn` Nothing
 
+  it "comes from a module handed on whole that is imported qualified and also unqualified" $
+    chased
+      "module M (module P) where\nimport Text.PrettyPrint\nimport qualified Text.PrettyPrint as P\n"
+      `shouldReturn` Just (Fixity LeftAssoc 6)
+
+  it "does not come from a module handed on whole that is imported qualified, where the unqualified import hides it" $
+    chased
+      "module M (module P) where\nimport Text.PrettyPrint hiding ((<+>))\nimport qualified Text.PrettyPrint as P\n"
+      `shouldReturn` Nothing
+
+  it "does not come from a module handed on whole whose qualified import never names it" $
+    chased
+      "module M (module P) where\nimport Text.PrettyPrint\nimport qualified Text.PrettyPrint as P (Doc)\n"
+      `shouldReturn` Nothing
+
   it "comes from the import under the name handed on that brings it in" $
     chased
       "module M (module X) where\nimport Text.PrettyPrint as X hiding ((<+>))\nimport Control.Arrow as X\n"

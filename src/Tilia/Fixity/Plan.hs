@@ -856,10 +856,7 @@ withReexports reach modName summary =
       listed <-
         reached $ \i ->
           any (suppliedBy i) (concatMap named items)
-            || ( not (importQualified i)
-                   && importAlias i
-                     `elem` [m | ExportModule m <- items]
-               )
+            || importAlias i `elem` [m | ExportModule m <- items]
       let reexported =
             Map.fromList
               [ ((qualifier, parent), membersFrom listed qualifier parent)
@@ -993,8 +990,21 @@ withReexports reach modName summary =
       ExportModule m ->
         (if Just m == summaryName summary || m == modName then own else mempty)
           <> foldMap
-            (whole answers)
-            [i | i <- imports, not (importQualified i), importAlias i == m]
+            (uncurry (whole answers m))
+            ( [ (i, Nothing)
+              | i <- imports,
+                not (importQualified i),
+                importAlias i == m
+              ]
+                <> [ (i, Just j)
+                   | j <- imports,
+                     importQualified j,
+                     importAlias j == m,
+                     i <- imports,
+                     not (importQualified i),
+                     importedFrom i == importedFrom j
+                   ]
+            )
 
     unseen answers qualifier name@(_, op) =
       not (local qualifier op)
@@ -1100,7 +1110,7 @@ withReexports reach modName summary =
           Just kids <- [Map.lookup parent (certainMembers certain)]
         ]
 
-    whole answers i =
+    whole answers m i j =
       Established
         { establishedFixities =
             Map.filterWithKey
@@ -1135,7 +1145,10 @@ withReexports reach modName summary =
         certain = establishedCertain established
         admitted name =
           maySupply (establishedMembers established) Nothing name i
-        included name = certainlyBrings (establishedMembers established) name i
+            && all (maySupply (establishedMembers established) (Just m) name) j
+        included name =
+          certainlyBrings (establishedMembers established) name i
+            && all (certainlyBrings (establishedMembers established) name) j
 
 -- | The parts of what a module exports, together.
 --

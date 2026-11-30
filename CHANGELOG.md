@@ -142,6 +142,9 @@
   the build plan has, and a dependency's imports from its own package and
   the plan's, never from the project's own modules, such as a `Prelude`
   of its own. [PR 592].
+* A `module X` export hands on the operators of a module imported
+  qualified as `X` that another import of it brings in unqualified, as GHC
+  does, rather than leaving them as `infixl 9`. [PR 605].
 
 ### Projects and tools
 
@@ -294,6 +297,7 @@
 [PR 596]: https://github.com/mrkkrp/tilia/pull/596
 [PR 597]: https://github.com/mrkkrp/tilia/pull/597
 [PR 604]: https://github.com/mrkkrp/tilia/pull/604
+[PR 605]: https://github.com/mrkkrp/tilia/pull/605
 
 ## Tilia 0.1.4.0
 
