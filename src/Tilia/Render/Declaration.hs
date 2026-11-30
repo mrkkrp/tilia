@@ -206,6 +206,12 @@ groupDecls ctx isSignatureFile (d : ds)
         | belongs gathered current ->
             let (together, rest) = gather (current <| gathered) more
              in (current : together, rest)
+      doc : current : more
+        | isDocNext (unLoc doc),
+          isPragma (NE.head gathered),
+          relatedDecls (NE.head gathered) current ->
+            let (together, rest) = gather (current <| doc <| gathered) more
+             in (doc : current : together, rest)
       remaining -> ([], remaining)
     isDocNext = \case
       DocD _ (DocCommentNext _) -> True
@@ -259,8 +265,10 @@ signsAcrossDirective ctx above y =
       directiveBetween ctx (spanOf x) (spanOf y)
         && not (separatedByBlank ctx (spanOf x) (spanOf y))
     _ -> False
-  where
-    isPragma = (== PragmaDeclaration) . fst . declKind . unLoc
+
+-- | Is this declaration a pragma?
+isPragma :: LHsDecl GhcPs -> Bool
+isPragma = (== PragmaDeclaration) . fst . declKind . unLoc
 
 -- | The kinds of declaration that grouping distinguishes.
 data Kind
