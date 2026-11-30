@@ -179,7 +179,7 @@ Tilia is built and tested with every compiler in the `compilers` list in
    `keyedNames`, its `primops` in `primopFixities`, and whatever the series
    changed in the layout that `hiFile`, `payload`, `pointer`, and `fixity`
    read. GHC's `GHC.Iface.Binary` and `GHC.Unit.Module.ModIface`, compared
-   between the two series, show what changed. Tilia passes interface it
+   between the two series, show what changed. Tilia passes interfaces it
    cannot decode to `ghc --show-iface`, which works but costs a process per
    interface. The tests fail until every interface of the project's
    dependencies decodes and agrees with `ghc --show-iface` where the two are
