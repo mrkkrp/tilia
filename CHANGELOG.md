@@ -102,6 +102,9 @@
   other. [PR 604].
 * A remark no longer comes out after a block comment written after it on
   its line. [PR 608].
+* An empty line written under a short line, such as a `do` or a `let` on a
+  line of its own, a closing bracket or the end of a quasi-quotation, stays
+  above the comment or the binding under it. [PR 615].
 
 ### Conditional compilation
 
@@ -314,6 +317,7 @@
 [PR 606]: https://github.com/mrkkrp/tilia/pull/606
 [PR 608]: https://github.com/mrkkrp/tilia/pull/608
 [PR 612]: https://github.com/mrkkrp/tilia/pull/612
+[PR 615]: https://github.com/mrkkrp/tilia/pull/615
 
 ## Tilia 0.1.4.0
 

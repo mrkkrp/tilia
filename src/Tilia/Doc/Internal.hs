@@ -669,7 +669,7 @@ go env = \case
     _ -> go env flatD
   DLocated _ d -> go env d
   DFence _ d -> go env d
-  DDeclDelimiter DeclSeparate -> emptyLine (envIndent env)
+  DDeclDelimiter DeclSeparate -> emptyLine
   DDeclDelimiter _ -> id
   DSeparator LeadingSeparator l@(DCat _ DSpace) _ -> opened . go env l
   DSeparator LeadingSeparator l _ -> go env l
@@ -703,7 +703,7 @@ go env = \case
       OnItsOwnLines gap -> \out ->
         let begun
               | outEnding out == Opened && null (outHeldBack out) = putSpace out
-              | gap = emptyLine (envIndent env) (endLine out)
+              | gap = emptyLine (endLine out)
               | otherwise = endLine out
          in endLine (go env d (endedByComment c d (heldOffHaddock c d begun)))
   DCppChoice cs branches fallback -> \out ->
@@ -1094,16 +1094,10 @@ endLine out
   | otherwise = out
 
 -- | Leave an empty line where a line has just ended, unless that would
--- repeat an empty line or begin a block, and do nothing on a line with
--- something on it.
-emptyLine ::
-  -- | Where the line after this one begins.
-  Int ->
-  -- | The output so far.
-  Out ->
-  Out
-emptyLine indent out
-  | hasContent out || repeatsBlank out || opensABlock indent out = out
+-- repeat an empty line, and do nothing on a line with something on it.
+emptyLine :: Out -> Out
+emptyLine out
+  | hasContent out || repeatsBlank out = out
   | otherwise = completing TrimWhitespace out
 
 -- | Begin a new line, leaving the one being built unfinished.
@@ -1176,12 +1170,6 @@ completing trailing out =
 -- one, which what lines up with the line lines up past.
 commaLed :: Text -> Int
 commaLed body = if ", " `T.isPrefixOf` body then 2 else 0
-
--- | Would an empty line here be the first thing inside a block?
-opensABlock :: Int -> Out -> Bool
-opensABlock indent out = case outLines out of
-  (l : _) -> not (lineDirective l) && T.length (lineText l) <= indent
-  [] -> False
 
 -- | Finish the current line between two lines of reproduced text.
 verbatimBreakLine ::
