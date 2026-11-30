@@ -103,10 +103,7 @@ writtenInHeader headerEnd s =
 
 -- | Where the module header was written, from its @module@ or @signature@
 -- to its @where@.
-moduleHeaderSpan ::
-  -- | The module.
-  HsModule GhcPs ->
-  Maybe Span
+moduleHeaderSpan :: HsModule GhcPs -> Maybe Span
 moduleHeaderSpan hsModule =
   spanOf (am_mod moduleAnns)
     <> spanOf (am_sig moduleAnns)
@@ -130,6 +127,7 @@ parseModule config path source = parseConfiguration config path ls ls source
 
 -- | Parse one configuration of a module.
 parseConfiguration ::
+  -- | Parser config.
   ParserConfig ->
   -- | Path, reported back in positions, whose extension tells a signature
   -- from a module.
@@ -299,10 +297,7 @@ lexed s =
 -- | Lex a module from the state a parse starts in, with relaxed layout:
 -- with no parser to close a layout block at a token that cannot continue
 -- it, a brace that opens a block left of a block left open would not lex.
-tokensOf ::
-  -- | The state a parse of the module starts in.
-  GHC.PState ->
-  GHC.ParseResult [GHC.Located GHC.Token]
+tokensOf :: GHC.PState -> GHC.ParseResult [GHC.Located GHC.Token]
 tokensOf s =
   GHC.lexTokenStream
     options
@@ -407,10 +402,7 @@ quietDiagnostics =
 
 -- | Where each Haddock begins that GHC leaves out of the tree a parse
 -- produced.
-looseHaddocks ::
-  -- | The state the parse ended in.
-  GHC.PState ->
-  Set (Int, Int)
+looseHaddocks :: GHC.PState -> Set (Int, Int)
 looseHaddocks pstate =
   Set.fromList
     [ startPoint s

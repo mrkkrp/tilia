@@ -156,10 +156,7 @@ carriedBetween (low, high) found =
 
 -- | The line of the first Haddock that some configurations read and others
 -- ignore.
-readDifferently ::
-  -- | What the configurations found.
-  CommentSummary ->
-  Maybe Int
+readDifferently :: CommentSummary -> Maybe Int
 readDifferently found =
   fst
     <$> Set.lookupMin
@@ -296,10 +293,7 @@ keptApart haddocks notes = snd . go Apart
 
 -- | Widen every region to take in the choices printed inside it, each past
 -- the end of the last line it prints, after which comes its @#endif@.
-widened ::
-  -- | The document.
-  Doc ->
-  Doc
+widened :: Doc -> Doc
 widened = fst . go
   where
     go = \case
@@ -360,10 +354,7 @@ partiallyPrinted writtenIn = go
 -- | The lines a conditional was written on, from its @#if@ to its @#endif@,
 -- beginning left of the first column: a directive stays at the margin
 -- whatever the code's indentation, so nothing lines up with it.
-conditionalSpan ::
-  -- | The conditional.
-  Conditional ->
-  Maybe Span
+conditionalSpan :: Conditional -> Maybe Span
 conditionalSpan c =
   (\(from, to) -> mkSpan (from, 0) (to, 1)) <$> conditionalRange c
 

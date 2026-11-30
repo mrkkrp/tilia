@@ -89,10 +89,7 @@ configurationsToCheck = 64
 -- An example of no package is read as GHC2021 without
 -- @ImportQualifiedPost@, so that @import qualified@ is printed the same
 -- under every edition.
-defaultsFor ::
-  -- | What the package around it puts in force, if it is a module of one.
-  Maybe Defaults ->
-  Defaults
+defaultsFor :: Maybe Defaults -> Defaults
 defaultsFor = fromMaybe (defaultsOf False edition [])
   where
     edition =
@@ -111,10 +108,7 @@ effectiveExtensionsFor = effectiveExtensions . defaultsFor
 -- | What a module in scope exports, as far as the corpus is concerned: a
 -- boot module its own operators, any other every operator, standing for
 -- what it may re-export, and every module the ones from 'elsewhere'.
-exportsOf ::
-  -- | The module's name.
-  Text ->
-  Fixities
+exportsOf :: Text -> Fixities
 exportsOf name = case Map.lookup name bootFixities of
   Just exact ->
     Map.restrictKeys agreed (Map.keysSet exact <> Map.keysSet outside)

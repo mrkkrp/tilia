@@ -72,10 +72,7 @@ activation = \case
 
 -- | Which flavour of inlining was asked for, @INLINABLE@ and @NOINLINE@
 -- spelled as written.
-inlineSpec ::
-  -- | The flavour.
-  InlineSpec ->
-  Doc
+inlineSpec :: InlineSpec -> Doc
 inlineSpec = \case
   Inline _ -> txt "INLINE"
   Inlinable src -> txt (spelledAsWritten "INLINABLE" "INLINEABLE" src)
@@ -148,10 +145,7 @@ warningTxt ctx squares wtxt =
     (keyword, category, literals) = warningParts wtxt
 
 -- | Where the brackets around a warning's messages were written.
-warningSquares ::
-  -- | The warning.
-  LWarningTxt GhcPs ->
-  (Maybe Span, Maybe Span)
+warningSquares :: LWarningTxt GhcPs -> (Maybe Span, Maybe Span)
 warningSquares (L l _) = pairSpans (apr_squares (anns l))
 
 -- | Which keyword introduces a warning, which category it is filed under,

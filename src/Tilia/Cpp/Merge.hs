@@ -755,10 +755,7 @@ aliased x y = case (unwrap x, unwrap y) of
 
 -- | A document less the marks that make it a referent, which print it as
 -- it is.
-unreferred ::
-  -- | The document.
-  Doc ->
-  Doc
+unreferred :: Doc -> Doc
 unreferred = \case
   DReferent _ d -> unreferred d
   d -> d
@@ -1002,10 +999,13 @@ data Change = Change
 -- | What one document changed about the baseline, as the stretches it
 -- replaced and what it put in each of their places.
 changesAgainst ::
+  -- | The lines the answer can change.
   Varied ->
   -- | Whether two elements print the same.
   (Doc -> Doc -> Bool) ->
+  -- | The baseline's elements.
   [Doc] ->
+  -- | The document's elements.
   [Doc] ->
   [Change]
 changesAgainst varied same bs xs =
@@ -1220,10 +1220,7 @@ writtenAt = foldRegions (\s _ -> Set.insert s)
 
 -- | A separator as it is written on the other side of the part it goes
 -- with.
-otherSide ::
-  -- | The separator.
-  Doc ->
-  Doc
+otherSide :: Doc -> Doc
 otherSide = \case
   DSeparator LeadingSeparator l t -> DSeparator TrailingSeparator l t
   DSeparator TrailingSeparator l t -> DSeparator LeadingSeparator l t
@@ -1270,19 +1267,13 @@ opensWithBreak layout d = case dropWhile (== DSpace) (spineAt layout d) of
   [] -> False
 
 -- | Does a wrapper indent what it holds?
-indenting ::
-  -- | The wrapper.
-  Wrapper ->
-  Bool
+indenting :: Wrapper -> Bool
 indenting = \case
   WIndented{} -> True
   _ -> False
 
 -- | Does a wrapper line what it holds up with the column it begins at?
-aligning ::
-  -- | The wrapper.
-  Wrapper ->
-  Bool
+aligning :: Wrapper -> Bool
 aligning = \case
   WAligned{} -> True
   _ -> False
@@ -1338,10 +1329,7 @@ lcs holds same xs ys =
                   | otherwise -> cells an as' more
 
 -- | Could this element hold two spines together, if it turned up in both?
-anchoring ::
-  -- | The element.
-  Doc ->
-  Bool
+anchoring :: Doc -> Bool
 anchoring = \case
   DSeparator{} -> False
   DText "|" -> False

@@ -168,10 +168,7 @@ withOpsProject files others act = do
 
 -- | Every package the compiler can see, as an entry of a plan that names
 -- it installed already.
-installedEntries ::
-  -- | The packages to leave out, by name.
-  [Text] ->
-  IO [Text]
+installedEntries :: [Text] -> IO [Text]
 installedEntries others = do
   installed <- installedPackages <$> readInstalledPackages
   pure
@@ -229,10 +226,7 @@ settingsToTest = do
         ]
 
 -- | Run specs once with each of the 'settingsToTest'.
-withEachSettings ::
-  -- | The specs, given the settings.
-  (Settings -> Spec) ->
-  Spec
+withEachSettings :: (Settings -> Spec) -> Spec
 withEachSettings specs = do
   tested <- runIO settingsToTest
   for_ tested $ \(name, settings) -> describe ("with " <> name) (specs settings)
@@ -306,15 +300,9 @@ routedResolver routes plan = do
   newResolverVia (Do #useCache) routes packageReader "." plan
 
 -- | Every configuration of a module, with every conditional resolved.
-leaves ::
-  -- | The module.
-  Text ->
-  Either CppError [Text]
+leaves :: Text -> Either CppError [Text]
 leaves = fmap (fmap snd) . answeredLeaves
 
 -- | The configurations reached by varying one conditional at a time.
-linearLeaves ::
-  -- | The module.
-  Text ->
-  Either CppError [Text]
+linearLeaves :: Text -> Either CppError [Text]
 linearLeaves = fmap (fmap snd) . answeredLinearLeaves

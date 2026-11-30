@@ -133,10 +133,7 @@ isDefined macros n
 -- | The family of macros a macro belongs to, of which the compiler defines
 -- one: the @_HOST_OS@ macro of the operating system it compiles for, and the
 -- @_HOST_ARCH@ one of its architecture.
-family ::
-  -- | The macro.
-  Text ->
-  Maybe Text
+family :: Text -> Maybe Text
 family n = find named ["_HOST_OS", "_HOST_ARCH"]
   where
     named suffix = maybe False (not . T.null) (T.stripSuffix suffix n)
@@ -183,10 +180,7 @@ expressionOf written = case T.span isNameChar (T.stripStart written) of
 
 -- | What a guard asks: its tokens apart by single spaces, with every test
 -- of whether a macro is defined spelled alike, or else what is written.
-questionOf ::
-  -- | The guard, as written after its hash.
-  Text ->
-  Either Text Text
+questionOf :: Text -> Either Text Text
 questionOf written =
   maybe (Left written) (Right . T.unwords . fmap spelled) $
     case T.span isNameChar (T.stripStart written) of

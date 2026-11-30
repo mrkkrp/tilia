@@ -238,6 +238,7 @@ conflicting ::
   (Text -> IO (Maybe (Fixities))) ->
   -- | The answer read out of the compiler's interfaces.
   (Text -> IO (Maybe (Fixities))) ->
+  -- | The module, by name.
   Text ->
   IO [String]
 conflicting fromSource fromInterface modName = do

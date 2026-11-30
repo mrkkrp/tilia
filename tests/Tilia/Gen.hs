@@ -124,10 +124,7 @@ genDoc withVariant withBreaks = go
           <> (if withBreaks then [pure DNewline] else [])
 
 -- | Smaller documents, none with a relation measuring from a pointer.
-shrinkDoc ::
-  -- | The document.
-  Doc ->
-  [Doc]
+shrinkDoc :: Doc -> [Doc]
 shrinkDoc = \case
   DEmpty -> []
   DText t -> DText <$> filter (not . T.null) (T.inits t)

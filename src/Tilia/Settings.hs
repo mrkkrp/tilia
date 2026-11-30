@@ -53,10 +53,7 @@ data Indentation
   deriving (Eq, Show, Bounded, Enum)
 
 -- | The columns a level of nesting is indented by.
-indentationColumns ::
-  -- | The indentation.
-  Indentation ->
-  Int
+indentationColumns :: Indentation -> Int
 indentationColumns = \case
   TwoColumns -> 2
   FourColumns -> 4
@@ -112,20 +109,14 @@ data SettingsProblem
   deriving (Eq, Show)
 
 -- | Say what is wrong with a project's settings.
-describeSettingsProblem ::
-  -- | The problem.
-  SettingsProblem ->
-  Text
+describeSettingsProblem :: SettingsProblem -> Text
 describeSettingsProblem = \case
   SettingsUnreadable why -> why
   SettingsMalformed n why -> "line " <> tshow n <> ": " <> why
 
 -- | Read the settings of a project, or the defaults where it has no
 -- 'settingsFile'.
-readSettings ::
-  -- | The project's root.
-  FilePath ->
-  IO (Either SettingsProblem Settings)
+readSettings :: FilePath -> IO (Either SettingsProblem Settings)
 readSettings root = do
   let path = root </> settingsFile
   there <- doesFileExist path
@@ -139,10 +130,7 @@ readSettings root = do
 
 -- | Read the settings a file holds: TOML, but only lines of @key = value@
 -- where a value is @true@, @false@ or a whole number.
-parseSettings ::
-  -- | The file's text.
-  Text ->
-  Either SettingsProblem Settings
+parseSettings :: Text -> Either SettingsProblem Settings
 parseSettings written = do
   entries <- catMaybes <$> traverse entry (zip [1 ..] (T.lines written))
   fst <$> foldM set (defaultSettings, Map.empty) entries

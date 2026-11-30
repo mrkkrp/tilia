@@ -161,17 +161,11 @@ directiveOnLine l = case T.uncons l of
   _ -> Nothing
 
 -- | Does this line begin with a preprocessor directive?
-isDirective ::
-  -- | The line.
-  Text ->
-  Bool
+isDirective :: Text -> Bool
 isDirective = isJust . directiveOnLine
 
 -- | Does cpp join the line after this one to it?
-endsInBackslash ::
-  -- | The line.
-  Text ->
-  Bool
+endsInBackslash :: Text -> Bool
 endsInBackslash l
   | T.null l = False
   | otherwise = case T.last l of

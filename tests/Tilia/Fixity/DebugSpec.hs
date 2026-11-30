@@ -234,7 +234,9 @@ notesFor = notesThrough []
 notesThrough ::
   -- | What lies below an import, ending at the module that stopped it.
   [(Text, [Text])] ->
+  -- | The world of imports, as 'notesFor' takes it.
   [(Text, Maybe [(Text, Fixity)])] ->
+  -- | The module's source.
   Text ->
   IO [Text]
 notesThrough chains world = notesAgainst answerOf

@@ -121,8 +121,11 @@ sampled m = fingerprint (T.unpack m) `mod` 8 == 0
 disagreements ::
   -- | The fixities each module declares, where they can be read.
   (Text -> Maybe Fixities) ->
+  -- | The module, by name.
   Text ->
+  -- | What reading the interface directly gives.
   Interface ->
+  -- | What @ghc --show-iface@ gives.
   Interface ->
   [Text]
 disagreements declared m direct shown =

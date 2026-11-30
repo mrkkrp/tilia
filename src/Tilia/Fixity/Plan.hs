@@ -138,10 +138,7 @@ data Whereabouts
 -- Answers are remembered on disk between runs by "Tilia.Fixity.Cache", so a
 -- package is decompressed and parsed once per machine rather than once per
 -- file.
-newResolver ::
-  -- | The build plan to use.
-  BuildPlan ->
-  IO Resolver
+newResolver :: BuildPlan -> IO Resolver
 newResolver plan = do
   packageReader <-
     newPackageReader (plannedCompiler plan) (plannedFlags plan) []
@@ -419,10 +416,7 @@ heldBy package modName held = do
 
 -- | A 'Resolver' that reads every module out of the interface given for it,
 -- for a program that has compiled the project and holds its interfaces.
-newResolverFrom ::
-  -- | The interface of a module, by name.
-  (Text -> IO (Maybe HiFile)) ->
-  IO Resolver
+newResolverFrom :: (Text -> IO (Maybe HiFile)) -> IO Resolver
 newResolverFrom given = do
   flights <- newFlights
   answersRead <- newMemo
@@ -729,7 +723,6 @@ agreeing answers =
 -- what every branch declares. An import naming a package other than the
 -- project's own leaves them all out.
 localModules ::
-  -- | The build plan to use.
   BuildPlan ->
   IO (Maybe FilePath -> (Maybe Text, Text) -> Whereabouts)
 localModules plan = do

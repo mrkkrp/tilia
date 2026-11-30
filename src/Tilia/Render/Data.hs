@@ -224,10 +224,7 @@ argumentsDocumented ctx = \case
   InfixCon{} -> False
 
 -- | Where the bar after a constructor was written.
-barAfter ::
-  -- | The constructor.
-  LConDecl GhcPs ->
-  Maybe Span
+barAfter :: LConDecl GhcPs -> Maybe Span
 barAfter (L l _) =
   listToMaybe [s | AddVbarAnn t <- lann_trailing (anns l), Just s <- [spanOf t]]
 

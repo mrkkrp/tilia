@@ -231,6 +231,7 @@ stdinReport ::
   Palette ->
   -- | The module as it was read.
   Text ->
+  -- | Every file of the run, and what became of it.
   [(FilePath, Outcome)] ->
   Report
 stdinReport palette input outcomes =
@@ -274,6 +275,7 @@ asides palette outcomes =
 
 -- | One line per extension, for the files a test picks out.
 tally ::
+  -- | How to color the line.
   Palette ->
   -- | The mark to set the line under, and the color to set it in.
   (Text, Color) ->
@@ -322,9 +324,11 @@ bulleted palette e =
 
 -- | Something to say under a mark of its own, wrapped to fit beneath it.
 noted ::
+  -- | How to color it.
   Palette ->
   -- | The mark to set it under, and the color to set that in.
   (Text, Color) ->
+  -- | What to say.
   Text ->
   [Text]
 noted palette (mark, color) =

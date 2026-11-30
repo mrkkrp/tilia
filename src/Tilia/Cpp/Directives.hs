@@ -167,10 +167,7 @@ withIncluded nextTo = go []
       take (dLine d - 1) ls <> T.lines t <> drop (dLastLine d) ls
 
 -- | Every @#include@ in a module.
-includes ::
-  -- | The module.
-  Text ->
-  [Directive]
+includes :: Text -> [Directive]
 includes text = [d | d <- directives text, dKeyword d == "include"]
 
 -- | Blank out every branch the macros rule out, and the conditionals that
@@ -334,10 +331,7 @@ instance Ord Guard where
   compare a b = compare (guardQuestion a) (guardQuestion b)
 
 -- | The guard a conditional directive is written with.
-guardOf ::
-  -- | The directive, as written after its hash.
-  Text ->
-  Guard
+guardOf :: Text -> Guard
 guardOf written = Guard written (questionOf written)
 
 -- | What one conditional splits a module into.
@@ -608,10 +602,7 @@ type Assignment = Map [Guard] Int
 
 -- | Split a module on its first outermost conditional, and on every other
 -- one written behind the same directives, wherever in the module it sits.
-configurations ::
-  -- | The module.
-  Text ->
-  Maybe Configurations
+configurations :: Text -> Maybe Configurations
 configurations source = do
   forest <- scanConditionals source
   gs <- listToMaybe forest
@@ -619,10 +610,7 @@ configurations source = do
 
 -- | How many configurations a module has, without building any of them,
 -- and so counting those no definition of the macros gives.
-countLeaves ::
-  -- | The module.
-  Text ->
-  Either CppError Integer
+countLeaves :: Text -> Either CppError Integer
 countLeaves source = do
   forest <- readConditionals source
   pure (sum [across answers forest | answers <- combinations (afforded forest)])
@@ -641,10 +629,7 @@ countLeaves source = do
           | otherwise = []
 
 -- | The guards a module asks more than once, and how many answers each has.
-repeated ::
-  -- | The conditionals of the module.
-  [GroupSpec] ->
-  [([Guard], Int)]
+repeated :: [GroupSpec] -> [([Guard], Int)]
 repeated forest = distinct Map.empty [q | q@(g, _) <- asked forest, twice g]
   where
     asked gss =
@@ -664,10 +649,7 @@ guardsToTie = 4096
 
 -- | Every configuration some definition of the macros gives, as cpp hands
 -- it to GHC, and the answers that reach it.
-answeredLeaves ::
-  -- | The module.
-  Text ->
-  Either CppError [(Assignment, Text)]
+answeredLeaves :: Text -> Either CppError [(Assignment, Text)]
 answeredLeaves =
   fmap (filter (isJust . implied . Map.toList . fst)) . go Map.empty
   where
@@ -681,10 +663,7 @@ answeredLeaves =
 
 -- | The same, labelled by the answers that reach each one, and for the same
 -- reason as 'answeredLeaves'.
-answeredLinearLeaves ::
-  -- | The module.
-  Text ->
-  Either CppError [(Assignment, Text)]
+answeredLinearLeaves :: Text -> Either CppError [(Assignment, Text)]
 answeredLinearLeaves =
   fmap (filter (isJust . implied . Map.toList . fst)) . go Map.empty
   where
@@ -930,10 +909,7 @@ opaqueDirectives = filter ((`elem` opaqueKeywords) . dKeyword) . directives
 
 -- | The macros a module defines, in whichever configuration, each with its
 -- name.
-definedMacros ::
-  -- | The module.
-  Text ->
-  [(Text, Macro)]
+definedMacros :: Text -> [(Text, Macro)]
 definedMacros source =
   [ macro
   | d <- directives source,

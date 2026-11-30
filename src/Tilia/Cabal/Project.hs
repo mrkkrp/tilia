@@ -110,10 +110,7 @@ cabalFilesAmong directory entries =
 --
 -- A file that cannot be read, such as an absent one or an import from a
 -- URL, is passed over.
-projectConfigFiles ::
-  -- | The project's directory.
-  FilePath ->
-  IO [(FilePath, Either Text [Field Position])]
+projectConfigFiles :: FilePath -> IO [(FilePath, Either Text [Field Position])]
 projectConfigFiles directory =
   go
     Set.empty

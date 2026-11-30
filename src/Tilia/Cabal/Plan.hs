@@ -179,10 +179,7 @@ isFetchable p = case ppSource p of
   _ -> False
 
 -- | Every package the compiler can see.
-getInstalledPackages ::
-  -- | Where what @ghc-pkg@ said is remembered.
-  Cache ->
-  IO [InstalledPackage]
+getInstalledPackages :: Cache -> IO [InstalledPackage]
 getInstalledPackages cache = do
   compiler <- compilerIdentity
   cachedInstalled cache compiler >>= \case

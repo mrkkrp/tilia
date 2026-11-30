@@ -332,10 +332,7 @@ refuse :: CppError -> Spending a
 refuse = throwE
 
 -- | Take lines out of the budget, or give up where fewer are left.
-spend ::
-  -- | How many lines.
-  Int ->
-  Spending ()
+spend :: Int -> Spending ()
 spend n = do
   budget <- lift (gets fst)
   when (budget < n) (refuse TooManyConfigurations)
@@ -897,7 +894,6 @@ without gone reached =
 -- leaving it open prints its other branches, and next also where the
 -- answers between them take each of its branches.
 settling ::
-  -- | Each answer, and the configuration it gives.
   [(Reached, Text)] ->
   -- | Each answer's settled conditionals, and its configurations with
   -- them taken, first only those another answer leaves open.

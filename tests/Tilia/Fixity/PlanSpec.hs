@@ -1190,6 +1190,7 @@ withCache ::
   [(FilePath, Text, Text)] ->
   -- | The plan to read it against.
   Text ->
+  -- | What to run on where it looked.
   (FilePath -> Expectation) ->
   Expectation
 withCache cached planText act =

@@ -443,10 +443,7 @@ asDocString path x y = case (cast x, cast y) of
 
 -- | What a doc string says, with the whitespace thrown away: what
 -- 'Data.Char.isSpace' takes for it, as Haddock and the printer do.
-docWords ::
-  -- | The doc string.
-  HsDocString ->
-  [ByteString]
+docWords :: HsDocString -> [ByteString]
 docWords =
   concatMap chunkWords . \case
     MultiLineDocString _ cs -> fmap unLoc (NE.toList cs)
@@ -638,10 +635,7 @@ commentDifference parsedBefore parsedAfter
 --
 -- A Haddock written as @--@ lines that hold only spaces is printed as the
 -- comments the next pass reads, so it is read as them as well.
-commentsAsRead ::
-  -- | The module.
-  ParsedModule ->
-  [Comment]
+commentsAsRead :: ParsedModule -> [Comment]
 commentsAsRead m = concatMap readIn (comments (pmSource m))
   where
     readIn c

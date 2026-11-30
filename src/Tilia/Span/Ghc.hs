@@ -51,10 +51,7 @@ bracketsSpan :: AnnListBrackets -> Maybe Span
 bracketsSpan = uncurry (<>) . bracketSpans
 
 -- | Where each of a list's brackets was written.
-bracketSpans ::
-  -- | The brackets.
-  AnnListBrackets ->
-  (Maybe Span, Maybe Span)
+bracketSpans :: AnnListBrackets -> (Maybe Span, Maybe Span)
 bracketSpans = \case
   ListParens open close -> (spanOf open, spanOf close)
   ListBraces open close -> (spanOf open, spanOf close)
@@ -63,10 +60,7 @@ bracketSpans = \case
   ListNone -> (Nothing, Nothing)
 
 -- | Where each of a pair of parentheses or square brackets was written.
-parenSpans ::
-  -- | The pair.
-  AnnParen ->
-  (Maybe Span, Maybe Span)
+parenSpans :: AnnParen -> (Maybe Span, Maybe Span)
 parenSpans = \case
   AnnParens open close -> (spanOf open, spanOf close)
   AnnParensHash open close -> (spanOf open, spanOf close)
@@ -75,7 +69,6 @@ parenSpans = \case
 -- | Where each of a pair of brackets written as two tokens was.
 pairSpans ::
   (HasLoc open, HasLoc close) =>
-  -- | The opening token and the closing one.
   (open, close) ->
   (Maybe Span, Maybe Span)
 pairSpans (open, close) = (spanOf open, spanOf close)

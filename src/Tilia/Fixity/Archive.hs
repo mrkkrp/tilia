@@ -101,10 +101,7 @@ moduleIn modName archive = listToMaybe (mapMaybe pick moduleEndings)
         ]
 
 -- | A path with each @..@ in it taking off the directory before it.
-collapsed ::
-  -- | The path.
-  FilePath ->
-  FilePath
+collapsed :: FilePath -> FilePath
 collapsed = Posix.joinPath . reverse . foldl' up [] . Posix.splitDirectories
   where
     up (d : ds) ".." | d /= ".." = ds

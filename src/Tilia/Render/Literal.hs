@@ -132,10 +132,7 @@ runsBetweenGaps s = case gapAt 0 s of
 
 -- | Split a multi-line literal the way GHC's lexer reads one, so that what
 -- comes back out means what went in.
-splitMultiline ::
-  -- | The text between the quotes.
-  Text ->
-  [Text]
+splitMultiline :: Text -> [Text]
 splitMultiline =
   dropCommonIndent
     . fmap (joinParts . expandTabs . runsBetweenGaps)
@@ -151,10 +148,7 @@ splitLines = T.splitOn "\r\n" >=> T.split newlineish
 
 -- | Tabs in the runs of a line advance to the next multiple of eight, with
 -- the gap between two runs as wide as the @\\&@ GHC reads it as.
-expandTabs ::
-  -- | The runs.
-  [Text] ->
-  [Text]
+expandTabs :: [Text] -> [Text]
 expandTabs = snd . mapAccumL run 0
   where
     run column s = case T.breakOn "\t" s of
