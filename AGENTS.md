@@ -140,8 +140,7 @@ Read the results in this order:
   - lone keywords or punctuation on a line.
 
   Known normalisations show up here too: one extension per `LANGUAGE`
-  pragma, pragma keywords in capitals, merged imports, and empty `where`s
-  dropped.
+  pragma, pragma keywords in capitals, and merged imports.
 - **The diffs**, split into hunks that only move line breaks and spaces and
   hunks that change the text. Read every hunk that changes the text against
   the input; comments must stay where they were written.
