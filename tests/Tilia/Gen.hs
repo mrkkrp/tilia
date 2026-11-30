@@ -61,7 +61,8 @@ instance Arbitrary AnyDoc where
   arbitrary = AnyDoc <$> sized (genDoc True True)
   shrink (AnyDoc d) = AnyDoc <$> shrinkDoc d
 
--- | A document with no 'DVariant'.
+-- | A document with no 'DVariant' and no comment held back, whose text
+-- comes out in the order it is written in.
 newtype PlainDoc = PlainDoc Doc
   deriving (Eq, Show)
 
@@ -79,7 +80,7 @@ instance Arbitrary FlatSafeDoc where
 
 -- | Build a document.
 genDoc ::
-  -- | Whether 'DVariant' may appear.
+  -- | Whether 'DVariant' and comments held back may appear.
   Bool ->
   -- | Whether things that force a break may appear.
   Bool ->
@@ -105,9 +106,24 @@ genDoc withVariant withBreaks = go
               <*> go half,
             DCppMarginNote <$> go (n - 1),
             DLocated <$> genSpan <*> go (n - 1),
-            DFence <$> genSpan <*> go (n - 1)
+            DFence <$> genSpan <*> go (n - 1),
+            DSeparator
+              <$> elements [LeadingSeparator, TrailingSeparator]
+              <*> go half
+              <*> go half,
+            DBracket
+              <$> elements [OpeningBracket, ClosingBracket]
+              <*> liftArbitrary genSpan
+              <*> go (n - 1)
           ]
-            <> [ DGroup <$> elements [Flat, Broken] <*> go (n - 1)
+            <> [ DGroup <$> elements [Flat, Broken, Frangible] <*> go (n - 1)
+               | withBreaks
+               ]
+            <> [ DCppChoice []
+                   <$> ( zip ("if A" : repeat "elif B")
+                           <$> resize 2 (listOf1 (go half))
+                       )
+                   <*> go half
                | withBreaks
                ]
             <> [ DVariant <$> go half <*> go half
@@ -119,9 +135,42 @@ genDoc withVariant withBreaks = go
           DText <$> genText,
           pure DSpace,
           pure DBreak,
-          pure DBreak'
+          pure DBreak',
+          pure DDeclarationsStart,
+          DComment InPlace <$> genSpan <*> pure (DText "{- a -}")
         ]
-          <> (if withBreaks then [pure DNewline] else [])
+          <> ( if withBreaks
+                 then
+                   [ pure DNewline,
+                     verbatim,
+                     DDeclDelimiter
+                       <$> elements [DeclJoined, DeclAdjacent, DeclSeparate],
+                     DCppDirective <$> genSpan <*> elements ["define A", "undef A"],
+                     DComment
+                       <$> elements
+                         ( [EndsTheLine, OnItsOwnLines False, OnItsOwnLines True]
+                             <> [ HeldBack spill
+                                | withVariant,
+                                  spill <-
+                                    [ SpillAtIndentation,
+                                      SpillUnderPrevious,
+                                      SpillAtMargin
+                                    ]
+                                ]
+                         )
+                       <*> genSpan
+                       <*> oneof
+                         [ DText <$> elements ["-- b", "-- | c", "{- d -}"],
+                           verbatim
+                         ]
+                   ]
+                 else []
+             )
+    verbatim =
+      (\a start b -> DText a <> DVerbatimBreak start TrimWhitespace <> DText b)
+        <$> genText
+        <*> elements [AtIndent, AtMargin]
+        <*> genText
 
 -- | Smaller documents, none with a relation measuring from a pointer.
 shrinkDoc :: Doc -> [Doc]
@@ -161,11 +210,12 @@ shrinkDoc = \case
   where
     pointer a = namesOnly a && isJust (referentIn a)
 
--- | Every fragment of literal text the document contains, in order.
+-- | Every fragment of literal text the document prints, in order.
 --
 -- Undefined in the presence of 'DVariant', which contributes one of two
--- possible sequences depending on a layout this function cannot see; that
--- is what 'PlainDoc' exists to exclude.
+-- possible sequences depending on a layout this function cannot see, and
+-- of a comment held back past text after it; that is what 'PlainDoc'
+-- exists to exclude.
 docTexts :: Doc -> [Text]
 docTexts = \case
   DEmpty -> []
@@ -189,6 +239,10 @@ docTexts = \case
   DSeparator TrailingSeparator _ t -> docTexts t
   DBracket _ _ d -> docTexts d
   DComment _ _ d -> docTexts d
-  DCppChoice _ bs e -> concat [c : docTexts d | (c, d) <- bs] <> docTexts e
-  DCppDirective _ t -> [t]
+  DCppChoice _ bs e ->
+    concat [("#" <> c) : docTexts d | (c, d) <- bs]
+      <> ["#else" | not (printsNothing e)]
+      <> docTexts e
+      <> ["#endif"]
+  DCppDirective _ t -> ["#" <> t]
   DDeclarationsStart -> []
