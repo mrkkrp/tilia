@@ -75,7 +75,7 @@ format       274004072     521688947  esqueleto-3.6.0.3/test/PostgreSQL/Test.hs
 format       633355848    1275062793  haxl-2.5.1.1/Haxl/Core/Monad.hs
 format       440677000     828298594  idris-1.3.4/src/Idris/Elab/Term.hs
 format       956695216    1941906876  lens-5.3.6/src/Control/Lens/Wrapped.hs
-format       326568776     614994353  lifted-base-0.2.3.12/Control/Exception/Lifted.hs
+format       326605240     614994353  lifted-base-0.2.3.12/Control/Exception/Lifted.hs
 format       105168232     203565381  megaparsec-9.8.1/Text/Megaparsec/Internal.hs
 format       146567288     284391034  optparse-applicative-0.19.0.0/tests/test.hs
 format        60099656     120250437  pandoc-3.10.2/src/Text/Pandoc/Class/PandocPure.hs

@@ -380,7 +380,8 @@ merge written conditionals guards varied settledOthers = go Broken
           TrailingSeparator -> LeadingSeparator
 
     -- A spine seen with the separator by the choice it begins with, before
-    -- it or at the far end of every alternative, past the choice instead.
+    -- it or at the far end of every alternative, or of every alternative of
+    -- the choice an alternative is, past the choice instead.
     separatorPast ahead layout = \case
       s : rest
         | isJust (separatorSide s),
@@ -403,6 +404,7 @@ merge written conditionals guards varied settledOthers = go Broken
             fmap (wrap w) <$> through near (layoutInside l w) x
         past near l a
           | printsNothing a = (Nothing, a) <$ near
+          | Just (t, a') <- through near l a = Just (Just t, a')
           | otherwise = do
               (t, inner) <- farEnd (spineAt l a)
               guard (isJust (separatorSide t) && all (same t) near)
