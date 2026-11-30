@@ -462,8 +462,8 @@ data Line = Line
     linePinned :: !Bool,
     -- | Whether a note is all it holds.
     lineNote :: !Bool,
-    -- | Its type if it is a preprocessor directive.
-    lineDirective :: !(Maybe CppDirectiveType),
+    -- | Whether it is a preprocessor directive.
+    lineDirective :: !Bool,
     -- | Where in its body a line comment held back for its end begins, where
     -- one was and nothing went under it.
     lineRemark :: !(Maybe Int),
@@ -475,17 +475,6 @@ data Line = Line
     lineComment :: !Bool
   }
 
--- | The type of a preprocessor directive.
-data CppDirectiveType
-  = -- | It opens a conditional.
-    CppDirectiveOpens
-  | -- | It begins another alternative of the conditional it is in.
-    CppDirectiveContinues
-  | -- | It closes a conditional.
-    CppDirectiveCloses
-  | -- | It is not a conditional at all.
-    CppDirectiveOpaque
-
 -- | A line with nothing on it and nothing known about it.
 newLine :: Line
 newLine =
@@ -494,7 +483,7 @@ newLine =
       lineBody = "",
       linePinned = False,
       lineNote = False,
-      lineDirective = Nothing,
+      lineDirective = False,
       lineRemark = Nothing,
       lineHaddock = False,
       lineComment = False
@@ -747,21 +736,18 @@ go env = \case
                   outBlank = filter (`elem` outBlank o') (outBlank o)
                 }
         steps =
-          [ [directive type' ("#" <> guard'), alternative taken]
-          | (type', guard', (_, taken)) <-
-              zip3
-                (CppDirectiveOpens : repeat CppDirectiveContinues)
-                guards
-                branches
+          [ [directive ends ("#" <> guard'), alternative taken]
+          | (ends, guard', (_, taken)) <-
+              zip3 (False : repeat True) guards branches
           ]
-            <> [ [ directive CppDirectiveContinues ("#else" <> afterElse),
+            <> [ [ directive True ("#else" <> afterElse),
                    alternative fallback
                  ]
                | not (printsNothing fallback && T.null afterElse)
                ]
-            <> [[directive CppDirectiveCloses ("#endif" <> afterEndif)]]
+            <> [[directive True ("#endif" <> afterEndif)]]
      in foldr (flip (.)) id (concat steps) out
-  DCppDirective _ t -> directive CppDirectiveOpaque ("#" <> t)
+  DCppDirective _ t -> directive False ("#" <> t)
   DDeclarationsStart -> id
 
 -- | Leave an empty line where a comment is about to begin a line right
@@ -1027,16 +1013,19 @@ noting note out
 -- | Put a directive at the margin, on a line of its own, with no empty line
 -- above one that ends a branch but the one cpp joins to a line ending in a
 -- backslash.
-directive :: CppDirectiveType -> Text -> Out -> Out
-directive type' t =
-  endLine . typed . putText 0 t . endingBranch . endLine
+directive ::
+  -- | Does it end a branch?
+  Bool ->
+  -- | The directive.
+  Text ->
+  -- | The output so far.
+  Out ->
+  Out
+directive ends t =
+  endLine . typed . putText 0 t . (if ends then unspaced else id) . endLine
   where
     typed out =
-      out{outLine = (outLine out){lineNote = False, lineDirective = Just type'}}
-    endingBranch out = case type' of
-      CppDirectiveContinues -> unspaced out
-      CppDirectiveCloses -> unspaced out
-      _ -> out
+      out{outLine = (outLine out){lineNote = False, lineDirective = True}}
     unspaced out = out{outLines = unspacedLines (outLines out)}
     unspacedLines ls = case span (T.null . lineBody) ls of
       (blank : _, l : rest) | endsInBackslash (lineBody l) -> blank : l : rest
@@ -1191,7 +1180,7 @@ commaLed body = if ", " `T.isPrefixOf` body then 2 else 0
 -- | Would an empty line here be the first thing inside a block?
 opensABlock :: Int -> Out -> Bool
 opensABlock indent out = case outLines out of
-  (l : _) -> isNothing (lineDirective l) && T.length (lineText l) <= indent
+  (l : _) -> not (lineDirective l) && T.length (lineText l) <= indent
   [] -> False
 
 -- | Finish the current line between two lines of reproduced text.
@@ -1395,6 +1384,6 @@ notesToMargin :: [Line] -> [Line]
 notesToMargin = fst . foldr place ([], False)
   where
     place l (ls, above)
-      | Just _ <- lineDirective l = (l : ls, True)
+      | lineDirective l = (l : ls, True)
       | above, lineNote l = (l{lineIndent = 0} : ls, True)
       | otherwise = (l : ls, False)
