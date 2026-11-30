@@ -14,6 +14,7 @@ import Data.Foldable (for_)
 import Data.Functor ((<&>))
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -21,6 +22,7 @@ import Data.Text.Encoding (decodeUtf8')
 import System.Directory
   ( copyFile,
     createDirectoryIfMissing,
+    doesFileExist,
     removePathForcibly,
   )
 import System.Environment (lookupEnv)
@@ -33,7 +35,12 @@ import Tilia.Corpus
 import Tilia.Corpus.Manifest
 import Tilia.Cpp (countLeaves, describeCppError, usesCpp)
 import Tilia.Diff qualified as Diff
-import Tilia.Format (FormatError (..), describeFormatError, refused)
+import Tilia.Format
+  ( FormatError (..),
+    describeFormatError,
+    formatErrorExitCode,
+    refused,
+  )
 import Tilia.Palette (Color (Meta), Palette (Plain), paint, paletteFor)
 import Tilia.Parser (ParseError (..))
 import Tilia.Pragma (Defaults)
@@ -50,7 +57,7 @@ import Tilia.TestUtils
     switchedOn,
     withEnvironment,
   )
-import Tilia.Utils (writeUtf8File)
+import Tilia.Utils (tshow, writeUtf8File)
 
 spec :: Spec
 spec = do
@@ -121,18 +128,27 @@ corpusSpec testedSettings corpus =
 
 -- | A corpus small enough to name its exceptions in "Tilia.Corpus".
 againstLists :: Lists -> (Example -> IO Result) -> [Example] -> Spec
-againstLists listed run examples =
+againstLists listed run examples = do
   parallel $ for_ examples $ \example ->
     it (exampleName example) $ do
       result <- run example
-      let holds = Set.member (exampleName example)
-      case verdict (holds unreadable) (holds declines) result of
+      let name = exampleName example
+      case verdict
+        (Set.member name unreadable)
+        (Map.lookup name declines)
+        result of
         Passes -> pure ()
         Fails why -> expectationFailure (T.unpack why)
         Reserved why -> pendingWith (T.unpack why)
+  it "lists nothing it does not have" $ do
+    let gone = filter (`Set.notMember` had) listedNames
+    unless (null gone) . expectationFailure $
+      "the corpus lists examples it does not have: " <> unwords gone
   where
     unreadable = Set.fromList (expectUnreadable listed)
-    declines = Set.fromList (expectDeclined listed)
+    declines = Map.fromList (expectDeclined listed)
+    listedNames = expectUnreadable listed <> Map.keys declines
+    had = Set.fromList (fmap exampleName examples)
 
 -- | A corpus checked against a generated record of what it does.
 againstRecord ::
@@ -153,7 +169,7 @@ againstRecord (path, reportPath) run examples = do
         parallel $
           for_ examples $ \example ->
             it (exampleName example) $ do
-              Result outcome why digest <- run example
+              Result outcome why digest _ <- run example
               note
                 seen
                 ( exampleName example,
@@ -186,7 +202,7 @@ againstRecord (path, reportPath) run examples = do
       report <- runIO (readReport reportPath)
       parallel $ for_ examples $ \example ->
         it (exampleName example) $ do
-          Result outcome why digest <- run example
+          Result outcome why digest _ <- run example
           case Map.lookup (exampleName example) manifest of
             Nothing -> expectationFailure (T.unpack (unrecorded outcome))
             Just expected
@@ -290,7 +306,9 @@ data Result = Result
     resultWhy :: Text,
     -- | A digest of what the formatter wrote, or
     -- 'Tilia.Corpus.Manifest.noDigest' where it wrote nothing.
-    resultDigest :: Text
+    resultDigest :: Text,
+    -- | The exit code formatting gave up with, where it gave up.
+    resultExitCode :: Maybe Int
   }
 
 -- | What the runner should do about what one example produced.
@@ -309,28 +327,38 @@ data Verdict
 verdict ::
   -- | Does the corpus say this one cannot be read?
   Bool ->
-  -- | Does the corpus say this one should be declined?
-  Bool ->
+  -- | The exit code the corpus says this one is declined with, if it says.
+  Maybe Int ->
   -- | What the example produced.
   Result ->
   Verdict
-verdict True _ (Result outcome _ _)
+verdict True _ (Result outcome _ _ _)
   | outcome `elem` [DoesNotParse, NotUtf8] = Passes
   | otherwise = Fails "the corpus says this cannot be read, and it was read"
-verdict False declines (Result outcome why _) = case outcome of
+verdict False declines result@(Result outcome why _ _) = case outcome of
   Broken -> Fails why
   NotUtf8 -> Fails (unlisted "is not UTF-8")
   DoesNotParse -> Fails (unlisted ("does not parse, at " <> why))
   Declined
-    | declines -> Passes
+    | Just expected <- declines,
+      resultExitCode result /= Just expected ->
+        Fails
+          ( "the corpus says this is declined with exit code "
+              <> tshow expected
+              <> ", and it is declined with "
+              <> maybe "none" tshow (resultExitCode result)
+              <> ": "
+              <> why
+          )
+    | Just _ <- declines -> Passes
     | otherwise ->
         Fails
           "the formatter declined this, and the corpus does not say it should"
   PartlyChecked
-    | declines -> Fails wasNotDeclined
+    | Just _ <- declines -> Fails wasNotDeclined
     | otherwise -> Reserved why
   Formatted
-    | declines -> Fails wasNotDeclined
+    | Just _ <- declines -> Fails wasNotDeclined
     | otherwise -> Passes
   where
     wasNotDeclined = "the corpus says this should be declined, and it was not"
@@ -355,15 +383,15 @@ check ::
   IO Result
 check palette dumpExample (primaryName, primary) others example = do
   source <- readUtf8 (exampleInput example)
-  expected <- join <$> traverse readUtf8 (exampleReference example)
+  expected <- join <$> traverse readAnswer (exampleReference example)
   expectedAlternatively <-
-    join <$> traverse readUtf8 (exampleAlternativeReference example)
+    join <$> traverse readAnswer (exampleAlternativeReference example)
   let referenceFor settings
         | settings == defaultSettings = expected
         | settings == alternativeSettings = expectedAlternatively
         | otherwise = Nothing
-  case source of
-    Nothing -> pure (Result NotUtf8 "" noDigest)
+  answering (exampleReference example) (isJust expected) <$> case source of
+    Nothing -> pure (Result NotUtf8 "" noDigest Nothing)
     Just text -> guarded $ do
       let package = exampleExtensions example
           format checking settings =
@@ -413,6 +441,35 @@ check palette dumpExample (primaryName, primary) others example = do
         alternatively
         (checkPure palette package text (referenceFor primary) checked passes)
         others
+
+-- | A result that also fails an example whose answer is missing, or
+-- whose answer is left from when it formatted.
+answering ::
+  -- | Where the corpus keeps the example's answer, if it keeps one.
+  Maybe FilePath ->
+  -- | Is the answer there?
+  Bool ->
+  -- | The result.
+  Result ->
+  Result
+answering kept there result = case kept of
+  Just path
+    | not there,
+      resultOutcome result `elem` [Formatted, PartlyChecked] ->
+        broken
+          ( T.pack path
+              <> " is missing; TILIA_VENDORED_ACCEPT=1 cabal test writes it"
+          )
+    | there,
+      resultOutcome result `elem` [Declined, DoesNotParse, NotUtf8] ->
+        broken
+          ( T.pack path
+              <> " says what this formats to, and it does not format: "
+              <> resultWhy result
+          )
+  _ -> result
+  where
+    broken why = result{resultOutcome = Broken, resultWhy = why}
 
 -- | What to do with the output, given the name of the settings.
 type Dump =
@@ -478,6 +535,13 @@ answersWritten mark example =
 readUtf8 :: FilePath -> IO (Maybe Text)
 readUtf8 path = either (const Nothing) Just . decodeUtf8' <$> BS.readFile path
 
+-- | Read what an example is answered with, where it has been written.
+readAnswer :: FilePath -> IO (Maybe Text)
+readAnswer path =
+  doesFileExist path >>= \case
+    True -> readUtf8 path
+    False -> pure Nothing
+
 -- | A unified diff, cut short after 60 lines, past which it stops being
 -- read.
 diff :: Palette -> (Text, Text) -> Text -> Text -> Text
@@ -504,6 +568,7 @@ guarded run =
             Broken
             ("the formatter raised an error: " <> firstLine (T.pack (show e)))
             noDigest
+            Nothing
         )
     Right settled -> pure settled
   where
@@ -516,12 +581,15 @@ guarded run =
 
 -- | What a refusal or a failure to format an example comes to.
 gaveUp :: FormatError -> Result
-gaveUp = \case
-  NotParsed problem -> Result DoesNotParse (parseProblem problem) noDigest
-  CppUnsupported _ why -> Result Declined (describeCppError why) noDigest
-  e
-    | refused e -> Result Declined (describeFormatError Plain e) noDigest
-    | otherwise -> Result Broken (describeFormatError Plain e) noDigest
+gaveUp e = case e of
+  NotParsed problem -> given DoesNotParse (parseProblem problem)
+  CppUnsupported _ why -> given Declined (describeCppError why)
+  _
+    | refused e -> given Declined (describeFormatError Plain e)
+    | otherwise -> given Broken (describeFormatError Plain e)
+  where
+    given outcome why =
+      Result outcome why noDigest (Just (formatErrorExitCode e))
 
 -- | Everything that can be established about one example from formatting
 -- it with every check.
@@ -580,7 +648,8 @@ checkPure palette package source expected checked unchecked =
         )
     (Left e, _) -> gaveUp e
   where
-    told formatted outcome why = Result outcome why (digestOf formatted)
+    told formatted outcome why =
+      Result outcome why (digestOf formatted) Nothing
     count :: Integer -> Text
     count = T.pack . show
     beyond = case countLeaves source of

@@ -101,8 +101,9 @@ data Lists = Lists
   { -- | Examples GHC's own parser cannot read, run all the same to check
     -- that it still cannot.
     expectUnreadable :: [FilePath],
-    -- | Examples the formatter is supposed to refuse.
-    expectDeclined :: [FilePath]
+    -- | Examples the formatter is supposed to refuse, each with the exit
+    -- code it refuses with.
+    expectDeclined :: [(FilePath, Int)]
   }
 
 -- | Where a corpus comes from and what is in it.
@@ -135,26 +136,26 @@ vendoredExamples =
           Lists
             { expectUnreadable = [],
               expectDeclined =
-                [ "pragma" </> "position" </> "position-pragmas.hs",
-                  "pragma" </> "position" </> "line-markers.hs",
-                  "pragma" </> "position" </> "position-pragma-after-a-string-gap.hs",
-                  "cpp" </> "directive" </> "unbalanced.hs",
-                  "cpp" </> "directive" </> "include-in-a-quasi-quotation.hs",
-                  "cpp" </> "directive" </> "conditional-in-a-quasi-quotation.hs",
-                  "cpp" </> "macro" </> "macro-standing-for-a-bracket.hs",
-                  "cpp" </> "macro" </> "macro-before-a-leading-comma.hs",
-                  "cpp" </> "expression" </> "branch-opening-a-bracket-it-does-not-close.hs",
-                  "cpp" </> "expression" </> "string-lines-joined-by-cpp.hs",
-                  "cpp" </> "comment" </> "code-joined-to-a-comment.hs",
-                  "cpp" </> "macro" </> "macro-for-a-context-before-a-haddock.hs",
-                  "cpp" </> "directive" </> "line-marker-passed-on-by-cpp.hs",
-                  "magic-comment" </> "magic-comment-inside-a-declaration.hs",
-                  "magic-comment" </> "magic-comment-above-the-where-of-the-header.hs",
-                  "cpp" </> "directive" </> "directive-left-as-written.hs",
-                  "cpp" </> "settled" </> "complementary-conditionals-inside-an-expression.hs",
-                  "cpp" </> "haddock" </> "haddock-above-a-branch-opening-with-an-import.hs",
-                  "cpp" </> "haddock" </> "haddock-above-a-field-only-some-configurations-have.hs",
-                  "cpp" </> "haddock" </> "haddock-after-a-record-whose-last-field-is-optional.hs"
+                [ ("pragma" </> "position" </> "position-pragmas.hs", 11),
+                  ("pragma" </> "position" </> "line-markers.hs", 11),
+                  ("pragma" </> "position" </> "position-pragma-after-a-string-gap.hs", 11),
+                  ("cpp" </> "directive" </> "unbalanced.hs", 14),
+                  ("cpp" </> "directive" </> "include-in-a-quasi-quotation.hs", 17),
+                  ("cpp" </> "directive" </> "conditional-in-a-quasi-quotation.hs", 17),
+                  ("cpp" </> "macro" </> "macro-standing-for-a-bracket.hs", 16),
+                  ("cpp" </> "macro" </> "macro-before-a-leading-comma.hs", 19),
+                  ("cpp" </> "expression" </> "branch-opening-a-bracket-it-does-not-close.hs", 16),
+                  ("cpp" </> "expression" </> "string-lines-joined-by-cpp.hs", 12),
+                  ("cpp" </> "comment" </> "code-joined-to-a-comment.hs", 12),
+                  ("cpp" </> "macro" </> "macro-for-a-context-before-a-haddock.hs", 13),
+                  ("cpp" </> "directive" </> "line-marker-passed-on-by-cpp.hs", 11),
+                  ("magic-comment" </> "magic-comment-inside-a-declaration.hs", 23),
+                  ("magic-comment" </> "magic-comment-above-the-where-of-the-header.hs", 23),
+                  ("cpp" </> "directive" </> "directive-left-as-written.hs", 23),
+                  ("cpp" </> "settled" </> "complementary-conditionals-inside-an-expression.hs", 16),
+                  ("cpp" </> "haddock" </> "haddock-above-a-branch-opening-with-an-import.hs", 22),
+                  ("cpp" </> "haddock" </> "haddock-above-a-field-only-some-configurations-have.hs", 22),
+                  ("cpp" </> "haddock" </> "haddock-after-a-record-whose-last-field-is-optional.hs", 22)
                 ]
             },
       corpusInPackages = False
@@ -188,18 +189,18 @@ ghcTestSuite =
     }
 
 -- | GHC test suite files the formatter is right to refuse.
-ghcDeclined :: [FilePath]
+ghcDeclined :: [(FilePath, Int)]
 ghcDeclined =
-  [ "driver" </> "T17786.hs",
-    "ghci.debugger" </> "HappyTest.hs",
-    "overloadedrecflds" </> "should_run" </> "overloadedlabelsrun04.hs",
-    "parser" </> "should_compile" </> "ColumnPragma.hs",
-    "parser" </> "should_compile" </> "T7118.hs",
-    "perf" </> "compiler" </> "T20261.hs",
-    "perf" </> "compiler" </> "T5631.hs",
-    "programs" </> "joao-circular" </> "Funcs_Parser_Lazy.hs",
-    "quasiquotation" </> "T4150.hs",
-    "th" </> "T23378A.hs"
+  [ ("driver" </> "T17786.hs", 14),
+    ("ghci.debugger" </> "HappyTest.hs", 11),
+    ("overloadedrecflds" </> "should_run" </> "overloadedlabelsrun04.hs", 11),
+    ("parser" </> "should_compile" </> "ColumnPragma.hs", 11),
+    ("parser" </> "should_compile" </> "T7118.hs", 11),
+    ("perf" </> "compiler" </> "T20261.hs", 11),
+    ("perf" </> "compiler" </> "T5631.hs", 11),
+    ("programs" </> "joao-circular" </> "Funcs_Parser_Lazy.hs", 11),
+    ("quasiquotation" </> "T4150.hs", 17),
+    ("th" </> "T23378A.hs", 16)
   ]
 
 -- | Packages from Hackage.
@@ -667,9 +668,9 @@ data Example = Example
     exampleName :: FilePath,
     -- | The file to format, as an absolute path on this machine.
     exampleInput :: FilePath,
-    -- | The file holding what the corpus says formatting should produce, if
-    -- it says. 'Nothing' for a corpus that ships no expected outputs, and
-    -- for an example within one that happens to have none.
+    -- | The file holding what the corpus says formatting should produce,
+    -- written or not, or 'Nothing' for a corpus that ships no expected
+    -- outputs.
     exampleReference :: Maybe FilePath,
     -- | The file holding what formatting should produce with
     -- 'alternativeSettings', if the corpus says: one of their own where
@@ -855,9 +856,9 @@ examplesIn corpus root dirs = do
     NoReference -> traverse (\f -> example f Nothing Nothing) found
     ReferenceMarked mark ->
       forM (filter (not . answerTo mark present) found) $ \f -> do
-        reference <- existing (answerFile mark f)
+        let reference = answerFile mark f
         primed <- existing (answerFile (mark <> "'") f)
-        example f reference (primed <|> reference)
+        example f (Just reference) (primed <|> Just reference)
   where
     nameOf f = fromMaybe f (stripPrefix (root <> "/") f)
     existing f = (\there -> f <$ guard there) <$> doesFileExist f
