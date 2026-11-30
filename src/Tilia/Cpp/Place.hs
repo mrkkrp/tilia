@@ -472,10 +472,13 @@ putMacroLine written quoted doc (n, t)
   | quoted n = Left (MacroInQuotedText n t)
   | commaUnder written n = Left (BeforeLeadingComma n t)
   | otherwise =
-      Right (placeAt (const False) (Just written) n body nestedLike doc)
+      Right (placeAt (const False) (Just written) n (line id) nested doc)
   where
-    body =
-      DLocated (mkSpan (n, 1) (n, 1)) (DNewline <> DText t <> DNewline)
+    nested following _ = line (nestedLike following)
+    line relations =
+      DLocated
+        (mkSpan (n, 1) (n, 1))
+        (DNewline <> relations (DText t) <> DNewline)
         <> includeWhen
           (blankAt (n + 1) written)
           (newline <> declDelimiter DeclSeparate)
