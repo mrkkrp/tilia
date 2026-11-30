@@ -248,9 +248,9 @@ bracketed ::
   Pat GhcPs ->
   Maybe Doc
 bracketed ctx inParens = \case
-  ParPat _ p -> Just (hsPatIn ctx (Is #inParens) 1 p)
+  ParPat _ p -> Just (hashesApart ctx (hsPatIn ctx (Is #inParens) 1 p))
   ListPat _ ps -> Just (separated ps)
-  TuplePat _ ps _ -> Just (separated ps)
+  TuplePat _ ps _ -> Just (hashesApart ctx (separated ps))
   SumPat _ p _ _ -> Just (hsPatIn ctx inParens 1 p)
   _ -> Nothing
   where
