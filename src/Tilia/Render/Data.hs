@@ -23,9 +23,9 @@ import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
+import Tilia.Render.Block
 import Tilia.Render.Context
 import Tilia.Render.Haddock
-import Tilia.Render.Layout
 import Tilia.Render.Name
 import Tilia.Render.Type
 import Tilia.Span

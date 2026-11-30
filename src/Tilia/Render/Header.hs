@@ -42,10 +42,10 @@ import Tilia.Pragma
     lookupEdition,
     switchedBy,
   )
+import Tilia.Render.Block
 import Tilia.Render.Context
 import Tilia.Render.Declaration (topLevelDecls)
 import Tilia.Render.Haddock
-import Tilia.Render.Layout
 import Tilia.Render.Literal (writtenString)
 import Tilia.Render.Name
 import Tilia.Render.Pragma (warningSquares, warningTxt)

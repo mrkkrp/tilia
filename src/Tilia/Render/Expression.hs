@@ -50,8 +50,8 @@ import Tilia.Fixity
   ( Fixity,
     Namespace (..),
   )
+import Tilia.Render.Block
 import Tilia.Render.Context
-import Tilia.Render.Layout
 import Tilia.Render.Literal (hsLit, writtenString)
 import Tilia.Render.Name
 import Tilia.Render.Operator
