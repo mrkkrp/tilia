@@ -3,7 +3,7 @@
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ViewPatterns #-}
 
--- | String literals.
+-- | Literals.
 module Tilia.Render.Literal
   ( hsLit,
     writtenString,

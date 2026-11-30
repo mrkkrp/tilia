@@ -6,7 +6,8 @@
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ViewPatterns #-}
 
--- | Names, and the decorations the author put around them.
+-- | Names, the decorations the author put around them, the heads of
+-- definitions, and function arrows.
 module Tilia.Render.Name
   ( outputable,
     showGhc,
