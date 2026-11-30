@@ -18,7 +18,6 @@ module Tilia.Render.Pattern
 where
 
 import Data.Choice (Choice, fromBool, isTrue, pattern Is, pattern Isn't)
-import Data.Foldable (fold)
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (fromMaybe, isJust)
 import GHC.Hs
@@ -76,10 +75,12 @@ patBody ctx inParens closing here = \case
   VarPat _ n -> name ctx n
   LazyPat tok p -> keywordAt (spanOf tok) "~" <> recur p
   AsPat tok n p -> name ctx n <> keywordAt (spanOf tok) "@" <> recur p
-  pat@(ParPat parens' _) ->
-    inside (bracketWith closing (pairSpans parens') "(" ")") pat
+  ParPat parens' p ->
+    inside
+      (bracketWith closing (pairSpans parens') "(" ")")
+      (hashesApart ctx (hsPatIn ctx (Is #inParens) 1 p))
   BangPat tok p -> keywordAt (spanOf tok) "!" <> recur p
-  pat@(ListPat ann _) ->
+  ListPat ann ps ->
     inside
       ( commaBracketWith
           (ctxCommaStyle ctx)
@@ -88,8 +89,8 @@ patBody ctx inParens closing here = \case
           "["
           "]"
       )
-      pat
-  pat@(TuplePat brackets _ boxity) ->
+      (separated ps)
+  TuplePat brackets ps boxity ->
     inside
       ( boxityBrackets
           (ctxCommaStyle ctx)
@@ -97,7 +98,7 @@ patBody ctx inParens closing here = \case
           closing
           (pairSpans brackets)
       )
-      pat
+      (hashesApart ctx (separated ps))
   OrPat _ ps ->
     itemsSepBy (fromBool (isTrue inParens)) NoBrace (fmap recur (NE.toList ps))
   SumPat ann p tag arity ->
@@ -128,8 +129,8 @@ patBody ctx inParens closing here = \case
     keywordAt (spanOf tok) "@" <> hsType ctx ty
   where
     recur = hsPatIn ctx inParens 1
-    inside brackets =
-      brackets . insideBrackets here . ref . fold . bracketed ctx inParens
+    inside brackets = brackets . insideBrackets here . ref
+    separated = commaSep (ctxCommaStyle ctx) . fmap (align . recur)
 
 -- | A constructor pattern, in whichever of its three forms.
 conPattern ::
@@ -237,26 +238,6 @@ patArguments ctx p = fromMaybe (hsPat ctx p) (arguments p)
       BangPat _ q' -> arguments q'
       LazyPat _ q' -> arguments q'
       _ -> Nothing
-
--- | What a pattern in brackets holds between them, if it is one.
-bracketed ::
-  -- | The context.
-  Ctx ->
-  -- | Is this inside parentheses?
-  Choice "inParens" ->
-  -- | The pattern.
-  Pat GhcPs ->
-  Maybe Doc
-bracketed ctx inParens = \case
-  ParPat _ p -> Just (hashesApart ctx (hsPatIn ctx (Is #inParens) 1 p))
-  ListPat _ ps -> Just (separated ps)
-  TuplePat _ ps _ -> Just (hashesApart ctx (separated ps))
-  SumPat _ p _ _ -> Just (hsPatIn ctx inParens 1 p)
-  _ -> Nothing
-  where
-    separated =
-      commaSep (ctxCommaStyle ctx)
-        . fmap (align . hsPatIn ctx inParens 1)
 
 -- | One field of a record pattern.
 patFieldBind :: Ctx -> HsRecField GhcPs (LPat GhcPs) -> Doc
