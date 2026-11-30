@@ -136,7 +136,7 @@ newline :: Doc
 newline = DNewline
 
 -- | The boundary between two declarations, which leaves an empty line
--- between them where it keeps them apart, the only thing that leaves one.
+-- between them where it keeps them apart.
 declDelimiter :: DeclDelimiterStyle -> Doc
 declDelimiter = DDeclDelimiter
 
