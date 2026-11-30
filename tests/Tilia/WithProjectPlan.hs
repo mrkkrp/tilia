@@ -118,10 +118,17 @@ shippedIn installed = case compilerDir of
           Just dir <- [beside p]
         ]
 
--- | Packages holding no modules at all, such as the runtime system.
+-- | Packages none of whose libraries holds a module, such as the runtime
+-- system.
+--
+-- A library holding none can be one whose modules are all in another
+-- library of its package, as tar's are in tar-internal.
 modulelessIn :: Installed -> Set Text
 modulelessIn installed =
-  Set.fromList [ipName p | p <- installedPackages installed, null (ipModules p)]
+  Set.difference (named (const True)) (named (not . null . ipModules))
+  where
+    named wanted =
+      Set.fromList [ipName p | p <- installedPackages installed, wanted p]
 
 -- | A package this project is built against, as the compiler holds it.
 data Dependency = Dependency
@@ -133,7 +140,7 @@ data Dependency = Dependency
   }
 
 -- | The modules of every package in the plan that the compiler can also
--- see, keeping the ones the predicate wants.
+-- see at the version the plan has, keeping the ones the predicate wants.
 dependenciesOf :: (Text -> Bool) -> BuildPlan -> Installed -> IO [Dependency]
 dependenciesOf wanted plan installed =
   filter (not . null . depModules) <$> traverse ofPackage candidates
@@ -141,7 +148,7 @@ dependenciesOf wanted plan installed =
     candidates =
       [ (package, dir)
       | package <- installedPackages installed,
-        Set.member (ipName package) planned,
+        Set.member (ipName package, ipVersion package) planned,
         dir <- take 1 (ipImportDirs package)
       ]
     ofPackage (package, dir) =
@@ -152,7 +159,9 @@ dependenciesOf wanted plan installed =
           | m <- ipModules package,
             wanted m
           ]
-    planned = Set.fromList [ppName p | p <- bpPackages plan, not (isLocal p)]
+    planned =
+      Set.fromList
+        [(ppName p, ppVersion p) | p <- bpPackages plan, not (isLocal p)]
     isLocal p = case ppSource p of
       LocalPackage _ -> True
       _ -> False

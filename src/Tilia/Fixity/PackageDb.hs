@@ -112,7 +112,7 @@ fromFields fields = do
   version <- Map.lookup "version" fields
   pure
     InstalledPackage
-      { ipName = T.strip name,
+      { ipName = T.strip (fromMaybe name (Map.lookup "package-name" fields)),
         ipVersion = T.strip version,
         ipModules =
           concatMap

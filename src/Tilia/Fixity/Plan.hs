@@ -190,7 +190,10 @@ newResolverWith ::
   -- | The build plan to use.
   BuildPlan ->
   IO Resolver
-newResolverWith routes cache installed tarballs packageReader plan = do
+newResolverWith routes cache everything tarballs packageReader plan = do
+  let planned = Set.fromList [(ppName p, ppVersion p) | p <- bpPackages plan]
+      installed =
+        [i | i <- everything, Set.member (ipName i, ipVersion i) planned]
   index <- buildModuleIndex cache installed tarballs
   let interfaces = interfaceIndex installed
   importable <- localModules plan
@@ -202,10 +205,12 @@ newResolverWith routes cache installed tarballs packageReader plan = do
   interfaceOf <- interfaceMemo flights $ \(package, modName) ->
     case heldBy package modName interfaces of
       Nothing -> pure Nothing
-      Just (_, path) ->
+      Just (_, (_, path)) ->
         bracket_ (waitQSem reading) (signalQSem reading) $
           readInterface modName path
   let generated = generatedModules plan
+      holding = Map.unionWith (<>) interfaces index
+      holder modName = fst <$> heldBy Nothing modName holding
       reexported =
         Map.fromListWith
           (flip (<>))
@@ -221,7 +226,11 @@ newResolverWith routes cache installed tarballs packageReader plan = do
             memoized flights answersRead mempty key $
               resolveModule (Set.insert key visiting) found
         where
-          found = local target
+          -- The first package to hold a module is named, so that the
+          -- module is read once however it is reached.
+          found = case local target of
+            Elsewhere Nothing modName -> Elsewhere (holder modName) modName
+            whereabouts -> whereabouts
           key = case found of
             Home _ path -> T.pack path
             Elsewhere package modName -> keyOf package modName
@@ -242,12 +251,19 @@ newResolverWith routes cache installed tarballs packageReader plan = do
                     modName
                     =<< summariesOf (Left path) modName unread text
         Elsewhere package modName
-          | Just original <- heldBy package modName reexported,
+          | Just (owner, original) <- heldBy package modName reexported,
             isNothing (heldBy package modName interfaces) ->
-              reach visiting fromDependency (Nothing, original)
+              reach visiting (fromDependency owner) (Nothing, original)
           | otherwise -> answered <$> firstAnswer (fmap taking routes)
           where
-            fromDependency = importable Nothing
+            -- A dependency's import is of its own package's module where
+            -- it has one, and never of the project's.
+            fromDependency owner (named, imported) =
+              Elsewhere
+                ( mfilter (/= "this") named
+                    <|> (owner <$ heldBy (Just owner) imported holding)
+                )
+                imported
 
             taking = \case
               FromInterface -> viaInterface
@@ -268,18 +284,18 @@ newResolverWith routes cache installed tarballs packageReader plan = do
 
             viaInterface = case heldBy package modName interfaces of
               Nothing -> pure Nothing
-              Just (key, _) ->
+              Just (_, (key, _)) ->
                 throughCache key $
                   Just <$> fromInterface interfaceOf (package, modName)
 
             viaArchive = case heldBy package modName index of
               Nothing -> pure Nothing
-              Just held@(key, tarball) ->
+              Just (owner, held@(key, tarball)) ->
                 throughCache key $
                   fromSource
                     moduleInArchive
                     (summariesOf (Right held))
-                    (reach visiting fromDependency)
+                    (reach visiting (fromDependency owner))
                     tarball
                     modName
 
@@ -387,7 +403,7 @@ keyOf ::
 keyOf package modName = maybe modName (<> ":" <> modName) package
 
 -- | What the package given holds under a module's name, or the first
--- package to hold one where none is given.
+-- package to hold one where none is given, with the package.
 heldBy ::
   -- | The package.
   Maybe Text ->
@@ -396,10 +412,10 @@ heldBy ::
   -- | What each package holds under each name, by name, the packages in
   -- the order they are taken in.
   Map Text [(Text, a)] ->
-  Maybe a
+  Maybe (Text, a)
 heldBy package modName held = do
   holders <- Map.lookup modName held
-  maybe (snd <$> listToMaybe holders) (`lookup` holders) package
+  maybe (listToMaybe holders) (\p -> (p,) <$> lookup p holders) package
 
 -- | A 'Resolver' that reads every module out of the interface given for it,
 -- for a program that has compiled the project and holds its interfaces.

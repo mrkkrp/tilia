@@ -133,6 +133,10 @@
   as coming from that import. [PR 551], [PR 572].
 * An operator whose fixity cannot be settled for certain has the module
   declined, rather than being formatted as `infixl 9`. [PR 423], [PR 574].
+* Fixities are read only from installed packages whose name and version
+  the build plan has, and a dependency's imports from its own package and
+  the plan's, never from the project's own modules, such as a `Prelude`
+  of its own. [PR 592].
 
 ### Projects and tools
 
@@ -258,6 +262,7 @@
 [PR 588]: https://github.com/mrkkrp/tilia/pull/588
 [PR 590]: https://github.com/mrkkrp/tilia/pull/590
 [PR 591]: https://github.com/mrkkrp/tilia/pull/591
+[PR 592]: https://github.com/mrkkrp/tilia/pull/592
 [PR 596]: https://github.com/mrkkrp/tilia/pull/596
 [PR 597]: https://github.com/mrkkrp/tilia/pull/597
 
