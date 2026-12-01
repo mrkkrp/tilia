@@ -1807,6 +1807,91 @@ heldByThePlan = describe "a module of a package of the plan" $ do
       fixityIn rs (project </> "M.hs") "Dep" "<$>"
         `shouldReturn` Just (Fixity LeftAssoc 4)
 
+  it "is the project's own, for a dependency's import no other package holds"
+    $ withPackages
+      [ ("fake.cabal", library "fake" "0.1.0.0" ["M", "Ops"] []),
+        ("M.hs", "module M where\nimport Dep ((<+>))\n"),
+        ( "Ops.hs",
+          "module Ops ((<+>)) where\ninfixl 3 <+>\n\
+          \(<+>) :: Int -> Int -> Int\na <+> _ = a\n"
+        )
+      ]
+      [ ( "dep",
+          "1.0",
+          [ ("dep.cabal", library "dep" "1.0" ["Dep"] []),
+            ("Dep.hs", "module Dep ((<+>)) where\nimport Ops\n")
+          ]
+        )
+      ]
+    $ \rs project ->
+      fixityIn rs (project </> "M.hs") "Dep" "<+>"
+        `shouldReturn` Just (Fixity LeftAssoc 3)
+
+  it "is the plan's package, for a dependency's import the project holds too"
+    $ withPackages
+      [ ("fake.cabal", library "fake" "0.1.0.0" ["M", "Ops"] []),
+        ("M.hs", "module M where\nimport Dep ((<+>))\n"),
+        ( "Ops.hs",
+          "module Ops ((<+>)) where\ninfixl 3 <+>\n\
+          \(<+>) :: Int -> Int -> Int\na <+> _ = a\n"
+        )
+      ]
+      [ ( "dep",
+          "1.0",
+          [ ("dep.cabal", library "dep" "1.0" ["Dep"] []),
+            ("Dep.hs", "module Dep ((<+>)) where\nimport Ops\n")
+          ]
+        ),
+        ( "ops",
+          "1.0",
+          [ ("ops.cabal", library "ops" "1.0" ["Ops"] []),
+            ( "Ops.hs",
+              "module Ops ((<+>)) where\ninfixr 7 <+>\n\
+              \(<+>) :: Int -> Int -> Int\na <+> _ = a\n"
+            )
+          ]
+        )
+      ]
+    $ \rs project ->
+      fixityIn rs (project </> "M.hs") "Dep" "<+>"
+        `shouldReturn` Just (Fixity RightAssoc 7)
+
+  it
+    "is the project's own, where a package reaches another through a dependency"
+    $ withProject
+      [ ( "ops",
+          "ops",
+          "1.0",
+          [ ("ops.cabal", library "ops" "1.0" ["Ops"] []),
+            ( "Ops.hs",
+              "module Ops ((<+>)) where\ninfixl 3 <+>\n\
+              \(<+>) :: Int -> Int -> Int\na <+> _ = a\n"
+            )
+          ]
+        ),
+        ( "ops-tests",
+          "ops-tests",
+          "1.0",
+          [ ("ops-tests.cabal", suite "ops-tests" "1.0"),
+            ("tests/Main.hs", "module Main (main) where\nimport Dep ((<+>))\n")
+          ]
+        )
+      ]
+      [ ( "dep",
+          "1.0",
+          [ ("dep.cabal", library "dep" "1.0" ["Dep"] []),
+            ("Dep.hs", "module Dep ((<+>)) where\nimport Ops\n")
+          ]
+        )
+      ]
+    $ \rs project ->
+      fixityIn
+        rs
+        (project </> "ops-tests" </> "tests" </> "Main.hs")
+        "Dep"
+        "<+>"
+        `shouldReturn` Just (Fixity LeftAssoc 3)
+
   it "is the plan's version of a package, where another is installed"
     $ withPackages
       [ ("fake.cabal", library "fake" "0.1.0.0" ["M"] []),
@@ -1874,6 +1959,17 @@ heldByThePlan = describe "a module of a package of the plan" $ do
           <> [ "  other-modules: " <> T.intercalate ", " hidden
              | not (null hidden)
              ]
+    suite name version =
+      T.unlines
+        [ "cabal-version: 2.4",
+          "name: " <> name,
+          "version: " <> version,
+          "test-suite tests",
+          "  type: exitcode-stdio-1.0",
+          "  main-is: Main.hs",
+          "  hs-source-dirs: tests",
+          "  default-language: Haskell2010"
+        ]
 
 -- | A project of one package, @fake@, whose files are given, and of
 -- packages from Hackage, each with its tarball where @cabal@ would have put
@@ -1887,13 +1983,37 @@ withPackages ::
   -- | Given a resolver for the plan and the project's directory.
   (Resolver -> FilePath -> IO a) ->
   IO a
-withPackages files fetched act =
+withPackages files = withProject [(".", "fake", "0.1.0.0", files)]
+
+-- | 'withPackages' for a project of the packages given, each in its own
+-- directory, which its @cabal.project@ lists.
+withProject ::
+  -- | The project's packages, each by its directory, name and version,
+  -- with its files.
+  [(FilePath, Text, Text, [(FilePath, Text)])] ->
+  -- | The packages from Hackage, each by its name and version, with its
+  -- files.
+  [(Text, Text, [(FilePath, Text)])] ->
+  -- | Given a resolver for the plan and the project's directory.
+  (Resolver -> FilePath -> IO a) ->
+  IO a
+withProject own fetched act =
   withSystemTempDirectory "tilia-packages" $ \dir -> do
     root <- canonicalizePath dir
     let project = root </> "project"
-    for_ files $ \(path, text) -> do
-      createDirectoryIfMissing True (takeDirectory (project </> path))
-      writeUtf8File (project </> path) text
+    for_ own $ \(sub, _, _, files) ->
+      for_ files $ \(path, text) -> do
+        let file = project </> sub </> path
+        createDirectoryIfMissing True (takeDirectory file)
+        writeUtf8File file text
+    writeUtf8File (project </> "cabal.project") $
+      "packages: " <> T.unwords [T.pack sub | (sub, _, _, _) <- own] <> "\n"
+    placed <-
+      traverse
+        ( \(sub, name, version, _) ->
+            (name,version,) <$> canonicalizePath (project </> sub)
+        )
+        own
     for_ fetched $ \(name, version, inside) -> do
       let held = T.unpack (name <> "-" <> version)
           tarball =
@@ -1911,19 +2031,23 @@ withPackages files fetched act =
       "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":["
         <> T.intercalate
           ","
-          ( ( "{\"pkg-name\":\"fake\",\"pkg-version\":\"0.1.0.0\",\
-              \\"pkg-src\":{\"type\":\"local\",\"path\":\""
-                <> T.pack project
+          ( [ "{\"pkg-name\":\""
+                <> name
+                <> "\",\"pkg-version\":\""
+                <> version
+                <> "\",\"pkg-src\":{\"type\":\"local\",\"path\":\""
+                <> T.pack path
                 <> "\"}}"
-            )
-              : [ "{\"pkg-name\":\""
-                    <> name
-                    <> "\",\"pkg-version\":\""
-                    <> version
-                    <> "\",\"pkg-src\":{\"type\":\"repo-tar\"}}"
-                | (name, version, _) <- fetched
-                ]
-                <> installed
+            | (name, version, path) <- placed
+            ]
+              <> [ "{\"pkg-name\":\""
+                     <> name
+                     <> "\",\"pkg-version\":\""
+                     <> version
+                     <> "\",\"pkg-src\":{\"type\":\"repo-tar\"}}"
+                 | (name, version, _) <- fetched
+                 ]
+              <> installed
           )
         <> "]}"
     withEnvironment
