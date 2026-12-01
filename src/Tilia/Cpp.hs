@@ -234,7 +234,8 @@ everyBranch parser path source =
     Left _ ->
       nonEmpty
         [ parsed
-        | Right texts <- [branchLeaves source],
+        | Right texts <-
+            [branchLeaves (withoutOpaque (macroLines source)) source],
           Right parsed <- fmap (parseModule parser path) texts
         ]
 

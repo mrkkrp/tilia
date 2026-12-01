@@ -40,7 +40,7 @@ import Data.Text qualified as T
 import Data.Traversable (for)
 import GHC.Hs (HsModule)
 import GHC.Hs.Extension (GhcPs)
-import GHC.LanguageExtensions.Type (Extension (ImplicitPrelude))
+import GHC.LanguageExtensions.Type (Extension (Cpp, ImplicitPrelude))
 import System.Directory (canonicalizePath, doesFileExist)
 import System.FilePath (takeDirectory, (</>))
 
@@ -69,6 +69,7 @@ import Tilia.Cpp.Directives
     withIncluded,
     withoutRuledOut,
   )
+import Tilia.Cpp.Expansion (cppExpansion)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
 import Tilia.Fixity.Archive
@@ -1193,7 +1194,8 @@ inhabited names
   | otherwise = Just names
 
 -- | Configurations of a module's text that between them take every branch
--- the preprocessor allows, parsed and summarized.
+-- the preprocessor allows, parsed and summarized, as cpp hands them to GHC
+-- where CPP is on.
 --
 -- Where one of the few that 'coveringLeaves' gives is not Haskell, it is
 -- one configuration per branch instead, so that only the branch at fault
@@ -1215,8 +1217,11 @@ configurationsOf macros extensions modName unread text =
   NE.nonEmpty
     =<< (traverse parsed =<< covering) <|> (mapMaybe parsed <$> each)
   where
-    covering = whatParsed (coveringLeaves settled)
-    each = whatParsed (branchLeaves settled)
+    covering = whatParsed (coveringLeaves readable settled)
+    each = whatParsed (branchLeaves readable settled)
+    readable
+      | Set.member Cpp (effectiveExtensions extensions text) = cppExpansion
+      | otherwise = id
     settled = withoutRuledOut (macros <> defaultsMacros extensions) text
     parsed leaf =
       including . summarize (hasImplicitPrelude extensions leaf) . pmModule

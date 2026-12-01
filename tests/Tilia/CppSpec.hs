@@ -280,19 +280,20 @@ spec = do
         `shouldBe` Right True
 
     it "are not taken to cover a branch" $
-      (all parses <$> said (branchLeaves askedTwoWays)) `shouldBe` Right True
+      (all parses <$> said (branchLeaves id askedTwoWays)) `shouldBe` Right True
 
   describe "covering every branch" $ do
     it "gives a module with no conditionals one configuration, its own" $
-      said (length <$> branchLeaves "module M where\nx = 1\n")
+      said (length <$> branchLeaves id "module M where\nx = 1\n")
         `shouldBe` Right 1
 
     it "gives one per branch of a conditional" $ do
-      said (length <$> branchLeaves "module M where\n#if A\nx = 1\n#endif\n")
+      said (length <$> branchLeaves id "module M where\n#if A\nx = 1\n#endif\n")
         `shouldBe` Right 2
       said
         ( length
             <$> branchLeaves
+              id
               "module M where\n#if A\nx = 1\n#else\nx = 2\n#endif\n"
         )
         `shouldBe` Right 2
@@ -305,22 +306,23 @@ spec = do
       said
         ( length
             <$> branchLeaves
+              id
               "module M where\r\n#if A\r\nx = 1\r\n#else\r\nx = 2\r\n#endif\r\n"
         )
         `shouldBe` Right 2
 
     it "is their sum where enumerating them would be their product" $
-      ( said (length <$> branchLeaves (sideBySide 20)),
+      ( said (length <$> branchLeaves id (sideBySide 20)),
         said (countLeaves (sideBySide 20))
       )
         `shouldBe` (Right 21, Right (2 ^ (20 :: Int)))
 
   describe "covering every branch in few configurations" $ do
     it "takes as many as the widest conditional has branches" $
-      said (length <$> coveringLeaves (sideBySide 20)) `shouldBe` Right 2
+      said (length <$> coveringLeaves id (sideBySide 20)) `shouldBe` Right 2
 
     it "takes a nested branch the others pass by on its own" $
-      declarationsIn coveringLeaves nested
+      declarationsIn (coveringLeaves id) nested
         `shouldBe` Right
           [ ["a = 1", "after = 4"],
             ["a = 1", "b = 2", "after = 4"],
@@ -328,7 +330,7 @@ spec = do
           ]
 
     it "takes the branches of one aborting with #error on their own" $
-      declarationsIn coveringLeaves behindAnError
+      declarationsIn (coveringLeaves id) behindAnError
         `shouldBe` Right [["x = 1"], ["x = 2"]]
 
   describe "parsing every branch" $ do

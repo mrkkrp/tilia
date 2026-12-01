@@ -2220,6 +2220,41 @@ withPlan plan = do
         unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
         unsettledThrough answer (InTerms, OpName "sort") `shouldBe` []
 
+    it "reads it as cpp expands the macros it defines"
+      $ withFakeProject
+        [ ( "src/Expanded.hs",
+            T.unlines
+              [ "{-# LANGUAGE CPP #-}",
+                "module Expanded ((<+>)) where",
+                "#define PRECEDENCE 6",
+                "infixl PRECEDENCE <+>",
+                "(<+>) :: Int -> Int -> Int",
+                "a <+> b = a + b"
+              ]
+          )
+        ]
+      $ \rs ->
+        fixitiesOf rs "Expanded"
+          `shouldReturn` Just
+            (Map.singleton (InTerms, OpName "<+>") (Fixity LeftAssoc 6))
+
+    it "reads one without CPP as it is written, string gaps and all"
+      $ withFakeProject
+        [ ( "src/Gapped.hs",
+            T.unlines
+              [ "module Gapped ((<+>)) where",
+                "infixl 6 <+>",
+                "(<+>) :: String -> String -> String",
+                "a <+> b = a ++ \"\\",
+                "  \\\" ++ b"
+              ]
+          )
+        ]
+      $ \rs ->
+        fixitiesOf rs "Gapped"
+          `shouldReturn` Just
+            (Map.singleton (InTerms, OpName "<+>") (Fixity LeftAssoc 6))
+
     it "takes the branches the cpp-options of the build settle"
       $ withFakeProject
         [ ( "fake.cabal",

@@ -1221,7 +1221,7 @@ scopeOverLeaves =
 -- | A module's branch leaves, parsed.
 leavesOf :: Text -> NonEmpty (HsModule GhcPs)
 leavesOf source = case nonEmpty
-  =<< either (const Nothing) Just (branchLeaves source) of
+  =<< either (const Nothing) Just (branchLeaves id source) of
   Nothing -> error "the test input has no branch leaves"
   Just texts -> fmap (pmModule . parsed) texts
 
