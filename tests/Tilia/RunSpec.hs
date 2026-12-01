@@ -543,27 +543,12 @@ spec = do
       differs (formattingOutcome "module A where\n" "module A where\n")
         `shouldBe` False
 
-    it "is unchanged when a file with Windows endings formats to itself" $
-      differs (formattingOutcome "module A where\r\n" "module A where\n")
-        `shouldBe` False
-
-    it "puts the file's own endings back on what it writes" $
-      written (formattingOutcome "module A where\r\n" "module B where\n")
-        `shouldBe` Just "module B where\r\n"
-
-    it "leaves a file that ends its lines with newlines alone" $
-      written (formattingOutcome "module A where\n" "module B where\n")
-        `shouldBe` Just "module B where\n"
-
-    it "counts a file whose endings disagree as one that would change" $
-      differs (formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n") `shouldBe` True
-
     it "shows the line whose ending would change in the diff" $
       reportOut
         ( checkReport
             Plain
             Plain
-            [("A.hs", formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n")]
+            [("A.hs", formattingOutcome "a\r\nb\nc\r\n" "a\r\nb\r\nc\r\n")]
         )
         `shouldSatisfy` T.isInfixOf "\n-b\n+b\r\n"
 
@@ -581,7 +566,9 @@ spec = do
     it "takes back exactly what it read, over a whole round trip" $
       withBytes (T.encodeUtf8 "-- ü\r\nmodule A where\r\n") $ \path -> do
         Right asItIs <- readAsUtf8 path
-        _ <- writeBack (path, formattingOutcome asItIs "-- ü\nmodule B where\n")
+        _ <-
+          writeBack
+            (path, formattingOutcome asItIs "-- ü\r\nmodule B where\r\n")
         BS.readFile path
           `shouldReturn` T.encodeUtf8 "-- ü\r\nmodule B where\r\n"
 
@@ -656,12 +643,6 @@ withBytes contents act =
     let path = directory </> "A.hs"
     BS.writeFile path contents
     act path
-
--- | What writing this outcome back would put in the file.
-written :: Outcome -> Maybe Text
-written = \case
-  Changed _ wouldBe -> Just wouldBe
-  _ -> Nothing
 
 -- | A terminal, the master side of a new pseudo-terminal.
 withTerminal :: (Handle -> IO a) -> IO a

@@ -449,7 +449,8 @@ changedBy input output =
         (EachCppConfiguration 64)
         (Set.singleton Cpp)
         "example.hs"
-        (input, Nothing)
+        input
+        Nothing
         output
     )
 

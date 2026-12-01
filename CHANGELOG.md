@@ -197,6 +197,9 @@
   file relative to the project's root, in diffs and in what they say about
   it, as `git diff` does, so that `git apply` takes a diff there, rather
   than naming a file outside the directory by its absolute path. [PR 595].
+* `--check-ast` compares what is written with what was read, line endings
+  included, so it reports a quasi-quotation whose line endings formatting
+  changed rather than passing it. [PR 617].
 
 ### Performance
 
@@ -318,6 +321,7 @@
 [PR 608]: https://github.com/mrkkrp/tilia/pull/608
 [PR 612]: https://github.com/mrkkrp/tilia/pull/612
 [PR 615]: https://github.com/mrkkrp/tilia/pull/615
+[PR 617]: https://github.com/mrkkrp/tilia/pull/617
 
 ## Tilia 0.1.4.0
 

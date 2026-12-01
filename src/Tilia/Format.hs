@@ -108,6 +108,7 @@ import Tilia.MagicComments
     misplacedMagicComment,
     turnedOffThroughout,
   )
+import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
 import Tilia.Palette (Color (Operator, Place), Palette, paint)
 import Tilia.Parser
   ( ParseError,
@@ -550,10 +551,11 @@ formatTurnedOn ::
   -- | The source.
   Text ->
   IO (Either FormatError Text)
-formatTurnedOn session path source = runExceptT $ do
+formatTurnedOn session path written = runExceptT $ do
   package <- orElse (NoPackage path) =<< liftIO (sessionPackage session path)
   importer <- liftIO (canonicalizePath path)
-  let resolver = sessionResolver session
+  let source = setNewlineStyle Lf written
+      resolver = sessionResolver session
       config = ParserConfig package
       settings = sessionSettings session
       misplaced (n, why) = throwE (MisplacedMagicComment path n why)
@@ -626,22 +628,27 @@ formatTurnedOn session path source = runExceptT $ do
       (throwE . JoinedByCpp path)
       (joinedByCpp config source)
   (formatted, tree) <- formatting inForce Nothing source
-  let (changed, printedTree) =
+  let result = setNewlineStyle (getNewlineStyle written) formatted
+      (changed, printedTree) =
         rewritten
           config
           astCheck
           extensions
           path
-          (source, tree)
-          formatted
+          written
+          (if written == source then tree else Nothing)
+          result
       astCheck = sessionCheckAst session
   traverse_ (throwE . NotEquivalent path) changed
   when (isTrue (sessionCheckIdempotence session)) $ do
     (settled, _) <-
-      formatting (extensionsAndCpp formatted) printedTree formatted
+      formatting
+        (extensionsAndCpp formatted)
+        (if result == formatted then printedTree else Nothing)
+        formatted
     when (settled /= formatted) $
       throwE (NotIdempotent path (whyNotIdempotent formatted settled))
-  pure formatted
+  pure result
 
 -- | Why a second formatting pass did not come out like the first.
 whyNotIdempotent ::
@@ -673,13 +680,15 @@ rewritten ::
   Set Extension ->
   -- | The file, for the parser's messages.
   FilePath ->
-  -- | What was read, and the tree it was printed from where it has one.
-  (Text, Maybe ParsedModule) ->
+  -- | What was read.
+  Text ->
+  -- | Its tree, where formatting parsed exactly that text.
+  Maybe ParsedModule ->
   -- | What was printed.
   Text ->
   -- | What formatting changed, and the tree of what was printed.
   (Maybe Text, Maybe ParsedModule)
-rewritten config astCheck extensions path (before, printedFrom') after
+rewritten config astCheck extensions path before printedFrom' after
   | NoAstCheck <- astCheck = (Nothing, Nothing)
   | not readByCpp = case parseModule config path after of
       Left e ->

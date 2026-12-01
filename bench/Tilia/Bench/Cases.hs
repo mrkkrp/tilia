@@ -274,7 +274,8 @@ subjectOf settings package ownModules isChecked name source =
                     EachCppBranch
                     extensions
                     path
-                    (source, tree)
+                    source
+                    tree
               )
           else Nothing
     }

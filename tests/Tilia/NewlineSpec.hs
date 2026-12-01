@@ -1,14 +1,35 @@
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | How a text ends its lines.
 module Tilia.NewlineSpec (spec) where
 
+import Data.Choice (pattern Do)
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
 import Test.Hspec
 
+import Tilia.Format (formatErrorExitCode)
 import Tilia.Newline
+import Tilia.Settings (defaultSettings)
+import Tilia.TestConfig (formatExample)
 
 spec :: Spec
 spec = do
+  describe "what formatting writes back" $ do
+    it "ends its lines the way the module does" $
+      formatted "module A where\r\nx=1\r\n"
+        `shouldReturn` Right "module A where\r\n\r\nx = 1\r\n"
+
+    it "ends every line the way the first one ends" $
+      formatted "module A where\r\nx=1\n"
+        `shouldReturn` Right "module A where\r\n\r\nx = 1\r\n"
+
+    it "fails the check where it would change a quasi-quotation" $
+      formatted "{-# LANGUAGE QuasiQuotes #-}\nmodule A where\nx = [q|\r\n|]\n"
+        `shouldReturn` Left 27
+
   describe "the style a text is written in" $ do
     it "is read off the first ending there is" $
       fmap getNewlineStyle ["a\r\nb\n", "a\nb\r\n", "a\nb\n", "a\r\nb\r\n"]
@@ -51,3 +72,10 @@ spec = do
   where
     crlf = "module A where\r\n\r\nf :: Int\r\n"
     lf = "module A where\n\nf :: Int\n"
+
+-- | What formatting a module with every check comes to: what to write in
+-- its place, or the status its failure exits with.
+formatted :: Text -> IO (Either Int Text)
+formatted =
+  fmap (either (Left . formatErrorExitCode) Right)
+    . formatExample (Do #check) defaultSettings Nothing Map.empty "A.hs"

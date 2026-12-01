@@ -42,7 +42,6 @@ import Tilia.Format
     formattingFailed,
     refused,
   )
-import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
 import Tilia.Palette
   ( Color (Bad, Good, Middling, Place),
     Palette,
@@ -140,7 +139,7 @@ outcomeOf session path before =
   either (Failed . Threw path) id
     <$> attempted (evaluate . outcome =<< formatted)
   where
-    formatted = formatSource session path (setNewlineStyle Lf source)
+    formatted = formatSource session path source
     outcome = \case
       Left e -> if refused e then Declined e else Failed e
       Right it -> formattingOutcome before (mark <> it)
@@ -157,14 +156,12 @@ readAsUtf8 path =
 formattingOutcome ::
   -- | The file, as it is.
   Text ->
-  -- | Its formatted text, in newlines.
+  -- | What to write in its place.
   Text ->
   Outcome
-formattingOutcome before formatted
+formattingOutcome before after
   | after == before = Unchanged
   | otherwise = Changed before after
-  where
-    after = setNewlineStyle (getNewlineStyle before) formatted
 
 -- | Put a formatted file back, and only if it changed, counting it as failed
 -- where it cannot be written.
