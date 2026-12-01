@@ -68,6 +68,7 @@ import Tilia.Fixity.Cache
     storePackageCache,
   )
 import Tilia.Fixity.HiFile (HiExport (..), HiFile (..), HiName (..))
+import Tilia.Fixity.Interface (shownHiFile)
 import Tilia.Fixity.PackageDb
   ( Installed (..),
     InstalledPackage (..),
@@ -100,6 +101,7 @@ spec = do
   generatedModuleSpec
   askedAtOnce
   givenInterfaces
+  shownInterfaces
   readBefore
   namedAlike
   heldByThePlan
@@ -1504,6 +1506,60 @@ givenInterfaces = describe "a resolver over the interfaces it is given" $ do
         ]
     inClasses namespace = HiName "Classes" namespace . OpName
     inBoth namespace = HiName "Both" namespace . OpName
+
+-- | A resolver over interfaces read off what @ghc --show-iface@ printed
+-- under GHC 9.6, as every interface of GHC 9.8 and older is read.
+shownInterfaces :: Spec
+shownInterfaces = describe "a resolver over interfaces ghc --show-iface printed" $ do
+  it "settles an operator handed on through an import that hides another" $ do
+    resolver <- newResolverFrom (pure . shown)
+    answer <-
+      withReexports
+        (askModule resolver Nothing)
+        "M"
+        ( summarize
+            (Is #implicitPrelude)
+            ( pmModule
+                ( parsed
+                    "module M ((<|>)) where\nimport Control.Applicative hiding (asum)\n"
+                )
+            )
+        )
+    unsettledThrough answer (InTerms, OpName "<|>") `shouldBe` []
+    Map.lookup (InTerms, OpName "<|>") (establishedFixities answer)
+      `shouldBe` Just (Fixity LeftAssoc 3)
+
+  it "decides an operator of the Prelude over an import it cannot read" $ do
+    resolver <- newResolverFrom (pure . shown)
+    let m =
+          parsed "module M where\nimport Unread\nx = mempty `mappend` mempty\n"
+    scope <- scopeFor resolver Nothing (Is #implicitPrelude) (pure (pmModule m))
+    lookupFixity scope InTerms Nothing (OpName "mappend")
+      `shouldBe` Resolved defaultFixity ReportDefault
+  where
+    shown m = shownHiFile =<< Map.lookup m printed
+    printed =
+      Map.fromList
+        [ ( "Control.Applicative",
+            "interface Control.Applicative [family instance module] 9067\n\
+            \exports:\n\
+            \  Control.Applicative.optional{v r1}\n\
+            \  Data.Foldable.asum{v r2}\n\
+            \  GHC.Base.Alternative{tc rj}{GHC.Base.<|>{v rk} GHC.Base.empty{v rl} GHC.Base.many{v rm} GHC.Base.some{v rn}}\n"
+          ),
+          ( "GHC.Base",
+            "interface GHC.Base [orphan module] 9067\n\
+            \exports:\n\
+            \  GHC.Base.Alternative{tc r1B}{GHC.Base.<|>{v r1C} GHC.Base.empty{v r1D} GHC.Base.many{v r1E} GHC.Base.some{v r1F}}\n\
+            \  GHC.Base.Monoid{tc 2M}{GHC.Base.mappend{v 08Y} GHC.Base.mconcat{v 08Z} GHC.Base.mempty{v 08X}}\n\
+            \fixities infixl 3 <|>{v}\n"
+          ),
+          ( "Prelude",
+            "interface Prelude 9067\n\
+            \exports:\n\
+            \  GHC.Base.Monoid{tc 2M}{GHC.Base.mappend{v 08Y} GHC.Base.mconcat{v 08Z} GHC.Base.mempty{v 08X}}\n"
+          )
+        ]
 
 -- | A module of the project's own, which an earlier run has read.
 readBefore :: Spec

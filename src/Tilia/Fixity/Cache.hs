@@ -80,7 +80,7 @@ newtype PlanToken = PlanToken Text
 
 -- | Bumped whenever cache format changes.
 formatVersion :: FilePath
-formatVersion = "v4"
+formatVersion = "v5"
 
 -- | Open, creating the directory if need be.
 --

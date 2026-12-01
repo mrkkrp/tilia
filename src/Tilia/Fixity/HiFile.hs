@@ -56,8 +56,8 @@ data HiName
   | -- | Built-in syntax, such as @:@, which GHC writes without the module
     -- that defines it.
     BuiltInSyntax Namespace OpName
-  | -- | A name GHC writes as a key outside the table for its series, such
-    -- as a tuple's, which no fixity depends on.
+  | -- | A name no fixity depends on, such as a tuple's, which GHC writes as
+    -- a key outside the table for its series or prints bare.
     Unneeded
   deriving (Eq, Show)
 
