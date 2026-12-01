@@ -73,7 +73,7 @@ where
 
 import Control.DeepSeq (NFData)
 import Data.Bifunctor (first)
-import Data.Choice (Choice, isTrue)
+import Data.Choice (Choice, fromBool, isTrue)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.List (nub, sortOn, tails)
@@ -1100,16 +1100,29 @@ capturedUses found =
 -- module writes them.
 --
 -- Empty is the only acceptable answer: an operator whose fixity is not
--- known cannot be laid out, only guessed at.
+-- known cannot be laid out, only guessed at. One that only imports the
+-- build does not take leave unsettled is not counted, as they are in none
+-- of the configurations the build compiles.
 unknownOperators ::
-  Scope -> NonEmpty Gathered -> [((Maybe Text, OpName), Unknown)]
-unknownOperators scope found =
+  -- | The configurations the build takes, whose imports alone can leave an
+  -- operator unknown, or 'Nothing' for every import.
+  Maybe (NonEmpty (HsModule GhcPs)) ->
+  -- | The scope.
+  Scope ->
+  -- | What the module's configurations use.
+  NonEmpty Gathered ->
+  [((Maybe Text, OpName), Unknown)]
+unknownOperators taken scope found =
   Map.toList (Map.fromList (mapMaybe unsettled (concatMap operatorsUsed found)))
   where
     unsettled (namespace, use@(qualifier, op)) =
       (use,) <$> case lookupFixity scope namespace qualifier op of
         Resolved _ _ -> Ambiguous <$> disagreement scope namespace qualifier op
-        Unresolved missing -> Just (NotRead missing)
+        Unresolved missing -> NotRead <$> NE.nonEmpty (NE.filter counts missing)
+    counts (ModuleChain (m :| _)) = maybe True (Set.member m) takenImports
+    takenImports =
+      Set.fromList . fmap importModule . moduleImports (fromBool True)
+        <$> taken
 
 -- | What the imports in scope bring a use in with, where they disagree, in
 -- the namespace that answers for it.

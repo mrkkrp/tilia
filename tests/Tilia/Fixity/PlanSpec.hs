@@ -2220,6 +2220,56 @@ withPlan plan = do
         unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
         unsettledThrough answer (InTerms, OpName "sort") `shouldBe` []
 
+    it "takes the branches the cpp-options of the build settle"
+      $ withFakeProject
+        [ ( "fake.cabal",
+            T.unlines
+              [ "cabal-version: 2.4",
+                "name: fake",
+                "version: 0.1.0.0",
+                "flag fast",
+                "  default: True",
+                "flag slow",
+                "  default: False",
+                "library",
+                "  exposed-modules: Settled",
+                "  hs-source-dirs: src",
+                "  default-language: Haskell2010",
+                "  if flag(fast)",
+                "    cpp-options: -DFAST",
+                "  if flag(slow)",
+                "    cpp-options: -DSLOW"
+              ]
+          ),
+          ( "src/Settled.hs",
+            T.unlines
+              [ "{-# LANGUAGE CPP #-}",
+                "module Settled ((<+>), (<->)) where",
+                "#ifdef FAST",
+                "infixl 6 <+>",
+                "#else",
+                "infixr 7 <+>",
+                "#endif",
+                "#ifdef SLOW",
+                "infixr 7 <->",
+                "#else",
+                "infixl 6 <->",
+                "#endif",
+                "(<+>), (<->) :: Int -> Int -> Int",
+                "a <+> b = a + b",
+                "a <-> b = a - b"
+              ]
+          )
+        ]
+      $ \rs ->
+        fixitiesOf rs "Settled"
+          `shouldReturn` Just
+            ( Map.fromList
+                [ ((InTerms, OpName "<+>"), Fixity LeftAssoc 6),
+                  ((InTerms, OpName "<->"), Fixity LeftAssoc 6)
+                ]
+            )
+
     it "leaves unsettled what one configuration declares and another does not"
       $ withFakeProject
         [ ( "src/Partly.hs",

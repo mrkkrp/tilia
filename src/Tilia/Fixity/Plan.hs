@@ -88,7 +88,7 @@ import Tilia.Fixity.Interface
 import Tilia.Fixity.PackageDb
 import Tilia.Memo (Flights, memoized, newFlights, newMemo)
 import Tilia.Parser
-import Tilia.Pragma (Defaults, effectiveExtensions)
+import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.Utils
   ( byteOrderMark,
     inParallel,
@@ -1217,7 +1217,7 @@ configurationsOf macros extensions modName unread text =
   where
     covering = whatParsed (coveringLeaves settled)
     each = whatParsed (branchLeaves settled)
-    settled = withoutRuledOut macros text
+    settled = withoutRuledOut (macros <> defaultsMacros extensions) text
     parsed leaf =
       including . summarize (hasImplicitPrelude extensions leaf) . pmModule
         <$> whatParsed (parseModule (ParserConfig extensions) named leaf)

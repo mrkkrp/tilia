@@ -39,7 +39,7 @@ import Data.Either (rights)
 import Data.Foldable (for_, toList)
 import Data.Generics.Schemes (listify)
 import Data.IORef
-import Data.List (nub, sortOn)
+import Data.List (nub, sortOn, stripPrefix)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -105,8 +105,9 @@ import System.FilePath
 import System.IO.Unsafe (unsafePerformIO)
 
 import Tilia.Cabal.Project (cabalFilesIn, startingDirectory)
+import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Pragma
-  ( Defaults,
+  ( Defaults (..),
     defaultsOf,
     editionExtensions,
     lookupEdition,
@@ -302,7 +303,13 @@ componentBranchesOf compiler flags ref cabalFile = do
               description
           Right
             <$> traverse
-              (componentBranch (takeDirectory cabalFile))
+              ( componentBranch
+                  (takeDirectory cabalFile)
+                  ( foldMap
+                      (definedBy . sectionInfo . ownSection)
+                      (packageBranches description)
+                  )
+              )
               (sectionsInForce valueOf description)
 
 -- | Read and parse a @.cabal@ file, or say why it cannot be, parsing it
@@ -388,18 +395,34 @@ compilerVersion =
   (simpleParsec . T.unpack . T.strip =<<)
     <$> readProgramOutput "ghc" ["--numeric-version"]
 
--- | One branch, with its directories resolved and its extensions settled.
-componentBranch :: FilePath -> ComponentSection -> IO ComponentBranch
-componentBranch root ComponentSection{..} = do
+-- | One branch, with its directories resolved and what it puts in force
+-- settled.
+componentBranch ::
+  -- | The directory of the package.
+  FilePath ->
+  -- | The macros the package's @cpp-options@ define in any branch.
+  Set Text ->
+  -- | The branch.
+  ComponentSection ->
+  IO ComponentBranch
+componentBranch root anywhere ComponentSection{..} = do
   dirs <- traverse (quietlyCanonical . (root </>)) (sourceDirsOf sectionInfo)
   pure
     ComponentBranch
       { componentDirs = concat dirs,
         componentModules = Set.fromList (fmap (uncurry joined) sectionModules),
         componentEntries = Set.fromList (fmap (uncurry joined) sectionEntries),
-        componentExtensions = extensionsInForce sectionInfo
+        componentExtensions =
+          (extensionsInForce sectionInfo)
+            { defaultsMacros =
+                mempty
+                  { macroDefined = here,
+                    macroUndefined = Set.difference anywhere here
+                  }
+            }
       }
   where
+    here = definedBy sectionInfo
     quietlyCanonical d =
       quietly [] $
         doesDirectoryExist d >>= \case
@@ -693,6 +716,14 @@ extensionsInForce bi =
     (mapMaybe extensionSwitch (usedExtensions bi))
   where
     edition = ghcLanguage (fromMaybe Cabal.Haskell98 (defaultLanguage bi))
+
+-- | The macros the @-D@ options among a component's @cpp-options@ define.
+definedBy :: BuildInfo -> Set Text
+definedBy bi =
+  Set.fromList
+    [ T.pack (takeWhile (/= '=') name)
+    | Just name@(_ : _) <- stripPrefix "-D" <$> cppOptions bi
+    ]
 
 -- | Does a component name a Safe Haskell mode among its extensions?
 namesSafeMode :: [Cabal.Extension] -> Bool
