@@ -167,6 +167,9 @@
   read only in the branches a build takes, and an operator of a branch no
   build takes is no longer declined where its import cannot be read.
   [PR 618].
+* Fixities are read from a module as cpp expands the macros it defines, so
+  one that stands for declarations or for a precedence no longer leaves the
+  module unread. [PR 618].
 
 ### Projects and tools
 

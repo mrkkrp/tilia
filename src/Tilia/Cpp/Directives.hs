@@ -390,20 +390,29 @@ untouched (Varied ranges) s = not (any reaches ranges)
     reaches (from, to) = spanStartLine s <= to && from <= spanEndLine s
 
 -- | One configuration for every branch of every conditional, and no more.
-branchLeaves :: Text -> Either CppError [Text]
-branchLeaves source = do
+branchLeaves ::
+  -- | What to make of a configuration for the parser.
+  (Text -> Text) ->
+  -- | The module.
+  Text ->
+  Either CppError [Text]
+branchLeaves readable source = do
   forest <- readConditionals source
-  pure (leavesOf forest (branchAssignments forest) source)
+  pure (leavesOf readable forest (branchAssignments forest) source)
 
 -- | Configurations enough for every branch of every conditional to be taken
 -- in one of them: the @k@-th takes the @k@-th branch of each, or its last
 -- where it has fewer, and a branch none of those takes is taken as in
 -- 'branchLeaves'.
-coveringLeaves :: Text -> Either CppError [Text]
-coveringLeaves source = do
+coveringLeaves ::
+  -- | What to make of a configuration for the parser.
+  (Text -> Text) ->
+  -- | The module.
+  Text ->
+  Either CppError [Text]
+coveringLeaves readable source = do
   forest <- readConditionals source
   let groups = allGroups forest
-      macros = macroLines source
       broad =
         [ (a, leaf)
         | k <- [0 .. maximum (1 : fmap gsCount groups) - 1],
@@ -420,13 +429,25 @@ coveringLeaves source = do
         | a <- branchAssignments forest,
           any (`Set.notMember` taken) (reachedBy forest (completed forest a))
         ]
-  pure (fmap (withoutOpaque macros . snd) broad <> leavesOf forest rest source)
+  pure
+    ( fmap (readable . snd) broad
+        <> leavesOf readable forest rest source
+    )
 
 -- | The distinct configurations of a module that the assignments select and
 -- the preprocessor could produce, leaving out those that end in @#error@.
-leavesOf :: [GroupSpec] -> [Assignment] -> Text -> [Text]
-leavesOf forest assignments source =
-  [ withoutOpaque macros leaf
+leavesOf ::
+  -- | What to make of a configuration for the parser.
+  (Text -> Text) ->
+  -- | The module's conditionals.
+  [GroupSpec] ->
+  -- | The assignments.
+  [Assignment] ->
+  -- | The module.
+  Text ->
+  [Text]
+leavesOf readable forest assignments source =
+  [ readable leaf
   | leaf <-
       distinct
         [ configurationOf forest a source
@@ -437,7 +458,6 @@ leavesOf forest assignments source =
   ]
   where
     distinct = Map.elems . Map.fromList . fmap (\t -> (t, t))
-    macros = macroLines source
 
 -- | The empty assignment, and then one for every branch of every
 -- conditional, which reaches the conditional and takes the branch.
