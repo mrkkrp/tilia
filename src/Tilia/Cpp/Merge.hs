@@ -30,6 +30,7 @@ import Data.Maybe
   ( catMaybes,
     fromMaybe,
     isJust,
+    isNothing,
     listToMaybe,
     mapMaybe,
     maybeToList,
@@ -352,11 +353,14 @@ merge written conditionals guards varied settledOthers = go Broken
         -- The separator every configuration leads what they disagree over
         -- with, in the indentation it begins, after the break they share, on
         -- its other side at the end of the line before them where one of
-        -- them has nothing there.
+        -- them has nothing there, which none does where all print first
+        -- what was written at the same point.
         separatorAhead opening ss2 = do
           heads <- traverse ledBySeparator ss2
           (a, _) : others <- Just heads
           guard (all ((== a) . fst) others)
+          r : rs <- Just (fmap (printedFirstAt . mconcat . snd) heads)
+          guard (isNothing r || any (/= r) rs)
           (front, b) <- unsnoc opening
           guard (onlyBreaks b)
           let d = disagreement (fmap snd heads)
@@ -849,6 +853,19 @@ leadingAlternatives d = case filter (not . onlySpacing) (spineAt Flat d) of
   DCppChoice _ bs e : _ -> Just (e : fmap snd bs)
   x : _ | Just (_, y) <- unwrap x -> leadingAlternatives y
   _ -> Nothing
+
+-- | Where the innermost region holding the text this document, laid out
+-- flat, prints before anything else begins.
+printedFirstAt :: Doc -> Maybe Span
+printedFirstAt = go Nothing
+  where
+    go within d = case filter (not . onlySpacing) (spineAt Flat d) of
+      DText _ : _ -> startOf <$> within
+      x : _ | Just (w, y) <- unwrap x -> go (located w <|> within) y
+      _ -> Nothing
+    located = \case
+      WLocated s -> Just s
+      _ -> Nothing
 
 -- | A region's span, stretched over the span it prints first, which the
 -- Haddock of a constructor, a field or an argument is, written above or

@@ -211,6 +211,9 @@ syntheticSubjects =
               ]
             | n <- numbers 24
             ]
+          <> ["chained :: [Int]", "chained ="]
+          <> ["  let x = " <> n <> " in x :" | n <- numbers 12]
+          <> ["#ifdef FLAG", "  0 :", "#endif", "  []"]
     nested =
       T.unlines
         [ "module Nested where",
