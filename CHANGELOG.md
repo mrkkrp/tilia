@@ -1,4 +1,4 @@
-## Unreleased
+## Tilia 0.2.0.1
 
 * Interface files of GHC 9.8 and older are read with the namespace of
   every name, as newer ones are, so an operator reached through one is no
