@@ -3,6 +3,9 @@
 * Interface files of GHC 9.8 and older are read with the namespace of
   every name, as newer ones are, so an operator reached through one is no
   longer declined. [PR 619](https://github.com/mrkkrp/tilia/pull/619).
+* A dependency's import of a module only the project's own libraries
+  hold is read from them, so the operators it brings in are no longer
+  declined. [PR 620](https://github.com/mrkkrp/tilia/pull/620).
 
 ## Tilia 0.2.0.0
 

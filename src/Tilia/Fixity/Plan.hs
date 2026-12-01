@@ -225,8 +225,14 @@ newResolverWith routes cache everything tarballs packageReader plan = do
               resolveModule (Set.insert key visiting) found
         where
           -- The first package to hold a module is named, so that the
-          -- module is read once however it is reached.
+          -- module is read once however it is reached. A module no package
+          -- of the plan holds is one of the project's own libraries, which
+          -- the plan builds its dependencies against.
           found = case local target of
+            Elsewhere package modName
+              | isNothing (heldBy package modName holding),
+                isNothing (heldBy package modName reexported) ->
+                  importable Nothing (package, modName)
             Elsewhere Nothing modName -> Elsewhere (holder modName) modName
             whereabouts -> whereabouts
           key = case found of
