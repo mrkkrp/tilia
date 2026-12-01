@@ -21,7 +21,7 @@ import Data.Text qualified as T
 import Test.Hspec
 
 import Tilia.Cabal.Plan (BuildPlan)
-import Tilia.Fixity (Fixities, Namespace (..), OpName (..))
+import Tilia.Fixity (Certain (..), Fixities, OpName (..))
 import Tilia.Fixity.HiFile
   ( HiExport (..),
     HiFile (..),
@@ -29,9 +29,13 @@ import Tilia.Fixity.HiFile
     decodeHiFile,
     primopFixities,
   )
-import Tilia.Fixity.Interface (Interface (..), fromHiFile, parseInterface)
+import Tilia.Fixity.Interface
+  ( Interface (..),
+    fromHiFile,
+    parseInterface,
+    showIface,
+  )
 import Tilia.Fixity.PackageDb (readInstalledPackages)
-import Tilia.Process (readProgramOutput)
 import Tilia.TestUtils (fingerprint)
 import Tilia.Utils (inParallel)
 import Tilia.WithProjectPlan
@@ -86,9 +90,7 @@ withPlan plan = do
         Just hi
           | Right d <- fromHiFile m hi,
             not (Set.null (offered declared m d)) || passesOver hi || sampled m -> do
-              shown <-
-                maybe Nothing (parseInterface m)
-                  <$> readProgramOutput "ghc" ["--show-iface", path]
+              shown <- (parseInterface m =<<) <$> showIface path
               let found = case shown of
                     Nothing -> [(m, "ghc --show-iface gave nothing to compare")]
                     Just s -> [(m, x) | x <- disagreements declared m d s]
@@ -114,10 +116,7 @@ sampled :: Text -> Bool
 sampled m = fingerprint (T.unpack m) `mod` 8 == 0
 
 -- | Where a direct reading and the text disagree about what fixities depend
--- on, beyond what the text cannot tell.
---
--- A fixity the text puts among terms may be among types all the same: the
--- text leaves out the declarations of the types GHC wires in.
+-- on.
 disagreements ::
   -- | The fixities each module declares, where they can be read.
   (Text -> Maybe Fixities) ->
@@ -129,20 +128,16 @@ disagreements ::
   Interface ->
   [Text]
 disagreements declared m direct shown =
-  [ "fixities"
-  | not
-      ( inTypes (interfaceDeclares shown)
-          `Map.isSubmapOf` interfaceDeclares direct
-      )
-      || byOperator (interfaceDeclares direct)
-        /= byOperator (interfaceDeclares shown)
-  ]
+  ["fixities" | interfaceDeclares direct /= interfaceDeclares shown]
     <> [ "offered fixities"
        | offered declared m direct /= offered declared m shown
        ]
     <> ["members" | members direct /= members shown]
+    <> ["certain names" | certain direct /= certain shown]
   where
-    inTypes = Map.filterWithKey (\(namespace, _) _ -> namespace == InTypes)
+    certain i =
+      Set.filter ((`Set.member` withFixities) . snd) . certainNames
+        <$> interfaceExports i
     members i =
       Map.filter (not . Set.null) $
         Map.map
