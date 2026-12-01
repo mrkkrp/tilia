@@ -39,6 +39,7 @@ import GHC.LanguageExtensions.Type (Extension (..))
 import GHC.Parser.Header (toArgs)
 import GHC.Types.SrcLoc (mkRealSrcLoc, unLoc)
 
+import Tilia.Cpp.Macros (Macros)
 import Tilia.Utils (opensLineComment, tshow)
 
 -- | A compiler pragma, which is written as a block comment but is not one.
@@ -123,7 +124,7 @@ movesPositions extensions =
       | otherwise = t
 
 -- | What a component puts in force before the pragmas of a module: its
--- @default-language@ and its @default-extensions@.
+-- @default-language@, its @default-extensions@ and its @cpp-options@.
 data Defaults = Defaults
   { -- | What it turns on and off on top of its edition, in order, and on top
     -- of an edition the module names in its place.
@@ -131,7 +132,9 @@ data Defaults = Defaults
     -- | What its edition and those switches put in force, worked out once.
     defaultsInForce :: Set Extension,
     -- | Whether it names a Safe Haskell mode.
-    defaultsSafe :: Bool
+    defaultsSafe :: Bool,
+    -- | What its @cpp-options@ settle about the macros.
+    defaultsMacros :: Macros
   }
   deriving (Eq, Show)
 
@@ -145,7 +148,7 @@ defaultsOf ::
   [GHC.OnOff Extension] ->
   Defaults
 defaultsOf safe edition switches =
-  Defaults switches (foldl' switch edition switches) safe
+  Defaults switches (foldl' switch edition switches) safe mempty
 
 -- | The extensions an edition of the language puts in force, the
 -- compiler's default one where none is named.

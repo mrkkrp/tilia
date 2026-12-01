@@ -119,7 +119,12 @@ import Tilia.Parser
     pmGathered,
     pmModule,
   )
-import Tilia.Pragma (defaultsOf, effectiveExtensions, movesPositions)
+import Tilia.Pragma
+  ( Defaults (..),
+    defaultsOf,
+    effectiveExtensions,
+    movesPositions,
+  )
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
 import Tilia.Settings
   ( Settings (..),
@@ -566,7 +571,7 @@ formatTurnedOn session path source = runExceptT $ do
             rcExtensions = extensions,
             rcSettings = settings
           }
-      renderConfigFor extensions parsed = do
+      renderConfigFor extensions taken parsed = do
         let implicitPrelude =
               fromBool (Set.member ImplicitPrelude extensions)
         scope <-
@@ -588,9 +593,14 @@ formatTurnedOn session path source = runExceptT $ do
             atomicModifyIORef'
               ref
               (\m -> (Map.insertWith (\_ old -> old) path told m, ()))
-        case unknownOperators scope (fmap pmGathered parsed) of
+        let unknownAmong configurations =
+              unknownOperators configurations scope (fmap pmGathered parsed)
+            unknown = case unknownAmong Nothing of
+              [] -> []
+              found -> maybe found (unknownAmong . Just . fmap pmModule) taken
+        case unknown of
           [] -> pure (renderConfigWith extensions){rcScope = Just scope}
-          unknown -> throwE (UnknownFixity path unknown)
+          _ -> throwE (UnknownFixity path unknown)
       formatting (extensions, cpp) already text
         | isTrue cpp = do
             render <- case everyBranch
@@ -603,7 +613,17 @@ formatTurnedOn session path source = runExceptT $ do
                 traverse_
                   (throwE . uncurry (ContextBeforeHaddock path))
                   (contextBeforeHaddock text branches)
-                renderConfigFor extensions branches
+                renderConfigFor
+                  extensions
+                  ( everyBranch
+                      config
+                      path
+                      ( withoutRuledOut
+                          (sessionMacros session <> defaultsMacros package)
+                          text
+                      )
+                  )
+                  branches
             printed <-
               orElse
                 (CppUnsupported path)
@@ -616,7 +636,7 @@ formatTurnedOn session path source = runExceptT $ do
                 pure
                 already
             traverse_ misplaced (misplacedMagicComment text (pure parsed))
-            render <- renderConfigFor extensions (pure parsed)
+            render <- renderConfigFor extensions Nothing (pure parsed)
             pure (printDoc settings (renderModule render parsed), Just parsed)
   let inForce@(extensions, _) = extensionsAndCpp source
   when (movesPositions extensions source) $

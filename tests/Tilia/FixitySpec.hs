@@ -370,6 +370,7 @@ spec = do
 
     it "lets a file be formatted when no unread module could have declared it" $
       unknownOperators
+        Nothing
         (scopeKnowing [("Opaque", ["<+>"])] usesUnknown)
         (pure (pmGathered (parsed usesUnknown)))
         `shouldBe` []
@@ -420,6 +421,7 @@ spec = do
 
     it "lets a file be formatted that uses what it defines itself" $
       unknownOperators
+        Nothing
         (fullScope definesItsOwn)
         (pure (pmGathered (parsed definesItsOwn)))
         `shouldBe` []
@@ -556,7 +558,7 @@ spec = do
                   m -> knowingExports m
               )
               (pure (pmModule (parsed source)))
-       in unknownOperators scope (pure (pmGathered (parsed source)))
+       in unknownOperators Nothing scope (pure (pmGathered (parsed source)))
             `shouldBe` []
 
   describe "a use a local binding captures" $ do
@@ -1398,6 +1400,7 @@ unsettledIn :: Text -> [((Maybe Text, OpName), Unknown)]
 unsettledIn src =
   let p = parsed src
    in unknownOperators
+        Nothing
         ( resolveScope
             (Is #implicitPrelude)
             (knowingExports . snd)
@@ -1447,6 +1450,7 @@ unsettledAboutPrelude ::
 unsettledAboutPrelude implicitPrelude src =
   let p = parsed src
    in unknownOperators
+        Nothing
         ( resolveScope
             implicitPrelude
             (disagreeingAboutPrelude . snd)

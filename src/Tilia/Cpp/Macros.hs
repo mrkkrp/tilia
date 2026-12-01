@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Inferences regarding CPP macros that we can make based on the build
--- plan and on the answers a configuration gives.
+-- plan, a component's @cpp-options@ and the answers a configuration gives.
 module Tilia.Cpp.Macros
   ( Macros (..),
     guardHolds,
@@ -34,12 +34,14 @@ data Macros = Macros
     -- | The numbers that @__GLASGOW_HASKELL__@ and its patch levels expand
     -- to, from the build plan.
     macroExactNumbers :: Map Text Integer,
-    -- | The macros known to be defined as implied by the answers that reach
-    -- a configuration.
+    -- | The macros known to be defined, by a component's @cpp-options@ or
+    -- as implied by the answers that reach a configuration.
     macroDefined :: Set Text,
     -- | The macros known not to be defined: from the build plan, those of
-    -- the compilers other than the one it is for, like @__MHS__@, and
-    -- otherwise implied by the answers that reach a configuration.
+    -- the compilers other than the one it is for, like @__MHS__@, from a
+    -- component's @cpp-options@, those its package defines only where the
+    -- build does not take them, and otherwise implied by the answers that
+    -- reach a configuration.
     macroUndefined :: Set Text,
     -- | Every package the build plan holds, at however many versions, as
     -- their version macros spell them: the @VERSION_@ and @MIN_VERSION_@

@@ -161,6 +161,12 @@
 * A `module X` export hands on the operators of a module imported
   qualified as `X` that another import of it brings in unqualified, as GHC
   does, rather than leaving them as `infixl 9`. [PR 605].
+* A conditional on a macro that a component's `cpp-options` define is
+  settled by the flags the build plan gives, a macro they define only under
+  a condition the plan rules out being undefined. An imported module is
+  read only in the branches a build takes, and an operator of a branch no
+  build takes is no longer declined where its import cannot be read.
+  [PR 618].
 
 ### Projects and tools
 
@@ -318,6 +324,7 @@
 [PR 608]: https://github.com/mrkkrp/tilia/pull/608
 [PR 612]: https://github.com/mrkkrp/tilia/pull/612
 [PR 615]: https://github.com/mrkkrp/tilia/pull/615
+[PR 618]: https://github.com/mrkkrp/tilia/pull/618
 
 ## Tilia 0.1.4.0
 

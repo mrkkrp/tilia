@@ -87,6 +87,10 @@ spec = describe "formatting what an editor holds" $ do
         "module Uses where\nimport Nowhere\nx=a <?> b\n"
         `shouldReturn` CameDeclined 24
 
+  it "does not decline an operator a branch its flags rule out cannot read" $
+    withProjectHolding [("fake.cabal", flagged)] $ \buffer ->
+      buffer ("src" </> "Uses.hs") flaggedOff `shouldReturn` CameOut
+
   it "takes fixities for a buffer whose branches do not parse together" $
     withProject $ \buffer ->
       buffer ("src" </> "Checks.hs") alternatives `shouldReturn` CameOut
@@ -374,6 +378,44 @@ versioned =
       "module Uses where",
       "",
       "#if MIN_VERSION_fake(1,0,0)",
+      "import Nowhere",
+      "",
+      "x = a <?> b",
+      "#else",
+      "import Ops",
+      "",
+      "x = a <+> b",
+      "#endif"
+    ]
+
+-- | The package of 'withProject', with @FAST@ defined under a flag that is
+-- off.
+flagged :: Text
+flagged =
+  T.unlines
+    [ "cabal-version: 2.4",
+      "name: fake",
+      "version: 0.1.0.0",
+      "flag fast",
+      "  default: False",
+      "library",
+      "  exposed-modules: Ops, Marked, Uses",
+      "  hs-source-dirs: src",
+      "  default-language: Haskell2010",
+      "  if flag(fast)",
+      "    cpp-options: -DFAST"
+    ]
+
+-- | A module with a branch behind @FAST@, which uses an operator from a
+-- module that cannot be read.
+flaggedOff :: Text
+flaggedOff =
+  T.unlines
+    [ "{-# LANGUAGE CPP #-}",
+      "",
+      "module Uses where",
+      "",
+      "#ifdef FAST",
       "import Nowhere",
       "",
       "x = a <?> b",

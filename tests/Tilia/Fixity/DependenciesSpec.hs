@@ -324,5 +324,5 @@ unsettledIn resolver (path, hsModule) = do
         <> " "
         <> show why
     | ((qualifier, op), why) <-
-        unknownOperators scope (pure (gathered hsModule))
+        unknownOperators Nothing scope (pure (gathered hsModule))
     ]
