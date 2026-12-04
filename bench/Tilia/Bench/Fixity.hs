@@ -11,9 +11,7 @@ module Tilia.Bench.Fixity (withFixityBenchmarks) where
 import Control.DeepSeq (force)
 import Control.Exception (bracket_, evaluate)
 import Control.Monad (filterM, join, unless)
-import Crypto.Hash.SHA256 qualified as SHA256
 import Data.ByteString qualified as BS
-import Data.ByteString.Base16 qualified as B16
 import Data.Choice (pattern Do, pattern Don't)
 import Data.Either (rights)
 import Data.Foldable (find, for_)
@@ -21,7 +19,6 @@ import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Maybe (catMaybes, fromMaybe, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as T
 import Data.Traversable (for)
 import System.Directory
   ( createDirectoryIfMissing,
@@ -141,15 +138,11 @@ dependencies =
   ]
 
 -- | Set the benchmarks of fixity resolution up in a directory of their own,
--- run what is given on them and on a digest of the interfaces they decode,
--- which what decoding them allocates depends on, and remove the directory.
+-- run what is given on them, and remove the directory.
 --
 -- The directory's path is as long on every machine, since what reading the
 -- cache and the tarballs allocates depends on the length of their paths.
--- Setting them up leaves pinned data in the heap, which moves where the
--- collections fall in the benchmarks that run after it, so this goes after
--- the benchmarks of formatting.
-withFixityBenchmarks :: (([Benchmark], Text) -> IO a) -> IO (Either Text a)
+withFixityBenchmarks :: ([Benchmark] -> IO a) -> IO (Either Text a)
 withFixityBenchmarks use = case releases of
   Left problem -> pure (Left problem)
   Right (toResolve, held) -> do
@@ -175,8 +168,7 @@ corpusRelease name =
       HackageReleases names -> names
       _ -> []
 
--- | The benchmarks of fixity resolution, set up in the directory given, and
--- a digest of the interfaces they decode.
+-- | The benchmarks of fixity resolution, set up in the directory given.
 fixityBenchmarks ::
   -- | The directory to set them up in.
   FilePath ->
@@ -184,7 +176,7 @@ fixityBenchmarks ::
   [String] ->
   -- | The releases the plan holds besides them.
   [String] ->
-  IO (Either Text ([Benchmark], Text))
+  IO (Either Text [Benchmark])
 fixityBenchmarks dir toResolve held = do
   corpus <- (</> corpusName hackagePackages) <$> corpusCache
   let releases = toResolve <> held
@@ -230,14 +222,11 @@ fixityBenchmarks dir toResolve held = do
           [ Benchmark Resolve (T.pack release) (reading none modules),
             Benchmark Recall (T.pack release) recalling
           ]
-      pure $
-        Right
-          ( concat packages
-              <> [ Benchmark Decode name (decoding files)
-                 | (name, files) <- interfaces
-                 ],
-            digestOf interfaces
-          )
+      pure . Right $
+        concat packages
+          <> [ Benchmark Decode name (decoding files)
+             | (name, files) <- interfaces
+             ]
   where
     decoding files = do
       fresh <- evaluate (force [(m, BS.copy bytes) | (m, bytes) <- files])
@@ -270,15 +259,3 @@ interfacesOf names = do
       found <- filterM doesFileExist [dir </> file | dir <- ipImportDirs p]
       for (listToMaybe found) (fmap ((,) m) . BS.readFile)
     pure (ipName p <> "-" <> ipVersion p, catMaybes files)
-
--- | A digest of the names and sizes of interfaces, which what decoding them
--- costs depends on: two builds of a compiler can differ in a fingerprint
--- written in one, which costs nothing more to decode.
-digestOf :: [(Text, [(Text, BS.ByteString)])] -> Text
-digestOf interfaces =
-  T.take 16 . T.decodeUtf8 . B16.encode . SHA256.hash . T.encodeUtf8 $
-    T.unlines
-      [ T.unwords [name, m, T.pack (show (BS.length bytes))]
-      | (name, files) <- interfaces,
-        (m, bytes) <- files
-      ]

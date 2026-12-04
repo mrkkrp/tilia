@@ -97,7 +97,7 @@ modules made to stress one part of the formatter each. They also work out
 fixities the ways a run does: they read every module of a dozen packages of
 the corpus out of their tarballs, as a run with a cold cache does, read the
 same out of a cache, as a warm run does, and decode the interfaces of a few
-packages the compiler ships with. They take about 45 seconds:
+packages the compiler ships with. They take about 40 seconds:
 
 ```console
 $ cabal bench
@@ -106,13 +106,13 @@ $ cabal bench
 What each benchmark allocates and the instructions it retires are the same
 from one run to the next to a hundredth of a percent, however busy the
 machine is, so they are kept in `bench/bench.record` and checked like the
-corpus is. The run fails where a benchmark allocates or retires 0.5% more
-or less than the record says, or where all the benchmarks of a stage
-together do 0.05% more or less. Update the record like this, and review the
-change to it like any other:
+corpus is, with [Lynceus][lynceus]. The run fails where a benchmark
+allocates or retires 0.5% more or less than the record says, or where all
+the benchmarks of a stage together do 0.05% more or less. Update the record
+like this, and review the change to it like any other:
 
 ```console
-$ TILIA_BENCH_ACCEPT=1 cabal bench
+$ LYNCEUS_ACCEPT=1 cabal bench
 ```
 
 What is allocated depends on the compiler, so the record is made with the
@@ -120,16 +120,15 @@ base compiler, and CI checks it there. The instructions depend on the
 processor as well, so they are checked only on the processor the record
 names, where Linux lets a process count them; elsewhere the run says so and
 checks the rest. What decoding the interfaces costs depends on what they
-hold, which can differ between builds of one compiler, so the record keeps a
-digest of their names and sizes, and decoding is checked only where it
-matches; the bytes alone differ between two builds in fingerprints that cost
-nothing to decode. The benchmarks run with `-A1g -O1g -C1000`, in about 1.2
-GiB, so that few collections fall inside one, and no major one or context
-switch: the collector's own instructions depend on where in the work it
-runs, which any change to what is allocated moves, and a major collection or
-a context switch makes the counts depend on the rest of the heap and on the
-clock. The benchmarks of one module or package run on their own with
-`--match`, and updating the record then changes only their lines:
+hold, which can differ between builds of one compiler, so the record holds
+for the compiler of the development shell, which CI uses as well. The
+benchmarks run with `-A1g -O1g -C1000`, in about 1.2 GiB, so that few
+collections fall inside one, and no major one or context switch: the
+collector's own instructions depend on where in the work it runs, which any
+change to what is allocated moves, and a major collection or a context
+switch makes the counts depend on the rest of the heap and on the clock. The
+benchmarks of one module or package run on their own with `--match`, and
+updating the record then changes only their lines:
 
 ```console
 $ cabal bench --benchmark-options='--match QuickCheck'
@@ -231,6 +230,8 @@ To switch to another version of `ghc-lib-parser`:
    `ghc-lib-parser` that read them, but what it learned about dependencies
    is kept regardless of it. If the new parser reads the sources of
    dependencies differently, bump `formatVersion` in `Tilia.Fixity.Cache`.
-7. Record the benchmarks again with `TILIA_BENCH_ACCEPT=1 cabal bench`,
+7. Record the benchmarks again with `LYNCEUS_ACCEPT=1 cabal bench`,
    since parsing takes a share of what they cost.
 8. Update `CHANGELOG.md`.
+
+[lynceus]: https://github.com/mrkkrp/lynceus
