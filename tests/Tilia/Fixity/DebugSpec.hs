@@ -34,7 +34,7 @@ spec = do
       notesFor
         [("Prelude", Just []), ("Data.Map", Just [("!", infixl' 9)])]
         "import Data.Map\n"
-        >>= (`shouldContain'` "· Data.Map: 1 operator")
+        >>= (`shouldContain'` "· Data.Map: 1 fixity")
 
     it "says so when a module could not be read" $
       notesFor [("Prelude", Just [])] "import Criterion.Main\n"
@@ -44,11 +44,11 @@ spec = do
       notesFor
         [("Prelude", Just []), ("Data.Map", Just [])]
         "import qualified Data.Map as M\n"
-        >>= (`shouldContain'` "· Data.Map qualified as M: 0 operators")
+        >>= (`shouldContain'` "· Data.Map qualified as M: 0 fixities")
 
     it "names the Prelude, which nobody wrote but everybody imports" $
       notesFor [("Prelude", Just [("+", infixl' 6)])] "f = 1\n"
-        >>= (`shouldContain'` "· Prelude: 1 operator")
+        >>= (`shouldContain'` "· Prelude: 1 fixity")
 
   describe "what became of each operator" $ do
     it "names the import that carried the fixity" $
@@ -162,7 +162,7 @@ spec = do
     it "says where reading an import read in part stopped" $
       notesAgainst readInPart "import Servant.Foreign\nf a b = a :> b\n"
         >>= ( `mentions`
-                "Servant.Foreign: 1 operator, incomplete at Data.Vault.Lazy \
+                "Servant.Foreign: 1 fixity, incomplete at Data.Vault.Lazy \
                 \(via Servant.API → Servant.API.Vault) and \
                 \Servant.Foreign.Internal"
             )
