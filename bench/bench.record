@@ -1,125 +1,113 @@
-# What each benchmark costs, as far as that does not depend on how
-# busy the machine is. `cabal bench` checks it, and
-# `TILIA_BENCH_ACCEPT=1 cabal bench` writes it again.
+# The benchmark record. Run with LYNCEUS_ACCEPT=1 to overwrite.
 #
 # compiler    The compiler the benchmarks were built with, which what
 #             they allocate depends on.
 # processor   The processor the instructions were counted on, which
 #             how many there are depends on, or none.
-# interfaces  A digest of the names and sizes of the interfaces the
-#             decode stage reads, which what decoding them costs
-#             depends on.
 #
 # Every other line is a benchmark:
 #
-# stage         What it measures: formatting a module (format),
-#               checking what that printed as --check-ast does
-#               (check), reading what every module of a package
-#               establishes out of its tarball with no cache
-#               (resolve), the same out of a cache an earlier reading
-#               filled (recall), or decoding every interface of a
-#               package the compiler ships with (decode).
+# group         The group of the benchmark.
 # allocated     The bytes it allocates.
 # instructions  The instructions it retires in user space, or - where
 #               they were not counted.
-# benchmark     The module or the package it measures that on.
+# benchmark     The name of the benchmark.
 
 compiler ghc 9.14.1
 processor AMD Ryzen AI 9 HX 370 w/ Radeon 890M
-interfaces 78bbcc544104eadc
 
-# stage      allocated  instructions  benchmark
-check        254588800     528168361  Agda-2.8.0/src/full/Agda/Syntax/Translation/ConcreteToAbstract.hs
-check        401338832     832352588  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
-check        233268080     409093689  aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
-check        136216504     230611817  blaze-html-0.9.2.0/src/Text/Blaze/Html5/Attributes.hs
-check         61331744     123721540  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Alt.hs
-check         80779776     163205330  distributed-process-0.7.8/src/Control/Distributed/Process/Node.hs
-check        123095880     257288707  esqueleto-3.6.0.3/test/PostgreSQL/Test.hs
-check        475671464     829248685  haxl-2.5.1.1/Haxl/Core/Monad.hs
-check        209083664     435188710  idris-1.3.4/src/Idris/Elab/Term.hs
-check        304495584     502614703  lifted-base-0.2.3.12/Control/Exception/Lifted.hs
-check         57385680     120745569  megaparsec-9.8.1/Text/Megaparsec/Internal.hs
-check         79500536     169491544  optparse-applicative-0.19.0.0/tests/test.hs
-check         49165200      84796972  pandoc-3.10.2/src/Text/Pandoc/Class/PandocPure.hs
-check        152918304     321435678  pandoc-3.10.2/src/Text/Pandoc/Readers/Markdown.hs
-check        205986968     418130403  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint/Output.hs
-check        175855688     353849309  purescript-0.15.15/src/Language/PureScript/Errors.hs
-check         84359232     172617233  purescript-0.15.15/src/Language/PureScript/TypeChecker/Types.hs
-check         70030424     130695826  recursion-schemes-5.2.3/src/Data/Functor/Foldable.hs
-check         85224024     169625673  servant-server-0.20.3.0/src/Servant/Server/Internal.hs
-check         93102784     176519529  swagger2-2.9.1/src/Data/Swagger/Internal.hs
-check        100098360     184880617  text-2.1.4/tests/Tests/Properties/Folds.hs
-check         59670672     125299817  time-1.16.0.1/test/main/Test/Format/ParseTime.hs
-check         65273104     130847465  tls-2.4.3/Network/TLS/Extension.hs
-check        271965848     519484857  unpacked-containers-0/src/Map/Internal.hs
-check        399175152     686881814  vector-0.13.2.0/src/Data/Vector/Generic.hs
-check         66363704     134927912  xmonad-0.18.1/src/XMonad/Operations.hs
-decode        25753416      42450786  base-4.22.0.0
-decode         6156104       7432493  bytestring-0.12.2.0
-decode         9584944      11755410  containers-0.8
-decode        60043768      76247508  ghc-internal-9.1401.0
-decode         4944480       9246885  template-haskell-2.24.0.0
-decode         6421312       6898984  text-2.1.3
-format       517282840     979863575  Agda-2.8.0/src/full/Agda/Syntax/Translation/ConcreteToAbstract.hs
-format      2282236040    4583795342  QuickCheck-2.18.0.0/src/Test/QuickCheck/Arbitrary.hs
-format       786976240    1487532094  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
-format       311409704     607226277  aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
-format       310628304     606336319  alternative/aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
-format       160387944     303305078  alternative/servant-server-0.20.3.0/src/Servant/Server/Internal.hs
-format       161542304     301184104  alternative/swagger2-2.9.1/src/Data/Swagger/Internal.hs
-format       171295896     288703801  blaze-html-0.9.2.0/src/Text/Blaze/Html5/Attributes.hs
-format       107664504     203525750  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Alt.hs
-format       155638976     296444294  distributed-process-0.7.8/src/Control/Distributed/Process/Node.hs
-format       274004072     521688947  esqueleto-3.6.0.3/test/PostgreSQL/Test.hs
-format       633172144    1274745859  haxl-2.5.1.1/Haxl/Core/Monad.hs
-format       440627536     828298594  idris-1.3.4/src/Idris/Elab/Term.hs
-format       956695216    1941906876  lens-5.3.6/src/Control/Lens/Wrapped.hs
-format       326605240     614994353  lifted-base-0.2.3.12/Control/Exception/Lifted.hs
-format       105168232     203565381  megaparsec-9.8.1/Text/Megaparsec/Internal.hs
-format       146567288     284391034  optparse-applicative-0.19.0.0/tests/test.hs
-format        60016712     120100577  pandoc-3.10.2/src/Text/Pandoc/Class/PandocPure.hs
-format       325412304     613414153  pandoc-3.10.2/src/Text/Pandoc/Readers/Markdown.hs
-format       411731912     779111147  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint/Output.hs
-format       336907824     643014170  purescript-0.15.15/src/Language/PureScript/Errors.hs
-format       151346376     291441324  purescript-0.15.15/src/Language/PureScript/TypeChecker/Types.hs
-format       118812328     214847485  recursion-schemes-5.2.3/src/Data/Functor/Foldable.hs
-format       159324112     300585560  servant-server-0.20.3.0/src/Servant/Server/Internal.hs
-format       159522968     299053553  swagger2-2.9.1/src/Data/Swagger/Internal.hs
-format       626104320    1160340927  synthetic/comments
-format       155207200     362470494  synthetic/conditionals
-format        98980504     202398480  synthetic/imports
-format        21443464      56601844  synthetic/long-line
-format       104686824     236248009  synthetic/nesting
-format       785958808    1486258466  text-2.1.4/src/Data/Text/Internal/Fusion/CaseMapping.hs
-format       188147552     403660684  text-2.1.4/tests/Tests/Properties/Folds.hs
-format       124015640     236998344  time-1.16.0.1/test/main/Test/Format/ParseTime.hs
-format       115672288     219713431  tls-2.4.3/Network/TLS/Extension.hs
-format       834271864    1666508703  unordered-containers-0.2.21/Data/HashMap/Internal.hs
-format       462404904     839650950  unpacked-containers-0/src/Map/Internal.hs
-format       497988216     968757043  vector-0.13.2.0/src/Data/Vector/Generic.hs
-format       125479144     236359528  xmonad-0.18.1/src/XMonad/Operations.hs
-recall         4996488       9128245  aeson-2.3.1.0
-recall         2175128       4113046  conduit-1.3.6.1
-recall         1730200       2974512  free-5.2
-recall        10347240      22684091  lens-5.3.6
-recall         1799720       3300150  megaparsec-9.8.1
-recall         2144248       3844789  mtl-2.3.2
-recall         1333568       2518420  optics-0.4.2.1
-recall         1520104       3000442  pandoc-types-1.23.1.2
-recall         2328376       4174921  semigroupoids-6.0.2
-recall         3328784       5945517  servant-0.20.3.0
-recall         5099664       8333649  text-2.1.4
-recall         4032728       7330419  vector-0.13.2.0
-resolve     1554752216    2641519619  aeson-2.3.1.0
-resolve      408356456     655863600  conduit-1.3.6.1
-resolve      448579480     723306769  free-5.2
-resolve     1597623040    2801718686  lens-5.3.6
-resolve      195788160     316083578  megaparsec-9.8.1
-resolve      206779440     332698669  mtl-2.3.2
-resolve       56208336      86953086  optics-0.4.2.1
-resolve       71180232     113999073  pandoc-types-1.23.1.2
-resolve      123318872     200676955  semigroupoids-6.0.2
-resolve      194035808     309442132  servant-0.20.3.0
-resolve      971082104    1585636336  text-2.1.4
-resolve     1905658552    3134104503  vector-0.13.2.0
+# group      allocated  instructions  benchmark
+check        254871408     528573763  Agda-2.8.0/src/full/Agda/Syntax/Translation/ConcreteToAbstract.hs
+check        401801904     833371595  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
+check        233663120     410139266  aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
+check        136369192     230654430  blaze-html-0.9.2.0/src/Text/Blaze/Html5/Attributes.hs
+check         61401096     123758686  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Alt.hs
+check         80842792     163172709  distributed-process-0.7.8/src/Control/Distributed/Process/Node.hs
+check        123241544     257341663  esqueleto-3.6.0.3/test/PostgreSQL/Test.hs
+check        476192168     830783205  haxl-2.5.1.1/Haxl/Core/Monad.hs
+check        209287136     435645504  idris-1.3.4/src/Idris/Elab/Term.hs
+check        304830712     502998118  lifted-base-0.2.3.12/Control/Exception/Lifted.hs
+check         57450184     120676716  megaparsec-9.8.1/Text/Megaparsec/Internal.hs
+check         79593016     169491544  optparse-applicative-0.19.0.0/tests/test.hs
+check         49214984      85015076  pandoc-3.10.2/src/Text/Pandoc/Class/PandocPure.hs
+check        153076512     321435678  pandoc-3.10.2/src/Text/Pandoc/Readers/Markdown.hs
+check        206229712     418274701  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint/Output.hs
+check        176061816     353996025  purescript-0.15.15/src/Language/PureScript/Errors.hs
+check         84439512     172664728  purescript-0.15.15/src/Language/PureScript/TypeChecker/Types.hs
+check         70096312     130709017  recursion-schemes-5.2.3/src/Data/Functor/Foldable.hs
+check         85288456     169679938  servant-server-0.20.3.0/src/Servant/Server/Internal.hs
+check         93202344     176519529  swagger2-2.9.1/src/Data/Swagger/Internal.hs
+check        100216912     185355706  text-2.1.4/tests/Tests/Properties/Folds.hs
+check         59735312     125299817  time-1.16.0.1/test/main/Test/Format/ParseTime.hs
+check         65340576     130847465  tls-2.4.3/Network/TLS/Extension.hs
+check        272237632     519298075  unpacked-containers-0/src/Map/Internal.hs
+check        399625880     687813715  vector-0.13.2.0/src/Data/Vector/Generic.hs
+check         66423968     134927912  xmonad-0.18.1/src/XMonad/Operations.hs
+decode        25757008      42436880  base-4.22.0.0
+decode         6094216       7406427  bytestring-0.12.2.0
+decode         9529912      11730870  containers-0.8
+decode        59885112      76163516  ghc-internal-9.1401.0
+decode         4949608       9247916  template-haskell-2.24.0.0
+decode         6389112       6885590  text-2.1.3
+format       517438776     979291540  Agda-2.8.0/src/full/Agda/Syntax/Translation/ConcreteToAbstract.hs
+format      2283744712    4583288003  QuickCheck-2.18.0.0/src/Test/QuickCheck/Arbitrary.hs
+format       787594256    1486853847  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
+format       311855216     607502501  aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
+format       311054096     606712162  alternative/aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
+format       160478176     303125722  alternative/servant-server-0.20.3.0/src/Servant/Server/Internal.hs
+format       161684872     301184104  alternative/swagger2-2.9.1/src/Data/Swagger/Internal.hs
+format       171454728     288633843  blaze-html-0.9.2.0/src/Text/Blaze/Html5/Attributes.hs
+format       107703728     203374891  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Transformations/Alt.hs
+format       155675056     296294391  distributed-process-0.7.8/src/Control/Distributed/Process/Node.hs
+format       274116352     521357195  esqueleto-3.6.0.3/test/PostgreSQL/Test.hs
+format       633821896    1275031193  haxl-2.5.1.1/Haxl/Core/Monad.hs
+format       440853304     827848789  idris-1.3.4/src/Idris/Elab/Term.hs
+format       957848048    1941906876  lens-5.3.6/src/Control/Lens/Wrapped.hs
+format       326955832     615084994  lifted-base-0.2.3.12/Control/Exception/Lifted.hs
+format       105245456     203451487  megaparsec-9.8.1/Text/Megaparsec/Internal.hs
+format       146657656     284301583  optparse-applicative-0.19.0.0/tests/test.hs
+format        60044216     120115710  pandoc-3.10.2/src/Text/Pandoc/Class/PandocPure.hs
+format       325565800     612968625  pandoc-3.10.2/src/Text/Pandoc/Readers/Markdown.hs
+format       412005536     778641223  pandoc-3.10.2/src/Text/Pandoc/Writers/Powerpoint/Output.hs
+format       337131576     642866070  purescript-0.15.15/src/Language/PureScript/Errors.hs
+format       151398248     291392143  purescript-0.15.15/src/Language/PureScript/TypeChecker/Types.hs
+format       118883400     214720465  recursion-schemes-5.2.3/src/Data/Functor/Foldable.hs
+format       159428680     300442403  servant-server-0.20.3.0/src/Servant/Server/Internal.hs
+format       159668712     299053553  swagger2-2.9.1/src/Data/Swagger/Internal.hs
+format       626454912    1159256775  synthetic/comments
+format       155358344     362668673  synthetic/conditionals
+format        97910600     202576147  synthetic/imports
+format        21456872      56627701  synthetic/long-line
+format       104748792     235851506  synthetic/nesting
+format       786184264    1485641319  text-2.1.4/src/Data/Text/Internal/Fusion/CaseMapping.hs
+format       188310176     403776623  text-2.1.4/tests/Tests/Properties/Folds.hs
+format       124088248     236850248  time-1.16.0.1/test/main/Test/Format/ParseTime.hs
+format       115756176     219623246  tls-2.4.3/Network/TLS/Extension.hs
+format       835146440    1666732739  unordered-containers-0.2.21/Data/HashMap/Internal.hs
+format       462616000     838922209  unpacked-containers-0/src/Map/Internal.hs
+format       498485256     968757043  vector-0.13.2.0/src/Data/Vector/Generic.hs
+format       125525264     236135011  xmonad-0.18.1/src/XMonad/Operations.hs
+recall         4995824       9196370  aeson-2.3.1.0
+recall         2174136       4127647  conduit-1.3.6.1
+recall         1727608       2983335  free-5.2
+recall        10363168      22774485  lens-5.3.6
+recall         1799720       3315910  megaparsec-9.8.1
+recall         2142160       3849685  mtl-2.3.2
+recall         1330048       2521736  optics-0.4.2.1
+recall         1519800       3003813  pandoc-types-1.23.1.2
+recall         2325032       4185491  semigroupoids-6.0.2
+recall         3329768       6001710  servant-0.20.3.0
+recall         5099664       8391921  text-2.1.4
+recall         4032728       7371735  vector-0.13.2.0
+resolve     1556662728    2641909230  aeson-2.3.1.0
+resolve      408862208     655934612  conduit-1.3.6.1
+resolve      449151752     723452974  free-5.2
+resolve     1599579176    2802246186  lens-5.3.6
+resolve      196029352     316160352  megaparsec-9.8.1
+resolve      207023624     332737158  mtl-2.3.2
+resolve       56273952      86968555  optics-0.4.2.1
+resolve       71262976     113999073  pandoc-types-1.23.1.2
+resolve      123480232     200712274  semigroupoids-6.0.2
+resolve      194305528     309487536  servant-0.20.3.0
+resolve      972313256    1585436898  text-2.1.4
+resolve     1908028152    3134446436  vector-0.13.2.0
