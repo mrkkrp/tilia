@@ -69,9 +69,9 @@ data ImportNote = ImportNote
     noteAlias :: Maybe Text,
     -- | Whether it was imported qualified.
     noteQualified :: Bool,
-    -- | How many operators it was read for, or 'Nothing' when it could not
-    -- be read at all.
-    noteOperatorCount :: Maybe Int,
+    -- | How many fixities it brings in, or 'Nothing' when it could not be
+    -- read at all.
+    noteFixityCount :: Maybe Int,
     -- | Where reading it went before giving up, for each way that left some
     -- names unsettled, ending at the module that actually stopped it. Empty
     -- for an import that settles every name; a way is empty for one unread
@@ -135,7 +135,7 @@ fixityNotes implicitPrelude resolve scope configurations = do
                 then Nothing
                 else Just (importAlias i),
             noteQualified = importQualified i,
-            noteOperatorCount =
+            noteFixityCount =
               if readNothing
                 then Nothing
                 else Just (Set.size (Set.map snd (Map.keysSet fixities))),
@@ -210,11 +210,11 @@ aboutFile palette notes =
       named (noteModule i)
         <> qualification i
         <> ": "
-        <> case noteOperatorCount i of
+        <> case noteFixityCount i of
           Nothing -> "could not be read" <> stops ", stopped at " i
           Just n
-            | null (noteUnsettled i) -> operators n
-            | otherwise -> operators n <> ", incomplete" <> stops " at " i
+            | null (noteUnsettled i) -> fixities n
+            | otherwise -> fixities n <> ", incomplete" <> stops " at " i
 
     stops lead i = case mapMaybe nonEmpty (noteUnsettled i) of
       [] -> ""
@@ -277,6 +277,6 @@ aboutFile palette notes =
     named = paint palette Place
     operator = paint palette Operator
 
-    operators = \case
-      1 -> "1 operator"
-      n -> tshow n <> " operators"
+    fixities = \case
+      1 -> "1 fixity"
+      n -> tshow n <> " fixities"
