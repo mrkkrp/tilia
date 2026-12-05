@@ -12,8 +12,6 @@ module Tilia.Format
     formattingFailed,
     Session (..),
     AstCheck (..),
-    PlanSource (..),
-    planSourceFor,
     newSession,
     Compiled (..),
     compiledSession,
@@ -32,7 +30,6 @@ import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -43,6 +40,7 @@ import GHC.LanguageExtensions.Type (Extension (Cpp, ImplicitPrelude))
 import System.Directory (canonicalizePath)
 import System.FilePath ((</>))
 
+import Tilia.Cabal.Fetch (fetchUninstalled)
 import Tilia.Cabal.Package
   ( PackageProblem (..),
     PackageReader,
@@ -50,20 +48,15 @@ import Tilia.Cabal.Package
     newPackageReader,
   )
 import Tilia.Cabal.Plan
-  ( PlanComponent,
-    fetchUninstalled,
-    loadPlan,
-    macrosOf,
+  ( macrosOf,
     plannedCompiler,
     plannedFlags,
-    readGivenPlan,
     versionMacros,
   )
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
+import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target
-  ( Component,
-    TargetProblem,
-    componentInPlan,
+  ( TargetProblem,
     describeTargetProblem,
     packageFilesOf,
     projectModules,
@@ -108,7 +101,6 @@ import Tilia.MagicComments
     misplacedMagicComment,
     turnedOffThroughout,
   )
-import Tilia.Palette (Color (Operator, Place), Palette, paint)
 import Tilia.Parser
   ( ParseError,
     ParsedModule,
@@ -119,12 +111,7 @@ import Tilia.Parser
     pmGathered,
     pmModule,
   )
-import Tilia.Pragma
-  ( Defaults (..),
-    defaultsOf,
-    effectiveExtensions,
-    movesPositions,
-  )
+import Tilia.Pragma (defaultsOf, effectiveExtensions, movesPositions)
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
 import Tilia.Settings
   ( Settings (..),
@@ -134,14 +121,14 @@ import Tilia.Settings
     settingsFile,
   )
 import Tilia.Source (Written (..), linesOf)
+import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
+import Tilia.Terminal.Progress (ProgressCallbacks)
 import Tilia.Utils (collected, spellList, tshow)
 
 -- | Why a file could not be formatted.
 data FormatError
   = -- | No @cabal.project@ or @.cabal@ file above it.
     NoProject FilePath
-  | -- | A project, but no build plan we could read or produce, and why.
-    NoBuildPlan FilePath Text
   | -- | A project whose own modules could not be told, and why.
     NoOwnModules FilePath TargetProblem
   | -- | The project's @tilia.toml@ cannot be used, and why.
@@ -179,14 +166,12 @@ data FormatError
     Threw FilePath Text
 
 -- | Say what went wrong.
-describeFormatError :: Palette -> FormatError -> Text
-describeFormatError palette = \case
+describeFormatError :: Coloration -> FormatError -> Text
+describeFormatError coloration = \case
   NoProject path ->
     "no project above "
       <> file path
       <> ": expected a cabal.project or a .cabal file"
-  NoBuildPlan root reason ->
-    "no build plan for " <> file root <> ": " <> reason
   NoOwnModules root problem ->
     "cannot tell which modules the project in "
       <> file root
@@ -243,7 +228,7 @@ describeFormatError palette = \case
       <> T.intercalate ", and " (fmap saying (collected (fmap named unknown)))
     where
       named ((qualifier, op), why) =
-        (why, paint palette Operator (operatorSpelling qualifier op))
+        (why, paint coloration Operator (operatorSpelling qualifier op))
       saying (why, ops) =
         (if single then "the fixity of " else "the fixities of ")
           <> spellList ops
@@ -253,10 +238,10 @@ describeFormatError palette = \case
           single = length ops == 1
           because = case why of
             NotRead missing ->
-              "may be declared in " <> spellUnreadIn palette missing
+              "may be declared in " <> spellUnreadIn coloration missing
             Ambiguous offers ->
               (if single then "is " else "are ")
-                <> spellDisagreement palette offers
+                <> spellDisagreement coloration offers
   Unreadable path why -> "cannot read " <> file path <> ": " <> why
   Unwritable path why -> "cannot write " <> file path <> ": " <> why
   NotEquivalent path why ->
@@ -266,16 +251,15 @@ describeFormatError palette = \case
   Threw path why ->
     "formatting " <> file path <> " threw an exception: " <> why
   where
-    file = paint palette Place . T.pack
+    file = paint coloration Place . T.pack
     located t = case T.breakOn ":" t of
-      (where', rest) -> paint palette Place where' <> rest
+      (where', rest) -> paint coloration Place where' <> rest
 
 -- | The exit status a failure should leave behind, distinct for each error
 -- constructor.
 formatErrorExitCode :: FormatError -> Int
 formatErrorExitCode = \case
   NoProject{} -> 2
-  NoBuildPlan{} -> 3
   NoOwnModules{} -> 4
   InvalidSettings{} -> 5
   NoPackage _ problem -> case problem of
@@ -309,7 +293,6 @@ formatErrorExitCode = \case
 refused :: FormatError -> Bool
 refused = \case
   NoProject{} -> False
-  NoBuildPlan{} -> False
   NoOwnModules{} -> False
   InvalidSettings{} -> False
   NoPackage{} -> False
@@ -331,7 +314,6 @@ refused = \case
 formattingFailed :: FormatError -> Bool
 formattingFailed = \case
   NoProject{} -> False
-  NoBuildPlan{} -> False
   NoOwnModules{} -> False
   InvalidSettings{} -> False
   NoPackage{} -> False
@@ -391,27 +373,10 @@ astCheckFor :: Choice "checkAst" -> AstCheck
 astCheckFor checkAst =
   if isTrue checkAst then EachCppBranch else NoAstCheck
 
--- | Where a session's build plan comes from.
-data PlanSource
-  = -- | The project's own, solved again or fetched for with Cabal.
-    PlanFromCabal [PlanComponent]
-  | -- | A plan file trusted as up to date, so that we can avoid running
-    -- Cabal to solve it.
-    GivenPlan FilePath
-
--- | Where a session's build plan comes from: the plan file given, if any,
--- or else Cabal, solving for the components the action finds.
-planSourceFor :: Maybe FilePath -> IO [Component] -> IO PlanSource
-planSourceFor givenPlan components = case givenPlan of
-  Just plan -> pure (GivenPlan plan)
-  Nothing -> PlanFromCabal . mapMaybe componentInPlan <$> components
-
 -- | Settle everything that does not depend on the file being formatted.
 newSession ::
   -- | The project.
   ProjectRoot ->
-  -- | Where the build plan comes from.
-  PlanSource ->
   -- | Whether to read from and write to the cache.
   Choice "useCache" ->
   -- | Whether to download sources that are missing.
@@ -423,36 +388,34 @@ newSession ::
   -- | Record how every file's fixities were settled, to be read afterwards
   -- with 'fixityNotesOf'.
   Choice "debugFixity" ->
+  -- | Callbacks to report progress.
+  ProgressCallbacks ->
   IO (Either FormatError Session)
 newSession
   project
-  planSource
   caching
   downloading
   checkAst
   checkIdempotence
-  debugFixity = runExceptT $ do
+  debugFixity
+  progress = runExceptT $ do
     let root = prPath project
     (settings, packages, ownModules) <- fromProject project
-    (plan, routes) <- case planSource of
-      PlanFromCabal components -> do
-        plan <-
-          orElse (NoBuildPlan root)
-            =<< liftIO (loadPlan caching downloading components root)
-        pure (plan, [FromInterface, FromSource])
-      GivenPlan path -> do
-        plan <- orElse (NoBuildPlan root) =<< liftIO (readGivenPlan root path)
-        routes <-
-          if isTrue downloading
-            then
-              [FromInterface, FromSource]
-                <$ liftIO (fetchUninstalled caching root plan)
-            else pure [FromInterface]
-        pure (plan, routes)
+    plan <- liftIO (solvePlan caching downloading root packages progress)
+    when (isTrue downloading) $
+      liftIO (fetchUninstalled caching root plan progress)
     packageReader <-
       liftIO
         (newPackageReader (plannedCompiler plan) (plannedFlags plan) packages)
-    resolver <- liftIO (newResolverVia caching routes packageReader root plan)
+    resolver <-
+      liftIO
+        ( newResolverVia
+            caching
+            [FromInterface, FromSource]
+            packageReader
+            root
+            plan
+        )
     notes <-
       if isTrue debugFixity
         then Just <$> liftIO (newIORef Map.empty)
@@ -471,8 +434,8 @@ newSession
         }
 
 -- | What compiling a file's component establishes, which a session
--- otherwise works out with Cabal, the package database, and the sources of
--- dependencies.
+-- otherwise works out with a plan, the package database, and the sources
+-- of dependencies.
 data Compiled = Compiled
   { -- | The extensions the component puts in force, which an edition a
     -- module names adds to, as which of them its own edition brought is not
@@ -571,7 +534,7 @@ formatTurnedOn session path source = runExceptT $ do
             rcExtensions = extensions,
             rcSettings = settings
           }
-      renderConfigFor extensions taken parsed = do
+      renderConfigFor extensions parsed = do
         let implicitPrelude =
               fromBool (Set.member ImplicitPrelude extensions)
         scope <-
@@ -593,14 +556,9 @@ formatTurnedOn session path source = runExceptT $ do
             atomicModifyIORef'
               ref
               (\m -> (Map.insertWith (\_ old -> old) path told m, ()))
-        let unknownAmong configurations =
-              unknownOperators configurations scope (fmap pmGathered parsed)
-            unknown = case unknownAmong Nothing of
-              [] -> []
-              found -> maybe found (unknownAmong . Just . fmap pmModule) taken
-        case unknown of
+        case unknownOperators scope (fmap pmGathered parsed) of
           [] -> pure (renderConfigWith extensions){rcScope = Just scope}
-          _ -> throwE (UnknownFixity path unknown)
+          unknown -> throwE (UnknownFixity path unknown)
       formatting (extensions, cpp) already text
         | isTrue cpp = do
             render <- case everyBranch
@@ -613,17 +571,7 @@ formatTurnedOn session path source = runExceptT $ do
                 traverse_
                   (throwE . uncurry (ContextBeforeHaddock path))
                   (contextBeforeHaddock text branches)
-                renderConfigFor
-                  extensions
-                  ( everyBranch
-                      config
-                      path
-                      ( withoutRuledOut
-                          (sessionMacros session <> defaultsMacros package)
-                          text
-                      )
-                  )
-                  branches
+                renderConfigFor extensions branches
             printed <-
               orElse
                 (CppUnsupported path)
@@ -636,7 +584,7 @@ formatTurnedOn session path source = runExceptT $ do
                 pure
                 already
             traverse_ misplaced (misplacedMagicComment text (pure parsed))
-            render <- renderConfigFor extensions Nothing (pure parsed)
+            render <- renderConfigFor extensions (pure parsed)
             pure (printDoc settings (renderModule render parsed), Just parsed)
   let inForce@(extensions, _) = extensionsAndCpp source
   when (movesPositions extensions source) $

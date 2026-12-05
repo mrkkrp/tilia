@@ -12,7 +12,6 @@ module Tilia.Cabal.Target
     TargetProblem (..),
     describeTargetProblem,
     componentsOfTarget,
-    componentInPlan,
     filesOfComponents,
     packageFilesOf,
     projectModules,
@@ -56,7 +55,6 @@ import Tilia.Cabal.Package
     readPackageDescription,
     setupScript,
   )
-import Tilia.Cabal.Plan (PlanComponent (..))
 import Tilia.Cabal.Project
   ( Marker (..),
     ProjectRoot (..),
@@ -213,25 +211,6 @@ spellComponent c =
     <> spellKind (componentKind c)
     <> ":"
     <> componentName c
-
--- | How a build plan names this component, if it has an entry of its own.
---
--- A plan writes the main library as @lib@ and everything else, sub-libraries
--- among them, as its kind and name, which is not quite how a target is
--- written: see 'spellComponent'.
--- A setup script has an entry only when the build type is @Custom@, so a
--- plan is never expected to say anything about it.
-componentInPlan :: Component -> Maybe PlanComponent
-componentInPlan c = case componentKind c of
-  Setup -> Nothing
-  kind ->
-    Just
-      PlanComponent
-        { pcPackage = componentPackage c,
-          pcName = case kind of
-            Lib | componentName c == componentPackage c -> "lib"
-            _ -> spellKind kind <> ":" <> componentName c
-        }
 
 -- | Render 'Kind' the way it would be accepted on the command line.
 spellKind :: Kind -> Text

@@ -17,15 +17,10 @@ module Tilia.Fixity.Cache
     storeSummaries,
     cachedInstalled,
     storeInstalled,
-    cachedFutileSolve,
-    storeFutileSolve,
     cachedFutileFetch,
     storeFutileFetch,
-    cachedSolveTime,
-    storeSolveTime,
-    cachedPackageCache,
-    storePackageCache,
-    forgetPackageCache,
+    cachedPlan,
+    storePlan,
   )
 where
 
@@ -43,9 +38,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
-import Data.Time (UTCTime)
 import Data.Time.Format (defaultTimeLocale, formatTime)
-import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
 import System.Directory
   ( XdgDirectory (XdgCache),
     createDirectoryIfMissing,
@@ -80,7 +73,7 @@ newtype PlanToken = PlanToken Text
 
 -- | Bumped whenever cache format changes.
 formatVersion :: FilePath
-formatVersion = "v5"
+formatVersion = "v6"
 
 -- | Open, creating the directory if need be.
 --
@@ -238,8 +231,8 @@ storeSummaries cache key stamp summaries =
   writeAtomically (at cache (summariesFile key)) . T.unlines $
     readFrom stamp : renderSummaries summaries
 
--- | The first line of a remembered summary: what it was read from, and the
--- versions of Tilia and of the parser that read it.
+-- | The first line of a remembered summary or plan: what it was worked out
+-- from, and the versions of Tilia and of the parser that worked it out.
 readFrom :: Text -> Text
 readFrom stamp =
   T.unwords ["for", stamp, VERSION_tilia, VERSION_ghc_lib_parser]
@@ -439,7 +432,19 @@ cachedInstalled cache compiler = quietly Nothing $ do
           let (owned, more) = break (T.isPrefixOf "installed ") rest
               reexports = [(v, o) | ["reexport", v, o] <- fmap T.words owned]
               dirs = [T.unpack d | Just d <- fmap (T.stripPrefix "dir ") owned]
-           in (InstalledPackage name version modules reexports dirs :)
+              unit = mconcat [u | ["id", u] <- fmap T.words owned]
+              depends = [u | ["depends", u] <- fmap T.words owned]
+           in ( InstalledPackage
+                  { ipName = name,
+                    ipVersion = version,
+                    ipId = unit,
+                    ipDepends = depends,
+                    ipModules = modules,
+                    ipReexports = reexports,
+                    ipImportDirs = dirs
+                  }
+                  :
+              )
                 <$> installedFrom more
         _ -> Nothing
 
@@ -464,27 +469,17 @@ storeInstalled cache compiler found
     databases = installedDatabases found
     packageLines p =
       ("installed" : ipName p : ipVersion p : ipModules p)
-        : [["reexport", v, o] | (v, o) <- ipReexports p]
+        : [["id", ipId p] | not (T.null (ipId p))]
+          <> [["reexport", v, o] | (v, o) <- ipReexports p]
           <> [["dir", T.pack dir] | dir <- ipImportDirs p]
+          <> [["depends", unit] | unit <- ipDepends p]
 
 -- | When a package database last changed, as one field.
 stampOf :: FilePath -> IO Text
 stampOf path =
   T.pack . formatTime defaultTimeLocale "%s%Q" <$> getModificationTime path
 
--- | Whether asking @cabal@ to solve this plan again has already been tried
--- and left the plan exactly as before.
-cachedFutileSolve :: Cache -> IO Bool
-cachedFutileSolve cache =
-  isJust <$> readIfPresent (at cache (solvesFile cache)) (const ())
-
--- | Remember that solving again did not mend the plan.
-storeFutileSolve :: Cache -> IO ()
-storeFutileSolve cache =
-  writeAtomically (at cache (solvesFile cache)) ""
-
--- | The packages an earlier run was still short of after asking @cabal@ to
--- fetch them.
+-- | The packages an earlier run was still short of after fetching them.
 cachedFutileFetch :: Cache -> IO [Text]
 cachedFutileFetch cache =
   fromMaybe []
@@ -497,46 +492,36 @@ storeFutileFetch :: Cache -> [Text] -> IO ()
 storeFutileFetch cache =
   writeAtomically (at cache (fetchesFile cache)) . T.unlines
 
--- | When the project was last solved under this plan.
-cachedSolveTime :: Cache -> IO (Maybe UTCTime)
-cachedSolveTime cache =
-  join
-    <$> readIfPresent
-      (at cache (solveTimeFile cache))
-      (iso8601ParseM . T.unpack . T.strip)
-
--- | Remember when the project was solved under this plan.
-storeSolveTime :: Cache -> UTCTime -> IO ()
-storeSolveTime cache =
-  writeAtomically (at cache (solveTimeFile cache)) . T.pack . iso8601Show
-
--- | Where @cabal@ last said it keeps the sources it downloads for the
--- project in the directory given.
-cachedPackageCache :: Cache -> FilePath -> IO (Maybe FilePath)
-cachedPackageCache cache projectDir =
-  readIfPresent
-    (at cache (packageCacheFile cache projectDir))
-    (T.unpack . T.strip)
-
--- | Remember where @cabal@ keeps the sources it downloads for a project.
-storePackageCache ::
-  -- | Where to remember it.
+-- | The plan solved for a project before, as the lines it was rendered to,
+-- if it was solved from what the stamp stands for.
+cachedPlan ::
+  -- | Where to look.
   Cache ->
-  -- | The project's directory.
+  -- | The project, by its directory.
   FilePath ->
-  -- | Where @cabal@ keeps the sources.
-  FilePath ->
-  IO ()
-storePackageCache cache projectDir =
-  writeAtomically (at cache (packageCacheFile cache projectDir)) . T.pack
+  -- | What it was solved from.
+  Text ->
+  IO (Maybe [Text])
+cachedPlan cache project stamp =
+  fmap join . readIfPresent (at cache (planFile project)) $ \contents ->
+    case T.lines contents of
+      header : rest | header == readFrom stamp -> Just rest
+      _ -> Nothing
 
--- | Forget where @cabal@ said it keeps the sources it downloads for a
--- project.
-forgetPackageCache :: Cache -> FilePath -> IO ()
-forgetPackageCache cache projectDir =
-  traverse_
-    (quietly () . removeFile)
-    (at cache (packageCacheFile cache projectDir))
+-- | Remember the plan solved for a project, as lines, in place of one
+-- solved from what another stamp stood for.
+storePlan ::
+  -- | Where to write.
+  Cache ->
+  -- | The project, as 'cachedPlan' takes it.
+  FilePath ->
+  -- | What it was solved from, as 'cachedPlan' takes it.
+  Text ->
+  -- | The plan's lines.
+  [Text] ->
+  IO ()
+storePlan cache project stamp =
+  writeAtomically (at cache (planFile project)) . T.unlines . (readFrom stamp :)
 
 -- | Render a fixity declaration as fields.
 renderFixity :: ((Namespace, OpName), Fixity) -> [Text]
@@ -638,24 +623,13 @@ summariesFile key = ["summaries", key]
 installedFile :: Text -> [Text]
 installedFile compiler = ["installed", T.take 16 (sha256Of compiler)]
 
--- | The path of the mark that solving again did not widen the plan.
-solvesFile :: Cache -> [Text]
-solvesFile cache = ["solves", tokenOf cache]
+-- | The path of the plan solved for a project, given by its directory.
+planFile :: FilePath -> [Text]
+planFile project = ["plans", T.take 16 (sha256Of (T.pack project))]
 
 -- | The path of what fetching left missing.
 fetchesFile :: Cache -> [Text]
 fetchesFile cache = ["fetches", tokenOf cache]
-
--- | The path of when the project was last solved.
-solveTimeFile :: Cache -> [Text]
-solveTimeFile cache = ["solve-times", tokenOf cache]
-
--- | The path of the directory @cabal@ downloads a project's sources into.
-packageCacheFile :: Cache -> FilePath -> [Text]
-packageCacheFile cache projectDir =
-  [ "package-cache",
-    tokenOf cache <> "-" <> T.take 16 (sha256Of (T.pack projectDir))
-  ]
 
 -- | The token a cache is kept under.
 tokenOf :: Cache -> Text

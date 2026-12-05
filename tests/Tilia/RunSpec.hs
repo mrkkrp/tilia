@@ -15,8 +15,8 @@ import Data.Text.IO qualified as T
 import GHC.Clock (getMonotonicTime)
 import System.Directory (getModificationTime)
 import System.FilePath ((</>))
-import System.IO (Handle, IOMode (ReadWriteMode), withFile)
-import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
+import System.IO (Handle, IOMode (WriteMode), withFile)
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import Tilia.Cabal.Package (PackageProblem (..))
@@ -29,11 +29,22 @@ import Tilia.Fixity
     Unknown (..),
   )
 import Tilia.Format (FormatError (..), formatErrorExitCode, refused)
-import Tilia.Palette (Color (Bad), Palette (..), paletteFor)
 import Tilia.Parser (parseModule)
 import Tilia.Run
-import Tilia.TestUtils (defaultParserConfig, withEnvironment, withFiles)
-import Tilia.Utils (inParallel, lineWidth, visibleLength, wrapTo)
+import Tilia.Terminal (lineWidth, visibleLength, wrapTo)
+import Tilia.Terminal.Palette
+  ( Color (Bad),
+    Coloration (..),
+    Palette (..),
+    getPalette,
+  )
+import Tilia.TestUtils
+  ( defaultParserConfig,
+    withEnvironment,
+    withFiles,
+    withStreams,
+  )
+import Tilia.Utils (inParallel)
 
 spec :: Spec
 spec = do
@@ -53,12 +64,11 @@ spec = do
         [ Unreadable "A.hs" "no such file",
           NoPackage "A.hs" NoPackageFile,
           NoProject "A.hs",
-          NoBuildPlan "." "cabal said no",
           NotEquivalent "A.hs" "f = 1 became f = 2",
           NotIdempotent "A.hs" "line 12 differs",
           Threw "A.hs" "boom"
         ]
-        `shouldBe` [False, False, False, False, False, False, False]
+        `shouldBe` [False, False, False, False, False, False]
 
   describe "what became of a file" $ do
     it "counts a rewrite as a difference and nothing else" $
@@ -101,8 +111,7 @@ spec = do
     it "counts the files it formatted, indented, by extension" $
       reportOut
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", Unchanged), ("B.hs", Changed "a" "b")]
         )
         `shouldBe` "  [✓] Formatted 2 .hs files\n"
@@ -110,8 +119,7 @@ spec = do
     it "counts each extension on its own line, in a settled order" $
       reportOut
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [ ("C.hsig", Unchanged),
               ("A.hs", Unchanged),
               ("B.hs-boot", Unchanged)
@@ -124,20 +132,19 @@ spec = do
           ]
 
     it "says file rather than files when there is one" $
-      reportOut (inplaceReport Plain Plain [("A.hs", Unchanged)])
+      reportOut (inplaceReport (Palette Plain Plain) [("A.hs", Unchanged)])
         `shouldBe` "  [✓] Formatted 1 .hs file\n"
 
     it "counts neither a refusal nor a failure among the formatted" $
       reportOut
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", failure)]
         )
         `shouldBe` "  [✓] Formatted 1 .hs file\n"
 
     it "says nothing at all about a run with no files" $
-      inplaceReport Plain Plain [] `shouldBe` Report "" []
+      inplaceReport (Palette Plain Plain) [] `shouldBe` Report "" []
 
   describe "the files a run did not format" $ do
     let mixed =
@@ -147,28 +154,33 @@ spec = do
           ]
 
     it "tallies refusals and failures apart, and puts refusals first" $
-      filter (T.isInfixOf "] ") (reportErr (inplaceReport Plain Plain mixed))
+      filter
+        (T.isInfixOf "] ")
+        (reportErr (inplaceReport (Palette Plain Plain) mixed))
         `shouldBe` [ "  [=] Declined 1 .hs file",
                      "  [=] Declined 1 .hs-boot file",
                      "  [✗] Failed 1 .hs file"
                    ]
 
     it "gives a reason for every one of them" $
-      length (filter opensAReason (reportErr (inplaceReport Plain Plain mixed)))
+      length
+        ( filter
+            opensAReason
+            (reportErr (inplaceReport (Palette Plain Plain) mixed))
+        )
         `shouldBe` 3
 
     it "says what a file that would not settle did" $
       reportErr
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", Failed (NotIdempotent "A.hs" "line 12 differs"))]
         )
         `shouldSatisfy` any
           (T.isInfixOf "A.hs is not idempotent: line 12 differs")
 
     it "names the file in the reason, once" $
-      reportErr (inplaceReport Plain Plain mixed)
+      reportErr (inplaceReport (Palette Plain Plain) mixed)
         `shouldSatisfy` any (T.isInfixOf "cannot read a.hs: no such file")
 
     it "names a file once where one of its configurations does not parse" $
@@ -176,24 +188,27 @@ spec = do
         Right _ -> expectationFailure "x = ( parsed"
         Left e -> do
           let said =
-                flattened (inplaceReport Plain Plain [("A.hs", Declined why)])
+                flattened
+                  (inplaceReport (Palette Plain Plain) [("A.hs", Declined why)])
               why = CppUnsupported "A.hs" (ConfigurationNotParsed [] e)
           said `shouldSatisfy` T.isInfixOf "will not format A.hs:"
           T.count "A.hs" said `shouldBe` 1
 
     it "orders the reasons by file, not by arrival" $
-      reportErr (inplaceReport Plain Plain mixed)
-        `shouldBe` reportErr (inplaceReport Plain Plain (reverse mixed))
+      reportErr (inplaceReport (Palette Plain Plain) mixed)
+        `shouldBe` reportErr
+          (inplaceReport (Palette Plain Plain) (reverse mixed))
 
     it "opens every case with a bullet" $
-      filter opensAReason (reportErr (inplaceReport Plain Plain mixed))
+      filter
+        opensAReason
+        (reportErr (inplaceReport (Palette Plain Plain) mixed))
         `shouldSatisfy` all (T.isPrefixOf "    · ")
 
     it "lines a wrapped case up with the text of its bullet" $
       reportErr
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [ ( "A.hs",
                 Failed (Unreadable "A.hs" (T.replicate 20 "and more words "))
               )
@@ -206,15 +221,18 @@ spec = do
           _ -> False
 
     it "lays an unsettled operator at the door of the run, not of the module" $
-      flattened (inplaceReport Plain Plain [("A.hs", missing "Criterion.Main")])
+      flattened
+        ( inplaceReport
+            (Palette Plain Plain)
+            [("A.hs", missing "Criterion.Main")]
+        )
         `shouldSatisfy` T.isInfixOf
           "the fixity of <|> may be declared in Criterion.Main, which this run could not read"
 
     it "counts the modules when the answer could be in more than one" $
       flattened
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", missingIn ["Criterion.Main", "Test.Tasty"])]
         )
         `shouldSatisfy` T.isInfixOf
@@ -223,8 +241,7 @@ spec = do
     it "names the module reading stopped at, not only the import above it" $
       flattened
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [ ( "A.hs",
                 missingThrough
                   [ModuleChain ("Test.Hspec" :| ["Test.QuickCheck.Property"])]
@@ -236,15 +253,17 @@ spec = do
 
     it "gives one answer once however many operators share it" $
       flattened
-        (inplaceReport Plain Plain [("A.hs", missingTwice "Criterion.Main")])
+        ( inplaceReport
+            (Palette Plain Plain)
+            [("A.hs", missingTwice "Criterion.Main")]
+        )
         `shouldSatisfy` T.isInfixOf
           "the fixities of <|> and <+> may be declared in Criterion.Main, which this run could not read"
 
     it "puts a comma before the and once there are three of them" $
       flattened
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", missingAll ["<|>", "<+>", "<*>"] "Criterion.Main")]
         )
         `shouldSatisfy` T.isInfixOf
@@ -253,30 +272,28 @@ spec = do
     it "leaves a pair without one" $
       flattened
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", missingAll ["<|>", "<+>"] "Criterion.Main")]
         )
         `shouldSatisfy` T.isInfixOf
           "the fixities of <|> and <+> may be declared in"
 
     it "counts each answer's operators rather than the file's" $
-      flattened (inplaceReport Plain Plain [("A.hs", twoAnswers)])
+      flattened (inplaceReport (Palette Plain Plain) [("A.hs", twoAnswers)])
         `shouldSatisfy` T.isInfixOf
           "the fixity of <|> may be declared in Criterion.Main, which this run \
           \could not read, and the fixity of <+> is infixl 6 in Left but infixr 5 \
           \in Right"
 
     it "names the imports that disagree and what each brings" $
-      flattened (inplaceReport Plain Plain [("A.hs", about "<+>")])
+      flattened (inplaceReport (Palette Plain Plain) [("A.hs", about "<+>")])
         `shouldSatisfy` T.isInfixOf
           "the fixity of <+> is infixl 6 in Left but infixr 5 in Right"
 
     it "gathers the imports that agree with one another" $
       flattened
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [ ( "A.hs",
                 disagreeing
                   (leftSix :| [rightFive, ("Middle", Fixity LeftAssoc 6)])
@@ -289,8 +306,7 @@ spec = do
     it "lists three fixities the way it lists three of anything" $
       flattened
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [ ( "A.hs",
                 disagreeing
                   (leftSix :| [rightFive, ("Third", Fixity NoAssoc 4)])
@@ -303,8 +319,7 @@ spec = do
     it "gives one disagreement once however many operators share it" $
       flattened
         ( inplaceReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [ ( "A.hs",
                 Declined
                   ( UnknownFixity
@@ -320,120 +335,139 @@ spec = do
           "the fixities of <|> and <+> are infixl 6 in Left but infixr 5 in Right"
 
     it "keeps all of it off the stream the summary goes to" $
-      reportOut (inplaceReport Plain Plain mixed) `shouldBe` ""
+      reportOut (inplaceReport (Palette Plain Plain) mixed) `shouldBe` ""
 
     it "says the same about them in either command" $
-      reportErr (checkReport Plain Plain mixed)
-        `shouldBe` reportErr (inplaceReport Plain Plain mixed)
+      reportErr (checkReport (Palette Plain Plain) mixed)
+        `shouldBe` reportErr (inplaceReport (Palette Plain Plain) mixed)
 
   describe "what a check run prints" $ do
     it "shows a diff for a file that would change" $
-      reportOut (checkReport Plain Plain [("A.hs", Changed "one\n" "two\n")])
+      reportOut
+        (checkReport (Palette Plain Plain) [("A.hs", Changed "one\n" "two\n")])
         `shouldSatisfy` T.isInfixOf "--- a/A.hs"
 
     it "heads it the way git heads one" $
-      reportOut (checkReport Plain Plain [("A.hs", Changed "one\n" "two\n")])
+      reportOut
+        (checkReport (Palette Plain Plain) [("A.hs", Changed "one\n" "two\n")])
         `shouldSatisfy` T.isInfixOf "diff --git a/A.hs b/A.hs"
 
     it "shows the removal and the addition" $ do
       let shown =
             reportOut
-              (checkReport Plain Plain [("A.hs", Changed "one\n" "two\n")])
+              ( checkReport
+                  (Palette Plain Plain)
+                  [("A.hs", Changed "one\n" "two\n")]
+              )
       shown `shouldSatisfy` T.isInfixOf "-one"
       shown `shouldSatisfy` T.isInfixOf "+two"
 
     it "says nothing on standard output about a file it did not format" $
       reportOut
         ( checkReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", failure)]
         )
         `shouldBe` ""
 
   describe "what a for-editor run prints" $ do
     it "prints the formatted module exactly, and nothing else" $
-      stdinReport Plain "a\n" [("A.hs", Changed "a\n" "b\n")]
+      stdinReport (Palette Plain Plain) "a\n" [("A.hs", Changed "a\n" "b\n")]
         `shouldBe` Report "b\n" []
 
     it "gives the module back as it was read where nothing changed" $
-      stdinReport Plain "a\n" [("A.hs", Unchanged)]
+      stdinReport (Palette Plain Plain) "a\n" [("A.hs", Unchanged)]
         `shouldBe` Report "a\n" []
 
     it "gives the module back as it was read where it was declined, and says why" $ do
-      let report = stdinReport Plain "a\n" [("A.hs", decline)]
+      let report = stdinReport (Palette Plain Plain) "a\n" [("A.hs", decline)]
       reportOut report `shouldBe` "a\n"
       T.unwords (fmap T.strip (reportErr report))
         `shouldSatisfy` T.isInfixOf "will not format A.hs"
 
     it "prints no module where it failed, and says why" $ do
-      let report = stdinReport Plain "a\n" [("A.hs", failure)]
+      let report = stdinReport (Palette Plain Plain) "a\n" [("A.hs", failure)]
       reportOut report `shouldBe` ""
       reportErr report `shouldSatisfy` (not . null)
 
   describe "color" $ do
     it "leaves everything bare when there is nobody to see it" $
-      reportOut (inplaceReport Plain Plain [("A.hs", Unchanged)])
+      reportOut (inplaceReport (Palette Plain Plain) [("A.hs", Unchanged)])
         `shouldSatisfy` (not . T.isInfixOf "\ESC")
 
     it "colors the tick and not the brackets around it" $
-      reportOut (inplaceReport Colors Colors [("A.hs", Unchanged)])
+      reportOut (inplaceReport (Palette Colors Colors) [("A.hs", Unchanged)])
         `shouldSatisfy` T.isInfixOf "[\ESC[32m✓\ESC[0m]"
 
     it "colors the equals sign yellow" $
-      reportErr (inplaceReport Colors Colors [("A.hs", decline)])
+      reportErr (inplaceReport (Palette Colors Colors) [("A.hs", decline)])
         `shouldSatisfy` any (T.isInfixOf "[\ESC[33m=\ESC[0m]")
 
     it "sets the extension in the summary in bold" $
-      reportOut (inplaceReport Colors Colors [("A.hs", Unchanged)])
+      reportOut (inplaceReport (Palette Colors Colors) [("A.hs", Unchanged)])
         `shouldSatisfy` T.isInfixOf "\ESC[1m.hs\ESC[0m"
 
     it "sets the file a case is about in bold, and nothing around it" $
       reportErr
-        (inplaceReport Colors Colors [("src/A.hs", failureAbout "src/A.hs")])
+        ( inplaceReport
+            (Palette Colors Colors)
+            [("src/A.hs", failureAbout "src/A.hs")]
+        )
         `shouldSatisfy` any (T.isInfixOf "\ESC[1msrc/A.hs\ESC[0m")
 
     it "leaves the file bare when there is nobody to see it" $
       reportErr
-        (inplaceReport Plain Plain [("src/A.hs", failureAbout "src/A.hs")])
+        ( inplaceReport
+            (Palette Plain Plain)
+            [("src/A.hs", failureAbout "src/A.hs")]
+        )
         `shouldSatisfy` all (not . T.isInfixOf "\ESC")
 
     it "sets an operator a message names in cyan" $
-      reportErr (inplaceReport Colors Colors [("A.hs", about "<|>")])
+      reportErr (inplaceReport (Palette Colors Colors) [("A.hs", about "<|>")])
         `shouldSatisfy` any (T.isInfixOf "\ESC[36m<|>\ESC[0m")
 
     it "matches an operator as a whole word and not as a fragment" $ do
       let shown =
             T.unlines
-              (reportErr (inplaceReport Colors Colors [("A.hs", about ".")]))
+              ( reportErr
+                  (inplaceReport (Palette Colors Colors) [("A.hs", about ".")])
+              )
       T.count "\ESC[36m" shown `shouldBe` 1
       shown `shouldSatisfy` T.isInfixOf "\ESC[1mA.hs\ESC[0m"
 
     it "leaves the operator bare when there is nobody to see it" $
-      reportErr (inplaceReport Plain Plain [("A.hs", about "<|>")])
+      reportErr (inplaceReport (Palette Plain Plain) [("A.hs", about "<|>")])
         `shouldSatisfy` all (not . T.isInfixOf "\ESC")
 
     it "sets a module a message names in bold" $
       reportErr
-        (inplaceReport Colors Colors [("A.hs", missing "Criterion.Main")])
+        ( inplaceReport
+            (Palette Colors Colors)
+            [("A.hs", missing "Criterion.Main")]
+        )
         `shouldSatisfy` any (T.isInfixOf "\ESC[1mCriterion.Main\ESC[0m")
 
     it "colors a module even where a comma follows it" $
       reportErr
-        (inplaceReport Colors Colors [("A.hs", missing "Criterion.Main")])
+        ( inplaceReport
+            (Palette Colors Colors)
+            [("A.hs", missing "Criterion.Main")]
+        )
         `shouldSatisfy` any (T.isInfixOf "\ESC[1mCriterion.Main\ESC[0m,")
 
     it "colors the cross red" $
-      reportErr (inplaceReport Colors Colors [("A.hs", failure)])
+      reportErr (inplaceReport (Palette Colors Colors) [("A.hs", failure)])
         `shouldSatisfy` any (T.isInfixOf "[\ESC[31m✗\ESC[0m]")
 
-    it "colors each stream with a palette of its own" $ do
+    it "colors each stream as its coloration says" $ do
       let summary =
-            inplaceReport Colors Plain [("A.hs", Unchanged), ("B.hs", decline)]
+            inplaceReport
+              (Palette Colors Plain)
+              [("A.hs", Unchanged), ("B.hs", decline)]
           diffs =
             checkReport
-              Plain
-              Colors
+              (Palette Plain Colors)
               [("A.hs", Changed "a\n" "b\n"), ("B.hs", decline)]
       reportOut summary `shouldSatisfy` T.isInfixOf "\ESC"
       reportErr summary `shouldSatisfy` all (not . T.isInfixOf "\ESC")
@@ -442,16 +476,21 @@ spec = do
 
     it "colors what goes to a terminal, and nothing else" $
       withEnvironment [("NO_COLOR", "")] . withTerminal $ \terminal ->
-        withSystemTempFile "tilia-run" $ \_ file ->
-          ((,) <$> paletteFor terminal <*> paletteFor file)
-            `shouldReturn` (Colors, Plain)
+        withSystemTempDirectory "tilia-run" $ \dir ->
+          withFile (dir </> "err") WriteMode $ \file ->
+            withStreams terminal file getPalette
+              `shouldReturn` Palette Colors Plain
 
     it "turns colors off for a NO_COLOR that is set, but not for an empty one" $
       withTerminal $ \terminal -> do
-        withEnvironment [("NO_COLOR", "1")] (paletteFor terminal)
-          `shouldReturn` Plain
-        withEnvironment [("NO_COLOR", "")] (paletteFor terminal)
-          `shouldReturn` Colors
+        withEnvironment
+          [("NO_COLOR", "1")]
+          (withStreams terminal terminal getPalette)
+          `shouldReturn` Palette Plain Plain
+        withEnvironment
+          [("NO_COLOR", "")]
+          (withStreams terminal terminal getPalette)
+          `shouldReturn` Palette Colors Colors
 
   describe "breaking text to fit" $ do
     it "keeps every line within the room given" $
@@ -493,7 +532,7 @@ spec = do
             ("another/quite/deeply/nested/one/Module.hs", failure)
           ]
     it "never prints a line wider than it allows itself" $
-      fmap T.length (reportErr (inplaceReport Plain Plain sprawling))
+      fmap T.length (reportErr (inplaceReport (Palette Plain Plain) sprawling))
         `shouldSatisfy` all (<= lineWidth)
 
     it "does the same when the reason is enormous" $
@@ -501,8 +540,7 @@ spec = do
         T.length
         ( reportErr
             ( inplaceReport
-                Plain
-                Plain
+                (Palette Plain Plain)
                 [ ( "A.hs",
                     Failed
                       (Unreadable "A.hs" (T.replicate 40 "and more words "))
@@ -561,8 +599,7 @@ spec = do
     it "shows the line whose ending would change in the diff" $
       reportOut
         ( checkReport
-            Plain
-            Plain
+            (Palette Plain Plain)
             [("A.hs", formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n")]
         )
         `shouldSatisfy` T.isInfixOf "\n-b\n+b\r\n"
@@ -598,7 +635,7 @@ spec = do
       withSystemTempDirectory "tilia-run" $ \directory -> do
         let path = directory </> "gone" </> "A.hs"
         (_, outcome) <- writeBack (path, Changed "module A where\n" "x\n")
-        flattened (inplaceReport Plain Plain [(path, outcome)])
+        flattened (inplaceReport (Palette Plain Plain) [(path, outcome)])
           `shouldSatisfy` T.isInfixOf ("cannot write " <> T.pack path)
 
   describe "running over many files at once" $ do
@@ -665,7 +702,7 @@ written = \case
 
 -- | A terminal, the master side of a new pseudo-terminal.
 withTerminal :: (Handle -> IO a) -> IO a
-withTerminal = withFile "/dev/ptmx" ReadWriteMode
+withTerminal = withFile "/dev/ptmx" WriteMode
 
 -- | Writing this outcome back should do nothing whatsoever.
 untouched :: Outcome -> Expectation

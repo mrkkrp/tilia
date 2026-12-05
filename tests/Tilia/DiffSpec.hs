@@ -10,7 +10,7 @@ import Test.Hspec
 import Test.QuickCheck
 
 import Tilia.Diff
-import Tilia.Palette (Palette (..))
+import Tilia.Terminal.Palette (Coloration (..))
 
 spec :: Spec
 spec = do

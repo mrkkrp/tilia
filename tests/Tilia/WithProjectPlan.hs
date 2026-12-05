@@ -14,8 +14,8 @@ module Tilia.WithProjectPlan
 where
 
 import Control.Monad (filterM, unless)
-import Data.Choice (pattern Do, pattern Don't)
-import Data.Maybe (isNothing, listToMaybe, mapMaybe)
+import Data.Choice (pattern Do)
+import Data.Maybe (listToMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -25,27 +25,22 @@ import System.FilePath (takeDirectory, (</>))
 import System.IO.Unsafe (unsafePerformIO)
 import Test.Hspec (Spec)
 
+import Tilia.Cabal.Fetch (fetchTarball, fetchUninstalled)
 import Tilia.Cabal.Plan
   ( BuildPlan (..),
     PackageSource (..),
     PlanPackage (..),
-    loadPlan,
     plannedTarballs,
   )
 import Tilia.Cabal.Project (findProjectRoot)
-import Tilia.Cabal.Target
-  ( Target (..),
-    componentInPlan,
-    componentsOfTarget,
-    describeTargetProblem,
-  )
-import Tilia.Fixity.Cache (PlanToken (..), openCache)
+import Tilia.Cabal.Solve (solvePlan)
+import Tilia.Cabal.Target (describeTargetProblem, packageFilesOf)
 import Tilia.Fixity.PackageDb
   ( Installed (..),
     InstalledPackage (..),
     readInstalledPackages,
   )
-import Tilia.Process (readProgramOutput)
+import Tilia.Terminal.Progress (noProgressReporting)
 
 -- | Build a spec around the build plan of this very project, with the
 -- package sources that spec reads alongside it already fetched.
@@ -59,41 +54,44 @@ prepared :: Either Text BuildPlan
 prepared = unsafePerformIO prepare
 {-# NOINLINE prepared #-}
 
--- | Find the project, have @cabal@ make it ready, and fetch what the specs
--- read that being ready does not cover.
+-- | Find the project, solve its plan, and fetch the sources the specs read.
 prepare :: IO (Either Text BuildPlan)
 prepare =
   findProjectRoot "." >>= \case
     Nothing ->
       pure (Left "no cabal.project or .cabal file above this directory")
     Just root ->
-      componentsOfTarget root Everything >>= \case
+      packageFilesOf root >>= \case
         Left problem -> pure (Left (describeTargetProblem problem))
-        Right components ->
-          loadPlan (Do #useCache) (Do #download) (mapMaybe componentInPlan components) "." >>= \case
-            Left why -> pure (Left why)
-            Right plan -> Right plan <$ fetchMissingSources plan
+        Right packages -> do
+          plan <-
+            solvePlan
+              (Do #useCache)
+              (Do #download)
+              "."
+              packages
+              noProgressReporting
+          fetchUninstalled (Do #useCache) "." plan noProgressReporting
+          Right plan <$ fetchMissingSources plan
 
 -- | Fetch the source of every planned package the specs read that is not
--- already here.
+-- already here, installed ones included.
 fetchMissingSources :: BuildPlan -> IO ()
 fetchMissingSources plan = do
   installed <- readInstalledPackages
-  noCache <- openCache (Don't #useCache) (PlanToken "")
   let unread = modulelessIn installed
   absent <-
     filterM (fmap not . doesFileExist . snd)
       . filter (not . (`Set.member` unread) . ppName . fst)
-      =<< plannedTarballs noCache "." plan
+      =<< plannedTarballs "." plan
   unless (null absent) $ do
     putStrLn
       ("fetching the source of " <> show (length absent) <> " package(s)")
-    refused <- filterM (fmap isNothing . fetch . fst) absent
+    refused <- filterM (fmap not . uncurry fetchTarball) absent
     unless (null refused) $
       putStrLn
         ("no source on Hackage for " <> unwords (fmap (named . fst) refused))
   where
-    fetch p = readProgramOutput "cabal" ["fetch", "--no-dependencies", named p]
     named p = T.unpack (ppName p <> "-" <> ppVersion p)
 
 -- | The packages that came with the compiler rather than from a release of

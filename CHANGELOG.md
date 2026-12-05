@@ -1,3 +1,21 @@
+## Unreleased
+
+* Tilia no longer runs `cabal` and no longer needs it installed. It works
+  out what the project depends on from its `.cabal` files, the packages
+  installed with the compiler, and the Hackage index. Tilia now performs its
+  own downloads, but it shares Cabal's index and package cache, so a
+  download made by one tool serves the other. Stack projects can be
+  formatted seamlessly and efficiently even if Cabal cannot solve a build
+  plan for them. [PR 624].
+* Every dependency is read, even those that are conditional and not enabled.
+  An operator imported behind a flag that is off, or for another platform or
+  compiler, is laid out by the fixity its package declares rather than as
+  one whose fixity is unknown. [PR 624].
+* `--build-plan` is removed since its only purpose was to allow running
+  Tilia without Cabal. [PR 624].
+
+[PR 624]: https://github.com/mrkkrp/tilia/pull/624
+
 ## Tilia 0.2.0.1
 
 * Interface files of GHC 9.8 and older are read with the namespace of
