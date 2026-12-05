@@ -18,11 +18,11 @@ import Codec.Archive.Tar qualified as Tar
 import Codec.Archive.Tar.Entry qualified as Tar
 import Codec.Compression.GZip qualified as GZip
 import Control.Exception (bracket)
-import Control.Monad (forM_, when)
+import Control.Monad (forM_)
 import Data.ByteString.Lazy qualified as BL
 import Data.Choice (pattern Do, pattern Don't, pattern Is)
 import Data.Foldable (for_, traverse_)
-import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf)
 import Data.List qualified
 import Data.List.NonEmpty (NonEmpty ((:|)))
@@ -32,41 +32,27 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
-import Data.Time (addUTCTime, getCurrentTime)
 import Distribution.PackageDescription (mkFlagAssignment)
-import System.Directory
-  ( canonicalizePath,
-    createDirectoryIfMissing,
-    doesFileExist,
-    getPermissions,
-    removeFile,
-    setModificationTime,
-    setOwnerExecutable,
-    setPermissions,
-  )
+import System.Directory (canonicalizePath, createDirectoryIfMissing)
 import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath
   ( dropExtension,
-    searchPathSeparator,
     takeBaseName,
     takeDirectory,
     (</>),
   )
 import System.IO.Temp (withSystemTempDirectory)
-import System.Info qualified
 import System.Timeout (timeout)
 import Test.Hspec
 
+import Tilia.Cabal.Fetch (fetchUninstalledWith)
 import Tilia.Cabal.Package (newPackageReader)
-import Tilia.Cabal.Plan hiding (checkReadiness, prepareWith)
-import Tilia.Cabal.Plan qualified as Plan
+import Tilia.Cabal.PackageCache
+import Tilia.Cabal.Plan
+import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.Cache
-  ( PlanToken (..),
-    openCache,
-    storePackageCache,
-  )
+import Tilia.Fixity.Cache (PlanToken (..), openCache)
 import Tilia.Fixity.HiFile (HiExport (..), HiFile (..), HiName (..))
 import Tilia.Fixity.Interface (shownHiFile)
 import Tilia.Fixity.PackageDb
@@ -77,21 +63,19 @@ import Tilia.Fixity.PackageDb
   )
 import Tilia.Fixity.Plan
 import Tilia.Parser
-import Tilia.Process (readProgramOutput)
+import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils
-  ( installedEntries,
+  ( installedPlanned,
     parsed,
     routedResolver,
     unreadOnly,
     withEnvironment,
-    withOpsProject,
   )
 import Tilia.Utils (inParallel, writeUtf8File)
 import Tilia.WithProjectPlan (withProjectPlan)
 
 spec :: Spec
 spec = do
-  preparation
   tokens
   plannedMacros
   reexports
@@ -106,9 +90,8 @@ spec = do
   namedAlike
   heldByThePlan
   gitDependencies
-  repositories
   packageCache
-  givenPlans
+  fetching
   withProjectPlan withPlan
 
 -- | What a cached failure is filed under.
@@ -146,7 +129,6 @@ tokens = describe "the token a plan is cached under" $ do
                 { ppName = "containers",
                   ppVersion = "0.7",
                   ppSource = PreExisting,
-                  ppComponents = [],
                   ppFlags = mempty
                 }
             ]
@@ -175,414 +157,11 @@ plannedMacros = describe "the macros a plan settles" $ do
                 { ppName = name,
                   ppVersion = "1.0",
                   ppSource = PreExisting,
-                  ppComponents = [],
                   ppFlags = mempty
                 }
             | name <- ["base", "data-default"]
             ]
         }
-
--- | 'Plan.checkReadiness', with the cache in use as it is by default.
-checkReadiness :: [PlanComponent] -> FilePath -> IO Readiness
-checkReadiness = Plan.checkReadiness (Do #useCache)
-
--- | 'Plan.prepareWith', with the cache in use as it is by default.
-prepareWith ::
-  ([String] -> IO (Either CabalFailure ())) ->
-  Futility ->
-  [PlanComponent] ->
-  FilePath ->
-  Readiness ->
-  IO (Either Text ())
-prepareWith = Plan.prepareWith (Do #useCache) (Do #download)
-
--- | What a run does before it trusts the plan.
---
--- These need no plan of their own and no @cabal@: the point is the order of
--- the steps, so the steps are recorded rather than taken.
-preparation :: Spec
-preparation = describe "preparing a project" $ do
-  it "solves and then fetches, in the one run" $
-    withTempProject Nothing $ \dir -> do
-      steps <- newIORef []
-      let cabal args = do
-            record steps args
-            when (args == solving) (writePlan dir wantingATarball)
-            pure (Right ())
-      checkReadiness [] dir `shouldReturn` PlanMissing
-      prepareWith cabal undiscoveredFutility [] dir PlanMissing
-        `shouldReturn` Right ()
-      readIORef steps
-        `shouldReturn` [solving, fetching]
-
-  it "fetches without solving when the plan is already good" $
-    withTempProject (Just wantingATarball) $ \dir -> do
-      steps <- newIORef []
-      readiness <- checkReadiness [] dir
-      readiness `shouldBe` SourcesMissing ["tilia-phantom"]
-      prepareWith (obliging steps) undiscoveredFutility [] dir readiness
-        `shouldReturn` Right ()
-      readIORef steps `shouldReturn` [fetching]
-
-  it "fetches nothing when told not to download" $
-    withTempProject (Just wantingATarball) $ \dir -> do
-      steps <- newIORef []
-      readiness <- checkReadiness [] dir
-      readiness `shouldBe` SourcesMissing ["tilia-phantom"]
-      Plan.prepareWith
-        (Do #useCache)
-        (Don't #download)
-        (obliging steps)
-        undiscoveredFutility
-        []
-        dir
-        readiness
-        `shouldReturn` Right ()
-      readIORef steps `shouldReturn` []
-
-  it "does not fetch again what fetching did not bring in" $
-    withTempProject (Just wantingATarball) $ \dir -> do
-      steps <- newIORef []
-      refused <- newIORef []
-      let futility =
-            undiscoveredFutility
-              { fetchWasFutileFor = readIORef refused,
-                rememberFutileFetch = writeIORef refused
-              }
-          missing = SourcesMissing ["tilia-phantom"]
-          again = prepareWith (obliging steps) futility [] dir missing
-      again `shouldReturn` Right ()
-      readIORef refused `shouldReturn` ["tilia-phantom"]
-      again `shouldReturn` Right ()
-      readIORef steps `shouldReturn` [fetching]
-
-  it "does not fetch after a solve what fetching did not bring in" $
-    withTempProject Nothing $ \dir -> do
-      steps <- newIORef []
-      let cabal args = do
-            record steps args
-            when (args == solving) (writePlan dir wantingATarball)
-            pure (Right ())
-          futility =
-            undiscoveredFutility{fetchWasFutileFor = pure ["tilia-phantom"]}
-      prepareWith cabal futility [] dir PlanMissing `shouldReturn` Right ()
-      readIORef steps `shouldReturn` [solving]
-
-  it "takes nothing for futile when told not to download" $
-    withTempProject (Just narrowAndWanting) $ \dir -> do
-      refused <- newIORef []
-      let futility =
-            undiscoveredFutility
-              { solveWasFutile = pure True,
-                rememberFutileFetch = writeIORef refused
-              }
-          narrow = PlanNarrow ["thing:test:tests"]
-          offline = Plan.prepareWith (Do #useCache) (Don't #download)
-      steps <- newIORef []
-      offline (obliging steps) futility [component "test:tests"] dir narrow
-        `shouldReturn` Right ()
-      readIORef refused `shouldReturn` []
-
-  it "runs nothing at all when nothing is missing" $ do
-    steps <- newIORef []
-    prepareWith (obliging steps) undiscoveredFutility [] "." Ready
-      `shouldReturn` Right ()
-    readIORef steps `shouldReturn` []
-
-  it "does not go on to fetch when the solve fails" $
-    withTempProject Nothing $ \dir -> do
-      steps <- newIORef []
-      let cabal args = Left (Unsolvable "cabal said no") <$ record steps args
-      prepareWith cabal undiscoveredFutility [] dir PlanMissing
-        `shouldReturn` Left "cabal said no"
-      readIORef steps `shouldReturn` [solving, narrowSolve]
-
-  it "asks about less only where the whole project will not solve" $
-    withTempProject Nothing $ \dir -> do
-      steps <- newIORef []
-      let cabal args = Left (CabalFailed "cabal said no") <$ record steps args
-      prepareWith cabal undiscoveredFutility [] dir PlanMissing
-        `shouldReturn` Left "cabal said no"
-      readIORef steps `shouldReturn` [solving]
-
-  it "hears from cabal that the whole project will not solve" $
-    withTempProject Nothing $ \dir -> do
-      let unsolvable = complaining "Could not resolve dependencies:"
-      fst <$> runsCabalWith unsolvable (loading dir)
-        `shouldReturn` ["build", "build"]
-
-  it "hears from cabal that it failed otherwise" $
-    withTempProject Nothing $ \dir -> do
-      let unparsed = complaining "Error parsing project file"
-      fst <$> runsCabalWith unparsed (loading dir) `shouldReturn` ["build"]
-
-  it "asks about the test suites and the benchmarks, not the library alone" $
-    withTempProject Nothing $ \dir -> do
-      steps <- newIORef []
-      let cabal args = do
-            record steps args
-            when (args == solving) (writePlan dir wantingATarball)
-            pure (Right ())
-      _ <- prepareWith cabal undiscoveredFutility [] dir PlanMissing
-      asked <- readIORef steps
-      asked
-        `shouldSatisfy` all (\args -> wholeProject `Data.List.isSuffixOf` args)
-
-  it "settles for what will solve when the whole project will not" $
-    withTempProject Nothing $ \dir -> do
-      steps <- newIORef []
-      let cabal args = do
-            record steps args
-            if wholeProject `Data.List.isSuffixOf` args
-              then pure (Left (Unsolvable "a test suite will not solve"))
-              else do
-                when (args == narrowSolve) (writePlan dir wantingATarball)
-                pure (Right ())
-      prepareWith cabal undiscoveredFutility [] dir PlanMissing
-        `shouldReturn` Right ()
-      readIORef steps
-        `shouldReturn` [solving, narrowSolve, fetching, narrowFetch]
-
-  it "does not solve again where solving left the plan as it was" $
-    withChangedPackage $ \dir -> do
-      stale <- checkReadiness [] dir
-      stale `shouldBe` PlanStale [dir </> "thing.cabal"]
-      steps <- newIORef []
-      prepareWith (obliging steps) (futilityFor (Do #useCache) dir) [] dir stale
-        `shouldReturn` Right ()
-      readIORef steps `shouldReturn` [solving]
-      checkReadiness [] dir `shouldReturn` Ready
-
-  it "solves again where a file changed after the last solve" $
-    withChangedPackage $ \dir -> do
-      stale <- checkReadiness [] dir
-      steps <- newIORef []
-      _ <-
-        prepareWith
-          (obliging steps)
-          (futilityFor (Do #useCache) dir)
-          []
-          dir
-          stale
-      later <- addUTCTime 60 <$> getCurrentTime
-      setModificationTime (dir </> "thing.cabal") later
-      checkReadiness [] dir `shouldReturn` PlanStale [dir </> "thing.cabal"]
-
-  it "takes a change to a file the project imports as making the plan stale" $
-    withOwnPlan $ \dir -> do
-      writeUtf8File (dir </> "cabal.project") "import: config/more.config\n"
-      createDirectoryIfMissing True (dir </> "config")
-      writeUtf8File (dir </> "config" </> "more.config") ""
-      earlier <- addUTCTime (-90) <$> getCurrentTime
-      setModificationTime (dir </> "cabal.project") earlier
-      imported <- canonicalizePath (dir </> "config" </> "more.config")
-      checkReadiness [] dir `shouldReturn` PlanStale [imported]
-
-  it "takes a change to cabal.project.local as making the plan stale" $
-    withOwnPlan $ \dir -> do
-      writeUtf8File (dir </> "cabal.project.local") ""
-      local <- canonicalizePath (dir </> "cabal.project.local")
-      checkReadiness [] dir `shouldReturn` PlanStale [local]
-
-  it "takes a package moved away from where the plan has it as making it stale" $
-    withOwnPlan $ \dir -> do
-      removeFile (dir </> "package" </> "package.cabal")
-      checkReadiness [] dir `shouldReturn` PlanStale [dir </> "package"]
-
-  describe "a plan solved for another compiler" $ do
-    it "notices that the compiler at hand has a base of another version" $
-      withTempProject (Just foreignPlan) $ \dir ->
-        checkReadiness [] dir `shouldReturn` PlanForeign "ghc-0.0"
-
-    it "is not what this very project has" $ do
-      plan' <- readBuildPlan (planPathFor ".")
-      case plan' of
-        Left _ -> expectationFailure "no build plan; run cabal build first"
-        Right p ->
-          checkReadiness [] "." `shouldNotReturn` PlanForeign (bpCompiler p)
-
-    it "solves only the once when solving leaves it so" $
-      withTempProject (Just foreignPlan) $ \dir -> do
-        steps <- newIORef []
-        futile <- newIORef False
-        let cabal args = do
-              record steps args
-              when (args == solving) (writePlan dir foreignPlan)
-              pure (Right ())
-            futility =
-              undiscoveredFutility
-                { solveWasFutile = readIORef futile,
-                  rememberFutileSolve = writeIORef futile True
-                }
-            once = prepareWith cabal futility [] dir (PlanForeign "ghc-0.0")
-        once `shouldReturn` Right ()
-        readIORef futile `shouldReturn` True
-        once `shouldReturn` Right ()
-        readIORef steps `shouldReturn` [solving]
-
-  describe "a plan narrower than the run" $ do
-    it "notices a component the plan says nothing about" $
-      withTempProject (Just twoComponents) $ \dir ->
-        checkReadiness [component "test:tests"] dir
-          `shouldReturn` PlanNarrow ["thing:test:tests"]
-
-    it "names every one it is missing" $
-      withTempProject (Just twoComponents) $ \dir ->
-        checkReadiness [component "test:tests", component "bench:speed"] dir
-          `shouldReturn` PlanNarrow ["thing:test:tests", "thing:bench:speed"]
-
-    it "is content with the components the plan does cover" $
-      withTempProject (Just twoComponents) $ \dir ->
-        checkReadiness [component "lib", component "exe:thing"] dir
-          `shouldReturn` Ready
-
-    it "asks for nothing when the run asks about nothing" $
-      withTempProject (Just twoComponents) $ \dir ->
-        checkReadiness [] dir `shouldReturn` Ready
-
-    it "solves again rather than trusting it" $
-      withTempProject (Just twoComponents) $ \dir -> do
-        steps <- newIORef []
-        let cabal args = do
-              record steps args
-              when (args == solving) (writePlan dir twoComponents)
-              pure (Right ())
-        prepareWith
-          cabal
-          undiscoveredFutility
-          [component "test:tests"]
-          dir
-          (PlanNarrow ["thing:test:tests"])
-          `shouldReturn` Right ()
-        readIORef steps `shouldReturn` [solving]
-
-    it "counts the components of this very project as covered" $ do
-      plan' <- readBuildPlan (planPathFor ".")
-      case plan' of
-        Left _ -> expectationFailure "no build plan; run cabal build first"
-        Right p ->
-          checkReadiness (plannedComponents p) "."
-            `shouldNotReturn` PlanNarrow []
-
-    it "solves only the once when solving does not widen it" $
-      withTempProject (Just twoComponents) $ \dir -> do
-        steps <- newIORef []
-        futile <- newIORef False
-        let cabal args = do
-              record steps args
-              when (args == solving) (writePlan dir twoComponents)
-              pure (Right ())
-            futility =
-              undiscoveredFutility
-                { solveWasFutile = readIORef futile,
-                  rememberFutileSolve = writeIORef futile True
-                }
-            narrow = PlanNarrow ["thing:test:tests"]
-            once =
-              prepareWith cabal futility [component "test:tests"] dir narrow
-        once `shouldReturn` Right ()
-        readIORef futile `shouldReturn` True
-        once `shouldReturn` Right ()
-        readIORef steps `shouldReturn` [solving]
-
-    it "fetches what a plan it cannot widen is short of" $
-      withTempProject (Just narrowAndWanting) $ \dir -> do
-        steps <- newIORef []
-        let cabal args = do
-              record steps args
-              when (args == solving) (writePlan dir narrowAndWanting)
-              pure (Right ())
-            narrow = PlanNarrow ["thing:test:tests"]
-        prepareWith
-          cabal
-          undiscoveredFutility
-          [component "test:tests"]
-          dir
-          narrow
-          `shouldReturn` Right ()
-        readIORef steps
-          `shouldReturn` [solving, fetching]
-
-    it "fetches it even once solving again has been given up on" $
-      withTempProject (Just narrowAndWanting) $ \dir -> do
-        steps <- newIORef []
-        futile <- newIORef True
-        let futility =
-              undiscoveredFutility
-                { solveWasFutile = readIORef futile,
-                  rememberFutileSolve = writeIORef futile True
-                }
-            narrow = PlanNarrow ["thing:test:tests"]
-        prepareWith
-          (obliging steps)
-          futility
-          [component "test:tests"]
-          dir
-          narrow
-          `shouldReturn` Right ()
-        readIORef steps `shouldReturn` [fetching]
-
-    it "does not ask again for what fetching did not bring in" $
-      withTempProject (Just narrowAndWanting) $ \dir -> do
-        steps <- newIORef []
-        refused <- newIORef []
-        let futility =
-              undiscoveredFutility
-                { solveWasFutile = pure True,
-                  fetchWasFutileFor = readIORef refused,
-                  rememberFutileFetch = writeIORef refused
-                }
-            narrow = PlanNarrow ["thing:test:tests"]
-            again =
-              prepareWith
-                (obliging steps)
-                futility
-                [component "test:tests"]
-                dir
-                narrow
-        again `shouldReturn` Right ()
-        readIORef refused `shouldReturn` ["tilia-phantom"]
-        again `shouldReturn` Right ()
-        readIORef steps `shouldReturn` [fetching]
-
-    it "goes on solving while solving still widens it" $
-      withTempProject (Just twoComponents) $ \dir -> do
-        steps <- newIORef []
-        futile <- newIORef False
-        let cabal args = do
-              record steps args
-              when (args == solving) (writePlan dir threeComponents)
-              pure (Right ())
-            futility =
-              undiscoveredFutility
-                { solveWasFutile = readIORef futile,
-                  rememberFutileSolve = writeIORef futile True
-                }
-        prepareWith
-          cabal
-          futility
-          [component "test:tests"]
-          dir
-          (PlanNarrow ["thing:test:tests"])
-          `shouldReturn` Right ()
-        readIORef futile `shouldReturn` False
-        readIORef steps `shouldReturn` [solving]
-
-  describe "a package the plan could not take apart" $ do
-    it "counts the components it lists under one entry" $
-      withTempProject (Just plannedWhole) $ \dir ->
-        checkReadiness [component "lib", component "test:spec"] dir
-          `shouldReturn` Ready
-
-    it "still misses one that entry does not list" $
-      withTempProject (Just plannedWhole) $ \dir ->
-        checkReadiness [component "bench:speed"] dir
-          `shouldReturn` PlanNarrow ["thing:bench:speed"]
-
-    it "does not offer the Setup program as a component" $ do
-      plan' <- withTempProject (Just plannedWhole) (readBuildPlan . planPathFor)
-      fmap plannedComponents plan'
-        `shouldBe` Right [component "lib", component "test:spec"]
 
 -- | Chasing an operator a module passes on rather than declares.
 --
@@ -904,58 +483,6 @@ includingModules = describe "a module that includes a file" $ do
       (`unsettledThrough` (InTerms, OpName "|+|"))
         <$> askModule rs Nothing (Nothing, modName)
 
--- | Where a package fetched from a repository is looked for.
-repositories :: Spec
-repositories = describe "a package fetched from a repository" $ do
-  it "finds one Hackage downloaded"
-    $ withCache
-      [("hackage.haskell.org", "thing", "1.0")]
-      ( fromRepository
-          "{\"type\":\"secure-repo\",\"uri\":\"http://hackage.haskell.org/\"}"
-      )
-    $ \found -> found `shouldSatisfy` isUnder "hackage.haskell.org"
-
-  it "finds one a private repository downloaded, named after its host"
-    $ withCache
-      [("packages.example.com", "thing", "1.0")]
-      ( fromRepository
-          "{\"type\":\"secure-repo\",\"uri\":\"https://packages.example.com/\"}"
-      )
-    $ \found -> found `shouldSatisfy` isUnder "packages.example.com"
-
-  it "finds one whose directory is not named after its host"
-    $ withCache
-      [("my-company", "thing", "1.0")]
-      ( fromRepository
-          "{\"type\":\"secure-repo\",\"uri\":\"https://packages.example.com/\"}"
-      )
-    $ \found -> found `shouldSatisfy` isUnder "my-company"
-
-  it "leaves a file+noindex repository's tarballs where they are" $
-    withSystemTempDirectory "tilia-noindex" $ \repo -> do
-      writeUtf8File (repo </> "thing-1.0.tar.gz") "not really a tarball"
-      withCache
-        []
-        ( fromRepository
-            ( "{\"type\":\"local-repo-no-index\",\"path\":\""
-                <> T.pack repo
-                <> "\"}"
-            )
-        )
-        $ \found -> found `shouldBe` (repo </> "thing-1.0.tar.gz")
-
-  it "says where its own repository would put one nothing has downloaded" $
-    withCache [] (fromRepository "{\"type\":\"secure-repo\",\"uri\":\"https://packages.example.com/\"}") $
-      \found -> found `shouldSatisfy` isUnder "packages.example.com"
-
-  it "falls back on Hackage for a plan that names no repository at all" $
-    withCache [("hackage.haskell.org", "thing", "1.0")] planWithoutARepository $
-      \found -> found `shouldSatisfy` isUnder "hackage.haskell.org"
-
--- | Is the tarball under this repository's directory of the cache?
-isUnder :: FilePath -> FilePath -> Bool
-isUnder repo path = ("/" <> repo <> "/") `Data.List.isInfixOf` path
-
 -- | Where the package cache is looked for.
 --
 -- @cabal@ answers this differently on each platform and has answered it two
@@ -964,17 +491,6 @@ isUnder repo path = ("/" <> repo <> "/") `Data.List.isInfixOf` path
 -- directories it derives from, which on Unix are these two variables.
 packageCache :: Spec
 packageCache = describe "where the package cache is looked for" $ do
-  -- Whatever cabal says it is. Checked against cabal rather than against a
-  -- path spelled out here, because the whole point of asking is that this
-  -- suite cannot know what the answer should be on somebody else's
-  -- machine—and did not, on Windows.
-  it "is the directory cabal reports" $ do
-    said <- readProgramOutput "cabal" ["path", "--remote-repo-cache"]
-    case said of
-      Nothing -> expectationFailure "no cabal on the path to ask"
-      Just reported ->
-        packageCacheRoot "." `shouldReturn` T.unpack (T.strip reported)
-
   it "is the one the project's own configuration names" $
     withSystemTempDirectory "tilia-own-cache" $ \dir -> do
       writeUtf8File (dir </> "cabal.project") . T.pack $
@@ -983,7 +499,7 @@ packageCache = describe "where the package cache is looked for" $ do
         "cabal-version: 3.0\nname: thing\nversion: 1.0\n\nlibrary\n"
       packageCacheRoot dir `shouldReturn` (dir </> "packages")
 
-  describe "and where it is guessed, for a cabal too old to ask" $ do
+  describe "and where it is guessed, where no configuration names it" $ do
     it "is what CABAL_DIR says, above all else" $
       withSystemTempDirectory "tilia-cabal-dir" $ \dir ->
         withEnvironment [("CABAL_DIR", dir)] $
@@ -1003,179 +519,52 @@ packageCache = describe "where the package cache is looked for" $ do
       withLayouts $
         \xdg _ -> guessedPackageCacheRoot `shouldReturn` xdg
 
-  describe "and where it was remembered" $ do
-    it "is not asked again where the plan's tarballs are there" $
-      withRemembered True $ \root asked found -> do
-        asked `shouldBe` []
-        found
-          `shouldBe` [root </> "hackage.haskell.org/thing/1.0/thing-1.0.tar.gz"]
-
-    it "is not asked again where a tarball of the plan is not there" $
-      withRemembered False $ \_ asked _ ->
-        asked `shouldBe` []
-
-    it "is asked again where a fetch leaves a tarball of the plan missing" $
-      afterFetching (\_ -> pure ()) `shouldReturn` ["path"]
-
-    it "is not asked again where a fetch brings the plan's tarballs in" $
-      afterFetching
-        ( \root -> do
-            let at = root </> "hackage.haskell.org/tilia-phantom/9.9.9"
-            createDirectoryIfMissing True at
-            writeUtf8File (at </> "tilia-phantom-9.9.9.tar.gz") "not really"
-        )
-        `shouldReturn` []
-
--- | Find the tarballs of a plan wanting one package from Hackage, where the
--- package cache was remembered to be a directory of its own, holding the
--- tarball or not, and hand over the directory, the commands the stand-in
--- for @cabal@ was given, and where each tarball was found.
-withRemembered ::
-  Bool ->
-  (FilePath -> [String] -> [FilePath] -> Expectation) ->
-  Expectation
-withRemembered holding act =
-  withSystemTempDirectory "tilia-remembered" $ \root -> do
-    let at = root </> "hackage.haskell.org" </> "thing" </> "1.0"
-    when holding $ do
-      createDirectoryIfMissing True at
-      writeUtf8File (at </> "thing-1.0.tar.gz") "not really a tarball"
-    cache <- openCache (Do #useCache) (PlanToken (T.pack (takeBaseName root)))
-    withTempProject (Just (fromRepository hackage)) $ \dir -> do
-      storePackageCache cache dir root
-      readBuildPlan (planPathFor dir) >>= \case
-        Left why -> expectationFailure (T.unpack why)
-        Right plan -> do
-          (asked, found) <- runsCabal (plannedTarballs cache dir plan)
-          act root asked (fmap snd found)
-  where
-    hackage =
-      "{\"type\":\"secure-repo\",\"uri\":\"https://hackage.haskell.org/\"}"
-
--- | The commands the stand-in for @cabal@ is given while a project short of
--- a tarball fetches it, the package cache remembered to be a directory of
--- its own, which the fetch does what is given to.
-afterFetching :: (FilePath -> IO ()) -> IO [String]
-afterFetching fetched =
-  withSystemTempDirectory "tilia-remembered" $ \root ->
-    withEnvironment [("XDG_CACHE_HOME", root </> "cache")] $
-      withTempProject (Just wantingATarball) $ \dir -> do
-        Right plan <- readBuildPlan (planPathFor dir)
-        cache <- openCache (Do #useCache) =<< tokenForBuildPlan plan
-        storePackageCache cache dir root
-        let cabal args = Right () <$ when (args == fetching) (fetched root)
-            short = SourcesMissing ["tilia-phantom"]
-        fst <$> runsCabal (prepareWith cabal undiscoveredFutility [] dir short)
-
--- | A plan handed over to be taken as it is.
-givenPlans :: Spec
-givenPlans = describe "a plan trusted as up to date" $ do
-  it "says which plan is not there, once" $
-    withGivenPlan [] $ \project _ ->
-      readGivenPlan project "nowhere.json"
-        `shouldReturn` Left "nowhere.json does not exist"
-
-  it "says which plan does not parse" $
-    withGivenPlan [] $ \project _ -> do
-      let planFile = project </> "bad.json"
-          unparsed = T.pack planFile <> " does not parse: "
-      writeUtf8File planFile "{\"compiler-id\": 3}"
-      readGivenPlan project planFile >>= \case
-        Left why -> why `shouldSatisfy` T.isPrefixOf unparsed
-        Right _ -> expectationFailure "a plan that does not parse was read"
-
-  it "finds a local package it names relatively under the project" $
-    withGivenPlan [] $ \project planFile ->
-      readGivenPlan project planFile >>= \case
-        Left why -> expectationFailure (T.unpack why)
-        Right plan -> do
-          resolver <- routedResolver [FromInterface] plan
-          fixities <- fixitiesOf resolver "Ops"
-          (Map.lookup (InTerms, OpName "<+>") =<< fixities)
-            `shouldBe` Just (Fixity LeftAssoc 6)
-
+-- | Fetching the sources a plan is short of.
+fetching :: Spec
+fetching = describe "fetching what a plan is short of" $ do
   it "fetches nothing where every dependency is installed" $ do
     installed <- installedPackages <$> readInstalledPackages
     case installed of
       [] -> expectationFailure "nothing installed where this runs"
       p : _ ->
-        withGivenPlan [dependency (ipName p) (ipVersion p)] $ \project planFile ->
-          filter (== "fetch") . fst <$> runsCabal (fetchingFor project planFile)
-            `shouldReturn` []
+        withFetching $ \fetchedFor ->
+          fetchedFor [fromHackage (ipName p) (ipVersion p)] `shouldReturn` []
 
-  it "fetches what is not installed, all in one go" $
-    withGivenPlan [unavailable, dependency "tilia-nowhere-either" "1.0"] $ \project planFile ->
-      filter (== "fetch") . fst <$> runsCabal (fetchingFor project planFile)
-        `shouldReturn` ["fetch"]
+  it "fetches what is not installed" $
+    withFetching $ \fetchedFor ->
+      Data.List.sort
+        <$> fetchedFor [unavailable, fromHackage "tilia-nowhere-either" "1.0"]
+        `shouldReturn` ["tilia-nowhere-either", "tilia-nowhere-installed"]
 
-  it "does not fetch again what fetching did not bring in" $
-    withGivenPlan [unavailable] $ \project planFile -> do
-      let succeeding = fmap fst . runsCabalWith "exit 0" . fetchingFor project
-      succeeding planFile `shouldReturn` ["path", "fetch", "path"]
-      succeeding planFile `shouldReturn` []
-
-  it "runs no cabal where it reads interfaces alone, whatever it is asked" $
-    withGivenPlan [unavailable] $ \project planFile ->
-      fst
-        <$> runsCabal
-          ( readGivenPlan project planFile >>= \case
-              Left why -> expectationFailure (T.unpack why)
-              Right plan -> do
-                resolver <- routedResolver [FromInterface] plan
-                traverse_ (fixitiesOf resolver) ["Ops", "Nowhere.At.All"]
-          )
-        `shouldReturn` []
+  it "fetches again what an earlier fetch did not bring in" $
+    withFetching $ \fetchedFor -> do
+      fetchedFor [unavailable] `shouldReturn` ["tilia-nowhere-installed"]
+      fetchedFor [unavailable] `shouldReturn` ["tilia-nowhere-installed"]
   where
-    fetchingFor project planFile =
-      readGivenPlan project planFile
-        >>= traverse_ (fetchUninstalled (Do #useCache) project)
-    unavailable = dependency "tilia-nowhere-installed" "1.0"
-    dependency name version =
-      "{\"type\":\"configured\",\"pkg-name\":\""
-        <> name
-        <> "\",\"pkg-version\":\""
-        <> version
-        <> "\",\"pkg-src\":{\"type\":\"repo-tar\",\"repo\":\
-           \{\"type\":\"secure-repo\",\"uri\":\"http://hackage.haskell.org/\"}}}"
+    unavailable = fromHackage "tilia-nowhere-installed" "1.0"
+    fromHackage name version =
+      PlanPackage name version (RepoPackage Nothing) mempty
 
--- | 'withOpsProject' with the other entries of the plan given, and a cache
--- of its own.
-withGivenPlan :: [Text] -> (FilePath -> FilePath -> Expectation) -> Expectation
-withGivenPlan others act =
-  withOpsProject [] others $ \project planFile ->
+-- | Run something given a way to see which packages fetching what a plan
+-- of the packages given is short of asks for, failing to bring them in,
+-- with a package cache and a cache of its own.
+withFetching :: (([PlanPackage] -> IO [Text]) -> Expectation) -> Expectation
+withFetching act =
+  withSystemTempDirectory "tilia-fetching" $ \dir ->
     withEnvironment
-      [("XDG_CACHE_HOME", takeDirectory project </> "cache")]
-      (act project planFile)
-
--- | The @cabal@ commands something runs, as told by a stand-in put first
--- on the path that fails, and what it came to.
-runsCabal :: IO a -> IO ([String], a)
-runsCabal = runsCabalWith "exit 1"
-
--- | 'runsCabal', with the stand-in going on to run the shell commands
--- given.
-runsCabalWith :: String -> IO a -> IO ([String], a)
-runsCabalWith script act
-  | System.Info.os == "mingw32" =
-      expectationFailure
-        "the stand-in for cabal is a shell script, which does not run on Windows"
-        >> (,) [] <$> act
-  | otherwise =
-      withSystemTempDirectory "tilia-cabal" $ \bin -> do
-        let stand = bin </> "cabal"
-            commandLog = bin </> "commands"
-        writeFile stand $
-          "#!/bin/sh\necho \"$1\" >> '"
-            <> commandLog
-            <> "'\n"
-            <> script
-            <> "\n"
-        setPermissions stand . setOwnerExecutable True =<< getPermissions stand
-        path <- maybe "" (searchPathSeparator :) <$> lookupEnv "PATH"
-        answer <- withEnvironment [("PATH", bin <> path)] act
-        ran <- doesFileExist commandLog
-        commands <- if ran then lines <$> readFile commandLog else pure []
-        pure (commands, answer)
+      [("CABAL_DIR", dir), ("XDG_CACHE_HOME", dir </> "cache")]
+      (act (fetchedFor dir))
+  where
+    fetchedFor dir packages = do
+      asked <- newIORef []
+      let fetch p _ = modifyIORef' asked (ppName p :)
+      fetchUninstalledWith
+        fetch
+        (Do #useCache)
+        dir
+        (BuildPlan "ghc-0.0" packages)
+        noProgressReporting
+      readIORef asked
 
 -- | Run something against a home and an XDG cache directory of its own,
 -- handing it both of the places a cache could then be in.
@@ -1197,128 +586,79 @@ withLayouts act =
 -- | Put a Hackage index where a cache directory would have one.
 withIndexIn :: FilePath -> IO ()
 withIndexIn root = do
-  createDirectoryIfMissing True (root </> "hackage.haskell.org")
-  writeUtf8File (root </> "hackage.haskell.org" </> "01-index.tar") ""
-
--- | Run something on where @plannedTarballs@ looked, against a package
--- cache holding the entries given.
-withCache ::
-  -- | Repository directory, package, version — one per cached tarball.
-  [(FilePath, Text, Text)] ->
-  -- | The plan to read it against.
-  Text ->
-  -- | What to run on where it looked.
-  (FilePath -> Expectation) ->
-  Expectation
-withCache cached planText act =
-  withSystemTempDirectory "tilia-cabal" $ \cabalDir -> do
-    traverse_ (put cabalDir) cached
-    createDirectoryIfMissing True (cabalDir </> "packages")
-    withEnvironment [("CABAL_DIR", cabalDir)] $
-      withSystemTempDirectory "tilia-repo-plan" $ \dir -> do
-        createDirectoryIfMissing True (takeDirectory (planPathFor dir))
-        writeUtf8File (planPathFor dir) planText
-        readBuildPlan (planPathFor dir) >>= \case
-          Left why -> expectationFailure (T.unpack why)
-          Right plan -> do
-            cache <- openCache (Don't #useCache) (PlanToken "")
-            plannedTarballs cache dir plan >>= \case
-              [(_, found)] -> act found
-              other -> expectationFailure (show (fmap snd other))
-  where
-    put cabalDir (repo, held, version) = do
-      let at =
-            cabalDir
-              </> "packages"
-              </> repo
-              </> T.unpack held
-              </> T.unpack version
-      createDirectoryIfMissing True at
-      writeUtf8File
-        (at </> T.unpack (held <> "-" <> version <> ".tar.gz"))
-        "not really a tarball"
-
--- | A plan naming one package fetched from the repository described.
-fromRepository :: Text -> Text
-fromRepository repo =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\
-  \\"pkg-src\":{\"type\":\"repo-tar\",\"repo\":"
-    <> repo
-    <> "}}]}"
-
--- | The same, as an older @cabal@ wrote it: a tarball and no more.
-planWithoutARepository :: Text
-planWithoutARepository =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\
-  \\"pkg-src\":{\"type\":\"repo-tar\"}}]}"
+  createDirectoryIfMissing True (root </> hackageDir)
+  writeUtf8File (root </> hackageDir </> indexArchiveFile) ""
 
 -- | A dependency that arrived as a @source-repository-package@.
 --
--- @cabal@ clones one into the project's own @dist-newstyle@ and says
--- nothing in the plan about where, so the whole question is whether the
--- clone is found. Once it is, it is a directory of sources like any other
--- and nothing below here is new.
+-- @cabal@ clones one into the project's own @dist-newstyle@, so the whole
+-- question is whether the clone is found. Once it is, it is a directory of
+-- sources like any other and nothing below here is new.
 gitDependencies :: Spec
 gitDependencies = describe "a dependency that arrived as a git checkout" $ do
-  it "finds where cabal unpacked it" $
+  it "is taken from where cabal unpacked it" $
     withFakeCheckout [("thing-2a9f", "1.0")] $ \dir ->
       sourcesOf dir
         `shouldReturn` [ CheckedOut
                            (dir </> "dist-newstyle" </> "src" </> "thing-2a9f")
                        ]
 
-  it "leaves one alone that cabal has not unpacked yet" $
+  it "is left out where cabal has not unpacked it" $
     withFakeCheckout [] $
-      \dir -> sourcesOf dir `shouldReturn` [SourceRepo]
+      \dir -> sourcesOf dir `shouldReturn` []
 
-  it "passes over the clone of a revision that has been moved on from" $
-    withFakeCheckout [("thing-0000", "0.9"), ("thing-ffff", "1.0")] $ \dir ->
-      sourcesOf dir
-        `shouldReturn` [ CheckedOut
-                           (dir </> "dist-newstyle" </> "src" </> "thing-ffff")
-                       ]
-
-  it "passes over a directory named for another package" $
+  it "passes over a directory holding another package" $
     withFakeCheckout [("other-2a9f", "1.0")] $ \dir ->
-      sourcesOf dir `shouldReturn` [SourceRepo]
+      sourcesOf dir `shouldReturn` []
 
   it "reads a module out of it, fixity and all" $
     withFakeCheckout [("thing-2a9f", "1.0")] $ \dir -> do
-      plan <- readBuildPlan (planPathFor dir)
-      case plan of
-        Left why -> expectationFailure (T.unpack why)
-        Right p -> do
-          rs <- newResolver p
-          fixitiesOf rs "Private.Ops"
-            >>= ( `shouldBe`
-                    Just
-                      ( Map.singleton
-                          (InTerms, OpName "<+>")
-                          (Fixity RightAssoc 3)
-                      )
-                )
+      rs <- newResolver =<< solvedFor dir
+      fixitiesOf rs "Private.Ops"
+        >>= ( `shouldBe`
+                Just
+                  ( Map.singleton
+                      (InTerms, OpName "<+>")
+                      (Fixity RightAssoc 3)
+                  )
+            )
 
--- | What the plan says each of its packages came from.
+-- | Where the plan solved for a project in the directory given takes its
+-- dependency @thing@ from.
 sourcesOf :: FilePath -> IO [PackageSource]
-sourcesOf dir =
-  readBuildPlan (planPathFor dir) >>= \case
-    Left why -> error (T.unpack why)
-    Right plan -> pure (fmap ppSource (bpPackages plan))
+sourcesOf dir = do
+  plan <- solvedFor dir
+  pure [ppSource p | p <- bpPackages plan, ppName p == "thing"]
+
+-- | The plan solved for a project in the directory given.
+solvedFor :: FilePath -> IO BuildPlan
+solvedFor dir =
+  solvePlan
+    (Don't #useCache)
+    (Don't #download)
+    dir
+    [dir </> "project.cabal"]
+    noProgressReporting
 
 -- | A project whose one dependency is a @source-repository-package@, with
--- the clones given unpacked where @cabal@ unpacks them.
+-- the clones given unpacked where @cabal@ unpacks them, and no index to
+-- take the dependency from instead.
 --
--- Each clone is a directory name and the version its @.cabal@ file claims,
--- because telling one clone from another is the whole of the work.
+-- Each clone is a directory name and the version its @.cabal@ file claims.
 withFakeCheckout :: [(FilePath, Text)] -> (FilePath -> IO a) -> IO a
 withFakeCheckout clones act =
   withSystemTempDirectory "tilia-checkout" $ \dir -> do
-    createDirectoryIfMissing True (takeDirectory (planPathFor dir))
-    writeUtf8File (planPathFor dir) fromAGitRepository
+    writeUtf8File (dir </> "project.cabal") dependingOnThing
+    writeUtf8File (dir </> "cabal.project") . T.unlines $
+      [ "packages: .",
+        "source-repository-package",
+        "  type: git",
+        "  location: https://example.com/thing.git"
+      ]
     traverse_ (unpack dir) clones
-    withEnvironment [("XDG_CACHE_HOME", dir </> "cache")] (act dir)
+    withEnvironment
+      [("XDG_CACHE_HOME", dir </> "cache"), ("CABAL_DIR", dir </> "cabal")]
+      (act dir)
   where
     unpack dir (named, version) = do
       let at = dir </> "dist-newstyle" </> "src" </> named
@@ -1339,13 +679,17 @@ withFakeCheckout clones act =
           "  default-language: Haskell2010"
         ]
 
--- | A plan naming one package that came out of a git repository.
-fromAGitRepository :: Text
-fromAGitRepository =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\
-  \\"pkg-src\":{\"type\":\"source-repo\",\
-  \\"source-repo\":{\"type\":\"git\",\"location\":\"git://example/thing\"}}}]}"
+-- | A package depending on @thing@.
+dependingOnThing :: Text
+dependingOnThing =
+  T.unlines
+    [ "cabal-version: 2.4",
+      "name: project",
+      "version: 1.0",
+      "library",
+      "  build-depends: thing",
+      "  default-language: Haskell2010"
+    ]
 
 -- | A module of that package, declaring something worth resolving.
 privateOps :: Text
@@ -1918,6 +1262,8 @@ heldByThePlan = describe "a module of a package of the plan" $ do
             InstalledPackage
               { ipName = "decoy",
                 ipVersion = "1.0",
+                ipId = "decoy-1.0",
+                ipDepends = [],
                 ipModules = ["Data.Function"],
                 ipReexports = [],
                 ipImportDirs = [dir]
@@ -1926,7 +1272,7 @@ heldByThePlan = describe "a module of a package of the plan" $ do
             BuildPlan
               { bpCompiler = "ghc-0.0",
                 bpPackages =
-                  [ PlanPackage (ipName i) (ipVersion i) PreExisting [] mempty
+                  [ PlanPackage (ipName i) (ipVersion i) PreExisting mempty
                   | i <- installed
                   ]
               }
@@ -2017,44 +1363,22 @@ withProject own fetched act =
     for_ fetched $ \(name, version, inside) -> do
       let held = T.unpack (name <> "-" <> version)
           tarball =
-            root
-              </> "packages"
-              </> "hackage.haskell.org"
-              </> T.unpack name
-              </> T.unpack version
-              </> held
-                <> ".tar.gz"
+            tarballFile (root </> packageCacheDir </> hackageDir) name version
       createDirectoryIfMissing True (takeDirectory tarball)
       writeTarball tarball [(held </> path, text) | (path, text) <- inside]
-    installed <- installedEntries [name | (name, _, _) <- fetched]
-    writeUtf8File (root </> "plan.json") $
-      "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":["
-        <> T.intercalate
-          ","
-          ( [ "{\"pkg-name\":\""
-                <> name
-                <> "\",\"pkg-version\":\""
-                <> version
-                <> "\",\"pkg-src\":{\"type\":\"local\",\"path\":\""
-                <> T.pack path
-                <> "\"}}"
+    installed <- installedPlanned [name | (name, _, _) <- fetched]
+    let plan =
+          BuildPlan "ghc-0.0" $
+            [ PlanPackage name version (LocalPackage path) mempty
             | (name, version, path) <- placed
             ]
-              <> [ "{\"pkg-name\":\""
-                     <> name
-                     <> "\",\"pkg-version\":\""
-                     <> version
-                     <> "\",\"pkg-src\":{\"type\":\"repo-tar\"}}"
+              <> [ PlanPackage name version (RepoPackage Nothing) mempty
                  | (name, version, _) <- fetched
                  ]
               <> installed
-          )
-        <> "]}"
     withEnvironment
       [("CABAL_DIR", root), ("XDG_CACHE_HOME", root </> "cache")]
-      $ readBuildPlan (root </> "plan.json") >>= \case
-        Left why -> error (T.unpack why)
-        Right plan -> newResolver plan >>= (`act` project)
+      (newResolver plan >>= (`act` project))
 
 -- | How many modules the ring has.
 ringSize :: Int
@@ -3281,155 +2605,8 @@ withPlan plan = do
       endToEnd resolver "module M where\nimport Prettyprinter\n" $ \scope ->
         reachAmbiguous (scopeInTerms scope) `shouldBe` Map.empty
 
-  describe "readiness" $ do
-    it "reports something other than a missing plan for this project" $ do
-      readiness <- checkReadiness [] "."
-      readiness `shouldNotBe` PlanMissing
-
-    it "reports a missing plan for a directory that has none" $
-      checkReadiness [] "/" `shouldReturn` PlanMissing
-
 ----------------------------------------------------------------------------
 -- Helpers
-
--- | An empty project directory, holding a plan where @cabal@ writes one if
--- it is to hold a plan at all.
-withTempProject :: Maybe Text -> (FilePath -> IO a) -> IO a
-withTempProject plan act =
-  withSystemTempDirectory "tilia-prepare" $ \dir -> do
-    createDirectoryIfMissing True (takeDirectory (planPathFor dir))
-    createDirectoryIfMissing True (dir </> "package")
-    writeUtf8File (dir </> "package" </> "package.cabal") ""
-    earlier <- addUTCTime (-120) <$> getCurrentTime
-    setModificationTime (dir </> "package" </> "package.cabal") earlier
-    traverse_ (writePlan dir) plan
-    act dir
-
--- | Write a project's plan, its local packages in its @package@ directory.
-writePlan :: FilePath -> Text -> IO ()
-writePlan dir =
-  writeUtf8File (planPathFor dir)
-    . T.replace "@package" (T.pack (dir </> "package"))
-
--- | A project whose @.cabal@ file changed after its plan was written.
-withChangedPackage :: (FilePath -> IO a) -> IO a
-withChangedPackage act =
-  withOwnPlan $ \dir -> do
-    now <- getCurrentTime
-    writeUtf8File (dir </> "thing.cabal") ""
-    setModificationTime (dir </> "thing.cabal") (addUTCTime (-30) now)
-    act dir
-
--- | An empty project under a plan of its own, written a minute ago, so
--- that what it leaves in the cache is its own.
-withOwnPlan :: (FilePath -> IO a) -> IO a
-withOwnPlan act =
-  withTempProject Nothing $ \dir -> do
-    writePlan dir $
-      "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-      \[{\"pkg-name\":\""
-        <> T.pack (takeBaseName dir)
-        <> "\",\"pkg-version\":\"1.0\",\"component-name\":\"lib\",\
-           \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"}}]}"
-    now <- getCurrentTime
-    setModificationTime (planPathFor dir) (addUTCTime (-60) now)
-    act dir
-
--- | A plan naming one package that no package cache can have a tarball
--- for, so that reading it leaves something to fetch.
-wantingATarball :: Text
-wantingATarball =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"tilia-phantom\",\"pkg-version\":\"9.9.9\",\
-  \\"pkg-src\":{\"type\":\"repo-tar\"}}]}"
-
--- | A plan solved for a compiler whose @base@ no compiler has.
-foreignPlan :: Text
-foreignPlan =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"type\":\"pre-existing\",\"pkg-name\":\"base\",\"pkg-version\":\"0.0\"}]}"
-
--- | A plan holding a local package with a library and an executable, and
--- no test suite.
-twoComponents :: Text
-twoComponents =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\"component-name\":\"lib\",\
-  \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"}},\
-  \{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\"component-name\":\"exe:thing\",\
-  \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"}}]}"
-
--- | The same, with a component a solve could go on to add.
-threeComponents :: Text
-threeComponents =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\"component-name\":\"lib\",\
-  \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"}},\
-  \{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\"component-name\":\"exe:thing\",\
-  \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"}},\
-  \{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\"component-name\":\"test:tests\",\
-  \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"}}]}"
-
--- | Narrow and short at once: two components, neither of them the one a
--- run wants, and a dependency whose tarball is nowhere.
---
--- The shape @servant@ has, where two cookbook executables are named by the
--- project and left out of every plan @cabal@ writes.
-narrowAndWanting :: Text
-narrowAndWanting =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\"component-name\":\"lib\",\
-  \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"}},\
-  \{\"pkg-name\":\"tilia-phantom\",\"pkg-version\":\"9.9.9\",\
-  \\"pkg-src\":{\"type\":\"repo-tar\"}}]}"
-
--- | A package planned whole, as @cabal@ plans one with a @Custom@ build
--- type: no @component-name@, and a @components@ object instead.
-plannedWhole :: Text
-plannedWhole =
-  "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-  \[{\"pkg-name\":\"thing\",\"pkg-version\":\"1.0\",\"type\":\"configured\",\
-  \\"pkg-src\":{\"type\":\"local\",\"path\":\"@package\"},\
-  \\"components\":{\"lib\":{},\"test:spec\":{},\"setup\":{}}}]}"
-
--- | A component of that package, by the name a plan gives it.
-component :: Text -> PlanComponent
-component = PlanComponent "thing"
-
--- | Note that @cabal@ was asked for something.
--- | What a solve and a fetch are asked for.
---
--- Both name the test suites and the benchmarks, because both are things a
--- run formats and so things the plan has to reach.
-solving, fetching :: [String]
-solving = narrowSolve <> wholeProject
-fetching = narrowFetch <> wholeProject
-
--- | The same two, asked only about what @cabal@ builds by default. What is
--- fallen back on where the whole project will not solve.
-narrowSolve, narrowFetch :: [String]
-narrowSolve = ["build", ":all", "--dry-run"]
-narrowFetch = ["build", ":all", "--only-download"]
-
-wholeProject :: [String]
-wholeProject = ["--enable-tests", "--enable-benchmarks"]
-
-record :: IORef [[String]] -> [String] -> IO ()
-record steps args = modifyIORef' steps (<> [args])
-
--- | A @cabal@ that does nothing and says it went well.
-obliging :: IORef [[String]] -> [String] -> IO (Either CabalFailure ())
-obliging steps args = record steps args >> pure (Right ())
-
--- | Load the plan of a project as a run does, with the real way of running
--- @cabal@.
-loading :: FilePath -> IO (Either Text BuildPlan)
-loading = loadPlan (Do #useCache) (Do #download) []
-
--- | What a stand-in for @cabal@ runs to fail, saying what is given on its
--- standard error.
-complaining :: String -> String
-complaining complaint = "echo '" <> complaint <> "' >&2; exit 1"
 
 -- | Run an assertion on a module's fixities, failing where the module could
 -- not be resolved at all.
@@ -3561,19 +2738,11 @@ withFakePlan sources act =
     for_ sources $ \(path, text) -> do
       createDirectoryIfMissing True (takeDirectory (dir </> path))
       writeUtf8File (dir </> path) text
-    installed <- installedEntries []
-    writeUtf8File (dir </> "plan.json") $
-      "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-      \[{\"pkg-name\":\"fake\",\"pkg-version\":\"0.1.0.0\",\
-      \\"pkg-src\":{\"type\":\"local\",\"path\":\""
-        <> T.pack dir
-        <> "\"}}"
-        <> foldMap ("," <>) installed
-        <> "]}"
-    readBuildPlan (dir </> "plan.json") >>= \case
-      Left why -> error (T.unpack why)
-      Right plan ->
-        withEnvironment [("XDG_CACHE_HOME", dir </> "cache")] (act plan)
+    installed <- installedPlanned []
+    withEnvironment [("XDG_CACHE_HOME", dir </> "cache")] . act $
+      BuildPlan
+        "ghc-0.0"
+        (PlanPackage "fake" "0.1.0.0" (LocalPackage dir) mempty : installed)
   where
     haskellIn = filter (isModule . fst)
     isModule path = any (`Data.List.isSuffixOf` path) [".hs", ".lhs", ".hsc"]
@@ -3591,23 +2760,19 @@ withFakeArchive sources act =
   withSystemTempDirectory "tilia-archive" $ \dir -> do
     let held = T.unpack (name <> "-" <> version)
         tarball =
-          dir
-            </> "packages"
-            </> "hackage.haskell.org"
-            </> T.unpack name
-            </> T.unpack version
-            </> held
-              <> ".tar.gz"
+          tarballFile (dir </> packageCacheDir </> hackageDir) name version
     createDirectoryIfMissing True (takeDirectory tarball)
     writeTarball tarball $
       (held </> T.unpack name <> ".cabal", cabal)
         : [(held </> path, text) | (path, text) <- sources]
-    installed <- installedEntries []
-    writeUtf8File (dir </> "plan.json") (plan installed)
+    installed <- installedPlanned []
     withEnvironment [("CABAL_DIR", dir), ("XDG_CACHE_HOME", dir </> "cache")] $
-      readBuildPlan (dir </> "plan.json") >>= \case
-        Left why -> error (T.unpack why)
-        Right p -> newResolver p >>= act
+      newResolver
+        ( BuildPlan
+            "ghc-0.0"
+            (PlanPackage name version (RepoPackage Nothing) mempty : installed)
+        )
+        >>= act
   where
     name = "tilia-hsc-fixture"
     version = "1.0"
@@ -3622,15 +2787,6 @@ withFakeArchive sources act =
           "  default-language: Haskell2010"
         ]
     moduleIn (path, _) = T.replace "/" "." (T.pack (dropExtension path))
-    plan installed =
-      "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":\
-      \[{\"pkg-name\":\""
-        <> name
-        <> "\",\"pkg-version\":\""
-        <> version
-        <> "\",\"pkg-src\":{\"type\":\"repo-tar\"}}"
-        <> foldMap ("," <>) installed
-        <> "]}"
 
 -- | Write the named files as a gzipped tarball.
 writeTarball :: FilePath -> [(FilePath, Text)] -> IO ()

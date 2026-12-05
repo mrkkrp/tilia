@@ -64,9 +64,13 @@ library
   import: shared
   import: ghc-lib-parser
   exposed-modules:
+    Tilia.Cabal.Fetch
+    Tilia.Cabal.Index
     Tilia.Cabal.Package
+    Tilia.Cabal.PackageCache
     Tilia.Cabal.Plan
     Tilia.Cabal.Project
+    Tilia.Cabal.Solve
     Tilia.Cabal.Target
     Tilia.Comments
     Tilia.Comments.Attach
@@ -103,7 +107,6 @@ library
     Tilia.MagicComments
     Tilia.Memo
     Tilia.Newline
-    Tilia.Palette
     Tilia.Parser
     Tilia.Pragma
     Tilia.Pragma.Ghc
@@ -130,6 +133,9 @@ library
     Tilia.Source.Lines
     Tilia.Span
     Tilia.Span.Ghc
+    Tilia.Terminal
+    Tilia.Terminal.Palette
+    Tilia.Terminal.Progress
     Tilia.Utils
 
   hs-source-dirs: src
@@ -146,7 +152,9 @@ library
     directory ^>=1.3,
     filepath >=1.4 && <1.6,
     hashable >=1.4 && <1.6,
+    http-client >=0.7 && <0.8,
     process >=1.6 && <1.7,
+    req >=3.13 && <4,
     syb >=0.7 && <0.8,
     tar >=0.6 && <0.8,
     text >=2.1 && <3,
@@ -197,8 +205,11 @@ test-suite tests
   other-modules:
     Spec
     Tilia.BootFixities
+    Tilia.Cabal.FetchSpec
+    Tilia.Cabal.IndexSpec
     Tilia.Cabal.PackageSpec
     Tilia.Cabal.ProjectSpec
+    Tilia.Cabal.SolveSpec
     Tilia.Cabal.TargetSpec
     Tilia.ColumnLimitSpec
     Tilia.Comments.PlaceSpec
@@ -235,6 +246,7 @@ test-suite tests
     Tilia.RunSpec
     Tilia.SettingsSpec
     Tilia.SpanSpec
+    Tilia.Terminal.ProgressSpec
     Tilia.TestConfig
     Tilia.TestUtils
     Tilia.WithProjectPlan
@@ -278,6 +290,7 @@ benchmark bench
   other-modules:
     Tilia.Bench.Cases
     Tilia.Bench.Fixity
+    Tilia.Bench.Solve
     Tilia.BootFixities
     Tilia.Corpus
     Tilia.TestConfig

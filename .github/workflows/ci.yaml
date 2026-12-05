@@ -83,7 +83,7 @@ jobs:
           TILIA_ORTHOGONALITY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
         run: |
           tests="$(nix build --no-link --print-out-paths .#${{ matrix.ghc }}.tests-exe)"
-          nix develop -L .#${{ matrix.ghc }} -c bash -c "cabal update && TILIA_SHARD=${{ matrix.shard }} $tests/bin/tests"
+          nix develop -L .#${{ matrix.ghc }} -c env TILIA_SHARD=${{ matrix.shard }} "$tests/bin/tests"
   bench:
     needs: lint
     name: Benchmark on ghc9141
@@ -111,7 +111,7 @@ jobs:
           nix develop -L .#ghc9141 -c "$bench/bin/bench"
   format:
     needs: build
-    name: Self-format with Cabal
+    name: Self-format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -145,7 +145,6 @@ jobs:
 
       - name: Self-format
         run: |
-          nix shell --inputs-from . nixpkgs#cabal-install -c cabal update
           nix run .#format
           git diff --exit-code --color=always
   pure-format:

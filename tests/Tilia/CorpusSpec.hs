@@ -27,7 +27,6 @@ import System.Directory
   )
 import System.Environment (lookupEnv)
 import System.FilePath (replaceExtension, takeDirectory, (</>))
-import System.IO (stdout)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec hiding (Example, after, before, example)
 
@@ -41,12 +40,18 @@ import Tilia.Format
     formatErrorExitCode,
     refused,
   )
-import Tilia.Palette (Color (Meta), Palette (Plain), paint, paletteFor)
 import Tilia.Parser (ParseError (..))
 import Tilia.Pragma (Defaults)
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
 import Tilia.Span (spanStartColumn, spanStartLine)
 import Tilia.Span.Ghc (spanOfSrcSpan)
+import Tilia.Terminal.Palette
+  ( Color (Meta),
+    Coloration (Plain),
+    Palette (..),
+    getPalette,
+    paint,
+  )
 import Tilia.TestConfig
   ( configurationsToCheck,
     effectiveExtensionsFor,
@@ -95,7 +100,7 @@ corpusSpec testedSettings corpus =
           "corpus not on this machine and could not be fetched: "
             <> T.unpack problem
       Right examples -> do
-        palette <- runIO (paletteFor stdout)
+        coloration <- runIO (paletteStdout <$> getPalette)
         dumpExample <- runIO (dumpExampleForCorpus (corpusName corpus))
         accepting <- runIO (switchedOn "TILIA_VENDORED_ACCEPT")
         let answered = case corpusReference corpus of
@@ -105,7 +110,9 @@ corpusSpec testedSettings corpus =
           Listed lists ->
             againstLists
               lists
-              (check palette dumpExample defaults testedSettings <=< answered)
+              ( check coloration dumpExample defaults testedSettings
+                  <=< answered
+              )
               examples
           -- Plain, so that what a record says does not depend on whether the
           -- run that wrote it printed to a terminal.
@@ -371,7 +378,7 @@ verdict False declines result@(Result outcome why _ _) = case outcome of
 -- settings and then, where it formats with them, with each of the others.
 check ::
   -- | How to color the diffs it reports.
-  Palette ->
+  Coloration ->
   -- | What to do with the output, given the name of the settings.
   Dump ->
   -- | The settings to check it with first, with their name.
@@ -381,7 +388,7 @@ check ::
   -- | The example.
   Example ->
   IO Result
-check palette dumpExample (primaryName, primary) others example = do
+check coloration dumpExample (primaryName, primary) others example = do
   source <- readUtf8 (exampleInput example)
   expected <- join <$> traverse readAnswer (exampleReference example)
   expectedAlternatively <-
@@ -417,7 +424,7 @@ check palette dumpExample (primaryName, primary) others example = do
                         broken
                           ( "does not match the corpus's expected output\n"
                               <> diff
-                                palette
+                                coloration
                                 ("expected", "ours")
                                 reference
                                 formatted
@@ -439,7 +446,14 @@ check palette dumpExample (primaryName, primary) others example = do
         _ -> pure Nothing
       foldM
         alternatively
-        (checkPure palette package text (referenceFor primary) checked passes)
+        ( checkPure
+            coloration
+            package
+            text
+            (referenceFor primary)
+            checked
+            passes
+        )
         others
 
 -- | A result that also fails an example whose answer is missing, or
@@ -544,17 +558,17 @@ readAnswer path =
 
 -- | A unified diff, cut short after 60 lines, past which it stops being
 -- read.
-diff :: Palette -> (Text, Text) -> Text -> Text -> Text
-diff palette names before after
+diff :: Coloration -> (Text, Text) -> Text -> Text -> Text
+diff coloration names before after
   | length body > room =
       T.intercalate "\n" (heading <> take room body <> [omitted])
   | otherwise = whole
   where
-    whole = Diff.diff palette names before after
+    whole = Diff.diff coloration names before after
     (heading, body) = splitAt 2 (T.lines whole)
     room = 60
     omitted =
-      paint palette Meta $
+      paint coloration Meta $
         "… and " <> T.pack (show (length body - room)) <> " more lines"
 
 -- | Run a check, turning a crash into a failure rather than into a dead test
@@ -595,7 +609,7 @@ gaveUp e = case e of
 -- it with every check.
 checkPure ::
   -- | How to color the diffs it reports.
-  Palette ->
+  Coloration ->
   -- | What the package around it puts in force, if it is a module of one.
   Maybe Defaults ->
   -- | The example.
@@ -608,7 +622,7 @@ checkPure ::
   -- printed, unchecked.
   Maybe (Either FormatError Text, Either FormatError Text) ->
   Result
-checkPure palette package source expected checked unchecked =
+checkPure coloration package source expected checked unchecked =
   case (checked, unchecked) of
     (Right formatted, _)
       | Just reference <- expected,
@@ -617,7 +631,7 @@ checkPure palette package source expected checked unchecked =
             formatted
             Broken
             ( "does not match the corpus's expected output\n"
-                <> diff palette ("expected", "ours") reference formatted
+                <> diff coloration ("expected", "ours") reference formatted
             )
       | Just went <- beyond ->
           told
@@ -636,7 +650,7 @@ checkPure palette package source expected checked unchecked =
         Broken
         ( describeFormatError Plain e
             <> "\n"
-            <> diff palette ("input", "output") source printed
+            <> diff coloration ("input", "output") source printed
         )
     (Left e@NotIdempotent{}, Just (Right printed, Right settled)) ->
       told
@@ -644,7 +658,7 @@ checkPure palette package source expected checked unchecked =
         Broken
         ( describeFormatError Plain e
             <> "\n"
-            <> diff palette ("first pass", "second pass") printed settled
+            <> diff coloration ("first pass", "second pass") printed settled
         )
     (Left e, _) -> gaveUp e
   where

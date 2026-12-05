@@ -222,15 +222,13 @@ jobs:
           echo "$said"
           grep -qF "tilia $VERSION" <<<"$said"
       - uses: haskell-actions/setup@v2
-        id: haskell
         with:
           ghc-version: ${{ env.GHC_VERSION }}
-          cabal-version: ${{ env.CABAL_VERSION }}
+          cabal-update: false
       - uses: actions/cache@v6
         with:
           path: |
             ~/.cache/cabal/packages
-            ~/.local/state/cabal/store
             ~/AppData/Roaming/cabal
           key: smoke-${{ matrix.system }}-${{ env.GHC_VERSION }}-${{ hashFiles('cabal.project', 'tilia.cabal') }}
           restore-keys: |
@@ -240,8 +238,6 @@ jobs:
           TILIA: ${{ steps.binary.outputs.path }}
         run: |
           set -uo pipefail
-          cabal update
-
           "$TILIA" check --must-not-decline
           status=$?
 

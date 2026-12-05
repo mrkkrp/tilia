@@ -11,33 +11,25 @@ module Tilia.Editor
 where
 
 import Data.Choice (Choice)
-import Data.Either (fromRight)
 import Data.Text (Text)
 
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
-import Tilia.Cabal.Target
-  ( Target (Everything),
-    componentsOfTarget,
-  )
 import Tilia.Format
   ( Compiled (..),
     FormatError (NoProject),
     Session,
     compiledSession,
     newSession,
-    planSourceFor,
     sessionRoot,
   )
 import Tilia.Ignore (isIgnoredInProject)
 import Tilia.Run (Outcome (Unchanged), outcomeOf)
+import Tilia.Terminal.Progress (noProgressReporting)
 
--- | Create a 'Session' for the project a file belongs to, with a plan that
--- covers every component of it.
+-- | Create a 'Session' for the project a file belongs to.
 editorSession ::
   -- | The file.
   FilePath ->
-  -- | A build plan to trust as up to date rather than have Cabal solve one.
-  Maybe FilePath ->
   -- | Whether to read from and write to the cache.
   Choice "useCache" ->
   -- | Whether to download sources that are missing.
@@ -52,7 +44,6 @@ editorSession ::
   IO (Either FormatError Session)
 editorSession
   file
-  givenPlan
   caching
   downloading
   checkAst
@@ -60,19 +51,15 @@ editorSession
   debugFixity =
     findProjectRoot file >>= \case
       Nothing -> pure (Left (NoProject file))
-      Just root -> do
-        planSource <-
-          planSourceFor
-            givenPlan
-            (fromRight [] <$> componentsOfTarget root Everything)
+      Just root ->
         newSession
           root
-          planSource
           caching
           downloading
           checkAst
           checkIdempotence
           debugFixity
+          noProgressReporting
 
 -- | Format given text on the assumption it comes from the specified
 -- 'FilePath', or leave it 'Unchanged' where the project's @.tiliaignore@

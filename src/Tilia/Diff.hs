@@ -19,7 +19,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 
-import Tilia.Palette (Color (..), Palette, paint)
+import Tilia.Terminal.Palette (Color (..), Coloration, paint)
 import Tilia.Utils (tshow)
 
 -- | What a line of the comparison does.
@@ -29,7 +29,7 @@ data Mark = Context | Removed | Added
 -- | A unified diff of two texts.
 diff ::
   -- | Whether to color it.
-  Palette ->
+  Coloration ->
   -- | What to call the two sides.
   (Text, Text) ->
   -- | Before.
@@ -37,13 +37,13 @@ diff ::
   -- | After.
   Text ->
   Text
-diff palette = unified palette []
+diff coloration = unified coloration []
 
 -- | The whole of a unified diff of one file against its formatted self,
 -- headed the way @git diff@ heads one.
 diffInFull ::
   -- | Whether to color it.
-  Palette ->
+  Coloration ->
   -- | The file, named as it was given on the command line.
   FilePath ->
   -- | What is in it.
@@ -51,10 +51,10 @@ diffInFull ::
   -- | What would be.
   Text ->
   Text
-diffInFull palette path =
+diffInFull coloration path =
   unified
-    palette
-    [paint palette Place ("diff --git " <> before <> " " <> after)]
+    coloration
+    [paint coloration Place ("diff --git " <> before <> " " <> after)]
     (before, after)
   where
     before = "a/" <> T.pack path
@@ -67,7 +67,7 @@ data Line = Line !Mark !Int !Int !Text
 -- | A unified diff, with whatever heading the caller wants.
 unified ::
   -- | Whether to color it.
-  Palette ->
+  Coloration ->
   -- | Whatever goes above the two file names.
   [Text] ->
   -- | What to call the two sides.
@@ -77,12 +77,12 @@ unified ::
   -- | After.
   Text ->
   Text
-unified palette above (beforeName, afterName) before after =
+unified coloration above (beforeName, afterName) before after =
   T.intercalate "\n" (above <> heading <> body)
   where
     heading =
-      [ paint palette (Header Gone) ("--- " <> beforeName),
-        paint palette (Header New) ("+++ " <> afterName)
+      [ paint coloration (Header Gone) ("--- " <> beforeName),
+        paint coloration (Header New) ("+++ " <> afterName)
       ]
 
     body = concatMap render hunks
@@ -90,7 +90,7 @@ unified palette above (beforeName, afterName) before after =
     render range = hunkHeading range : concatMap line (slice range)
 
     hunkHeading range =
-      paint palette Meta $
+      paint coloration Meta $
         "@@ -"
           <> span' beforeOf (countingBefore (slice range))
           <> " +"
@@ -104,12 +104,12 @@ unified palette above (beforeName, afterName) before after =
     line (Line mark _ _ text) = case T.stripSuffix "\n" text of
       Just ended -> [marked ended]
       Nothing ->
-        [marked text, paint palette Meta "\\ No newline at end of file"]
+        [marked text, paint coloration Meta "\\ No newline at end of file"]
       where
         marked = case mark of
-          Context -> paint palette Kept . (" " <>)
-          Removed -> paint palette Gone . ("-" <>)
-          Added -> paint palette New . ("+" <>)
+          Context -> paint coloration Kept . (" " <>)
+          Removed -> paint coloration Gone . ("-" <>)
+          Added -> paint coloration New . ("+" <>)
 
     slice (from, to) = fmap (numbered !) [from .. to]
 

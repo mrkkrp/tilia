@@ -5,9 +5,12 @@
 -- | Helpers several specs share.
 module Tilia.TestUtils
   ( withEnvironment,
+    withStreams,
     withFiles,
+    withIndex,
+    indexArchive,
     withOpsProject,
-    installedEntries,
+    installedPlanned,
     switchedOn,
     underAsciiLocale,
     settingsToTest,
@@ -29,8 +32,11 @@ module Tilia.TestUtils
   )
 where
 
+import Codec.Archive.Tar qualified as Tar
+import Codec.Archive.Tar.Entry qualified as Tar
 import Control.Exception (bracket)
 import Data.Bits (xor)
+import Data.ByteString.Lazy qualified as BL
 import Data.Char (ord)
 import Data.Choice (pattern Do)
 import Data.Either (isRight)
@@ -41,9 +47,11 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as T
 import Data.Word (Word64)
 import GHC.Driver.Session qualified as GHC
 import GHC.IO.Encoding (getLocaleEncoding, setLocaleEncoding)
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import System.Directory
   ( canonicalizePath,
     createDirectoryIfMissing,
@@ -53,12 +61,19 @@ import System.Directory
 import System.Environment (lookupEnv)
 import System.Environment.Blank (setEnv, unsetEnv)
 import System.FilePath (takeBaseName, takeDirectory, takeExtension, (</>))
-import System.IO (mkTextEncoding)
+import System.IO (Handle, hClose, mkTextEncoding, stderr, stdout)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, runIO)
 
 import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
-import Tilia.Cabal.Plan (BuildPlan, plannedCompiler, plannedFlags)
+import Tilia.Cabal.PackageCache (indexArchiveFile)
+import Tilia.Cabal.Plan
+  ( BuildPlan,
+    PackageSource (PreExisting),
+    PlanPackage (..),
+    plannedCompiler,
+    plannedFlags,
+  )
 import Tilia.Comments (Comment)
 import Tilia.Cpp.Directives (CppError, answeredLeaves, answeredLinearLeaves)
 import Tilia.Fixity (Fixities, Fixity, ModuleChain (..), Namespace (..), OpName)
@@ -97,6 +112,27 @@ withEnvironment vars act = bracket set restore (const act)
     restore = traverse_ $ \(key, was) ->
       maybe (unsetEnv key) (\value -> setEnv key value True) was
 
+-- | Run something with standard output and standard error going to the
+-- handles given, and put them back where they were afterwards.
+withStreams ::
+  -- | Where standard output goes.
+  Handle ->
+  -- | Where standard error goes.
+  Handle ->
+  -- | What to run.
+  IO a ->
+  IO a
+withStreams out err act =
+  bracket
+    ((,) <$> hDuplicate stdout <*> hDuplicate stderr)
+    ( \(wasOut, wasErr) -> do
+        hDuplicateTo wasOut stdout
+        hDuplicateTo wasErr stderr
+        hClose wasOut
+        hClose wasErr
+    )
+    (const (hDuplicateTo out stdout >> hDuplicateTo err stderr >> act))
+
 -- | Run something on a new temporary directory, by its canonical path,
 -- holding these files at their paths in it.
 withFiles :: [(FilePath, Text)] -> (FilePath -> IO a) -> IO a
@@ -108,39 +144,41 @@ withFiles files act =
       writeUtf8File (root </> path) text
     act root
 
--- | Run something on a project of one package, @fake@, whose module @Ops@
--- declares @infixl 6 <+>@, and on a plan for it kept outside it that names
--- the project relatively, as @haskell.nix@ writes it, and every package the
--- compiler can see.
+-- | Run something on a repository's directory holding an index of the files
+-- given, in the order given, with no table of its entries beside it.
+withIndex :: [(FilePath, Text)] -> (FilePath -> IO a) -> IO a
+withIndex files act =
+  withSystemTempDirectory "tilia-index" $ \repo -> do
+    BL.writeFile (repo </> indexArchiveFile) (indexArchive files)
+    act repo
+
+-- | An uncompressed archive of the files given, in the order given, as an
+-- index is kept.
+indexArchive :: [(FilePath, Text)] -> BL.ByteString
+indexArchive files =
+  Tar.write
+    [ Tar.fileEntry path (BL.fromStrict (T.encodeUtf8 text))
+    | (written, text) <- files,
+      Right path <- [Tar.toTarPath False written]
+    ]
+
+-- | Run something on a project of one package, @fake@, depending on
+-- @base@, whose module @Ops@ declares @infixl 6 <+>@.
 withOpsProject ::
   -- | Further files of the project, by their paths in it, each @.hs@ file
   -- one more module of the package.
   [(FilePath, Text)] ->
-  -- | Further entries of the plan.
-  [Text] ->
-  -- | Given the project's directory and the plan's path.
-  (FilePath -> FilePath -> IO a) ->
+  -- | Given the project's directory.
+  (FilePath -> IO a) ->
   IO a
-withOpsProject files others act = do
-  installed <- installedEntries []
-  let plan =
-        "{\"compiler-id\":\"ghc-0.0\",\"install-plan\":["
-          <> T.intercalate
-            ","
-            ( "{\"pkg-name\":\"fake\",\"pkg-version\":\"0.1.0.0\",\
-              \\"pkg-src\":{\"type\":\"local\",\"path\":\"./.\"}}"
-                : others
-                  <> installed
-            )
-          <> "]}"
+withOpsProject files act =
   withFiles
-    ( [ ("project" </> "fake.cabal", cabal),
-        ("project" </> "src" </> "Ops.hs", ops),
-        ("elsewhere" </> "plan.json", plan)
+    ( [ ("fake.cabal", cabal),
+        ("src" </> "Ops.hs", ops)
       ]
-        <> [("project" </> path, text) | (path, text) <- files]
+        <> files
     )
-    $ \dir -> act (dir </> "project") (dir </> "elsewhere" </> "plan.json")
+    act
   where
     cabal =
       T.unlines
@@ -150,6 +188,7 @@ withOpsProject files others act = do
           "library",
           "  exposed-modules: " <> T.intercalate ", " ("Ops" : modules),
           "  hs-source-dirs: src",
+          "  build-depends: base",
           "  default-language: Haskell2010"
         ]
     modules =
@@ -165,17 +204,13 @@ withOpsProject files others act = do
           "(<+>) = const"
         ]
 
--- | Every package the compiler can see, as an entry of a plan that names
--- it installed already.
-installedEntries :: [Text] -> IO [Text]
-installedEntries others = do
+-- | Every package the compiler can see as a package of a plan, but for
+-- those named.
+installedPlanned :: [Text] -> IO [PlanPackage]
+installedPlanned others = do
   installed <- installedPackages <$> readInstalledPackages
   pure
-    [ "{\"type\":\"pre-existing\",\"pkg-name\":\""
-        <> ipName i
-        <> "\",\"pkg-version\":\""
-        <> ipVersion i
-        <> "\"}"
+    [ PlanPackage (ipName i) (ipVersion i) PreExisting mempty
     | i <- installed,
       ipName i `notElem` others
     ]

@@ -48,6 +48,8 @@ data Stage
     Recall
   | -- | Decoding the interfaces of a package.
     Decode
+  | -- | Solving a project's plan.
+    Solve
 
 -- | A stage, as the record and the report spell it.
 stageName :: Stage -> Text
@@ -57,6 +59,7 @@ stageName = \case
   Resolve -> "resolve"
   Recall -> "recall"
   Decode -> "decode"
+  Solve -> "solve"
 
 -- | A benchmark of something other than formatting a module.
 data Benchmark = Benchmark

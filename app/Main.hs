@@ -53,10 +53,8 @@ import Tilia.Format
     fixityNotesOf,
     formatErrorExitCode,
     newSession,
-    planSourceFor,
   )
 import Tilia.Ignore (isIgnoredInProject)
-import Tilia.Palette (Color (Bad), Palette, paletteFor)
 import Tilia.Parser (ghcLibParserVersion)
 import Tilia.Run
   ( Outcome (..),
@@ -71,32 +69,34 @@ import Tilia.Run
     stdinReport,
     writeBack,
   )
-import Tilia.Utils (asUtf8, lineWidth, quietly)
+import Tilia.Terminal (lineWidth)
+import Tilia.Terminal.Palette (Color (Bad), Palette (..), getPalette)
+import Tilia.Terminal.Progress (withProgress)
+import Tilia.Utils (asUtf8, quietly)
 
 -- | The program's entry point.
 main :: IO ()
 main = do
   traverse_ transliterateUnprintable [stdout, stderr]
   opts <- customExecParser (prefs (columns lineWidth)) optsParserInfo
-  out <- paletteFor stdout
-  err <- paletteFor stderr
+  palette <- getPalette
   let cmd = optCommand opts
   outcomes <- case cmd of
     Inplace target -> do
-      outcomes <- traverse writeBack =<< formatComponents err opts target
-      outcomes <$ printReport T.putStr (inplaceReport out err outcomes)
+      outcomes <- traverse writeBack =<< formatComponents palette opts target
+      outcomes <$ printReport T.putStr (inplaceReport palette outcomes)
     Check target -> do
-      outcomes <- formatComponents err opts target
-      outcomes <$ printReport putUtf8 (checkReport out err outcomes)
+      outcomes <- formatComponents palette opts target
+      outcomes <$ printReport putUtf8 (checkReport palette outcomes)
     ForEditor file -> do
-      (input, outcomes) <- formatStdin err opts file
-      outcomes <$ printReport putUtf8 (stdinReport err input outcomes)
+      (input, outcomes) <- formatStdin palette opts file
+      outcomes <$ printReport putUtf8 (stdinReport palette input outcomes)
   exitWith cmd outcomes
 
 -- | Format the files of the components a target asks for from the root of
 -- their project, naming them relative to it as @git diff@ names files.
 formatComponents ::
-  -- | The palette of standard error.
+  -- | How to color standard output and standard error.
   Palette ->
   -- | The command line options.
   Opts ->
@@ -110,16 +110,17 @@ formatComponents palette opts@Opts{..} target = do
         (die usageExitCode palette)
         pure
         (maybe (parseTarget "all") parseTarget target)
-  planSource <- planSourceFor optBuildPlan (pure components)
   session <-
-    newSession
-      root
-      planSource
-      optUseCache
-      optDownload
-      optCheckAst
-      optCheckIdempotence
-      optDebugFixity
+    withProgress
+      palette
+      ( newSession
+          root
+          optUseCache
+          optDownload
+          optCheckAst
+          optCheckIdempotence
+          optDebugFixity
+      )
       >>= either (dieFormatting palette) pure
   setCurrentDirectory (prPath root)
   files <-
@@ -131,7 +132,7 @@ formatComponents palette opts@Opts{..} target = do
 -- the project's @.tiliaignore@ files exclude it, and say what became of it,
 -- together with the module as it was read.
 formatStdin ::
-  -- | The palette of standard error.
+  -- | How to color standard output and standard error.
   Palette ->
   -- | The command line options.
   Opts ->
@@ -152,7 +153,6 @@ formatStdin palette opts@Opts{..} file = do
           else
             editorSession
               file
-              optBuildPlan
               optUseCache
               optDownload
               optCheckAst
@@ -195,7 +195,8 @@ readStandardInput = BS.concat <$> chunks
 printFixityNotes :: Palette -> Session -> IO ()
 printFixityNotes palette session =
   fixityNotesOf session
-    >>= traverse_ (T.hPutStrLn stderr) . renderFixityNotes palette
+    >>= traverse_ (T.hPutStrLn stderr)
+      . renderFixityNotes (paletteStderr palette)
 
 -- | Transliterate unprintable characters if the output stream cannot handle
 -- them.
@@ -238,7 +239,7 @@ putUtf8 = BS.putStr . T.encodeUtf8
 -- | Every component the target asks for, and the project they were found
 -- in, which is where the run's settings are read from as well.
 componentsFor ::
-  -- | The palette of standard error.
+  -- | How to color standard output and standard error.
   Palette ->
   -- | The target.
   Target ->
@@ -263,13 +264,16 @@ usageExitCode = 64
 -- | Give up, under the same mark a failed file wears.
 die :: Int -> Palette -> Text -> IO a
 die code palette why = do
-  traverse_ (T.hPutStrLn stderr) (noted palette ("✗", Bad) why)
+  traverse_ (T.hPutStrLn stderr) (noted (paletteStderr palette) ("✗", Bad) why)
   System.Exit.exitWith (ExitFailure code)
 
 -- | Print out the 'FormatError' and exit.
 dieFormatting :: Palette -> FormatError -> IO a
 dieFormatting palette e =
-  die (formatErrorExitCode e) palette (describeFormatError palette e)
+  die
+    (formatErrorExitCode e)
+    palette
+    (describeFormatError (paletteStderr palette) e)
 
 ----------------------------------------------------------------------------
 -- Command line options
@@ -294,8 +298,6 @@ data Opts = Opts
     optCheckIdempotence :: Choice "checkIdempotence",
     -- | Whether to print debugging information about fixities.
     optDebugFixity :: Choice "debugFixity",
-    -- | A build plan to trust as up to date.
-    optBuildPlan :: Maybe FilePath,
     -- | Whether to read from and write to the cache.
     optUseCache :: Choice "useCache",
     -- | Whether to download sources that are missing.
@@ -352,7 +354,6 @@ optsParser =
         <*> checkAstSwitch
         <*> checkIdempotenceSwitch
         <*> debugFixitySwitch
-        <*> optional buildPlanOption
         <*> noCacheSwitch
         <*> noDownloadsSwitch
         <*> mustNotDeclineSwitch
@@ -374,12 +375,6 @@ optsParser =
           [ long "debug-fixity",
             help "Print debugging information about fixities"
           ]
-    buildPlanOption =
-      (strOption . mconcat)
-        [ long "build-plan",
-          metavar "PLAN",
-          help "Trust this plan.json as up to date rather than have Cabal solve one"
-        ]
     noCacheSwitch =
       fromBool . not
         <$> (switch . mconcat)
