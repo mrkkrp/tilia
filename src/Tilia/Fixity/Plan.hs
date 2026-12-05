@@ -32,7 +32,14 @@ import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (catMaybes, fromMaybe, isNothing, listToMaybe, mapMaybe)
+import Data.Maybe
+  ( catMaybes,
+    fromMaybe,
+    isJust,
+    isNothing,
+    listToMaybe,
+    mapMaybe,
+  )
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -167,7 +174,7 @@ newResolverVia caching routes packageReader projectDir plan = do
   cache <- openCache caching =<< tokenForBuildPlan plan
   tarballs <-
     if FromSource `elem` routes
-      then plannedTarballs cache projectDir plan
+      then plannedTarballs projectDir plan
       else pure []
   installed <- getInstalledPackages cache
   newResolverWith routes cache installed tarballs packageReader plan
@@ -194,7 +201,18 @@ newResolverWith routes cache everything tarballs packageReader plan = do
         [i | i <- everything, Set.member (ipName i, ipVersion i) planned]
   index <- buildModuleIndex cache installed tarballs
   let interfaces = interfaceIndex installed
-  importable <- localModules plan
+      holding = Map.unionWith (<>) interfaces index
+      reexported =
+        Map.fromListWith
+          (flip (<>))
+          [ (visible, [(ipName i, original)])
+          | i <- installed,
+            (visible, original) <- ipReexports i
+          ]
+      inPlan (package, modName) =
+        isJust (heldBy package modName holding)
+          || isJust (heldBy package modName reexported)
+  importable <- localModules inPlan plan
   flights <- newFlights
   answersRead <- newMemo
   extensionsRead <- newMemo
@@ -207,15 +225,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
         bracket_ (waitQSem reading) (signalQSem reading) $
           readInterface modName path
   let generated = generatedModules plan
-      holding = Map.unionWith (<>) interfaces index
       holder modName = fst <$> heldBy Nothing modName holding
-      reexported =
-        Map.fromListWith
-          (flip (<>))
-          [ (visible, [(ipName i, original)])
-          | i <- installed,
-            (visible, original) <- ipReexports i
-          ]
       -- The stand-in is what 'withReexports' makes of a module it is in the
       -- middle of reading.
       reach visiting local target
@@ -230,8 +240,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
           -- the plan builds its dependencies against.
           found = case local target of
             Elsewhere package modName
-              | isNothing (heldBy package modName holding),
-                isNothing (heldBy package modName reexported) ->
+              | not (inPlan (package, modName)) ->
                   importable Nothing (package, modName)
             Elsewhere Nothing modName -> Elsewhere (holder modName) modName
             whereabouts -> whereabouts
@@ -727,12 +736,17 @@ agreeing answers =
 -- a library's module stands for that module, the project's own libraries
 -- included. Each component is taken as a build on this machine configures
 -- it, unless only a build elsewhere compiles the file, which takes it with
--- what every branch declares. An import naming a package other than the
--- project's own leaves them all out.
+-- what every branch declares, as does a module no package of the plan
+-- holds. An import naming a package other than the project's own leaves
+-- them all out.
 localModules ::
+  -- | Whether a package of the plan holds a module, given as 'importedFrom'
+  -- gives it.
+  ((Maybe Text, Text) -> Bool) ->
+  -- | The plan.
   BuildPlan ->
   IO (Maybe FilePath -> (Maybe Text, Text) -> Whereabouts)
-localModules plan = do
+localModules inPlan plan = do
   (declared, built, named) <-
     mconcat
       <$> traverse forPackage (nubOrd (concatMap directoryOf (bpPackages plan)))
@@ -763,21 +777,31 @@ localModules plan = do
       ofEvery = viewOf declared
       own = Set.fromList ("this" : named)
   pure $ \importer ->
-    let (components, libraries)
-          | any (`Set.member` elsewhere) importer = ofEvery
-          | otherwise = ofBuild
-        covering =
-          [ (length rest, modules)
-          | Just file <- [importer],
-            (_, dirs, modules) <- components,
-            Just rest <- fmap (`pathUnder` file) dirs
-          ]
-        holding =
-          [modules | (n, modules) <- covering, all ((n <=) . fst) covering]
-     in \(package, modName) ->
-          case asum (fmap (Map.lookup modName) holding)
-            <|> Map.lookup modName libraries of
-            Just found | all (`Set.member` own) package -> found
+    let within (components, libraries) =
+          let covering =
+                [ (length rest, modules)
+                | Just file <- [importer],
+                  (_, dirs, modules) <- components,
+                  Just rest <- fmap (`pathUnder` file) dirs
+                ]
+              holding =
+                [ modules
+                | (n, modules) <- covering,
+                  all ((n <=) . fst) covering
+                ]
+           in \modName ->
+                asum (fmap (Map.lookup modName) holding)
+                  <|> Map.lookup modName libraries
+        inBuild = within ofBuild
+        inEvery = within ofEvery
+        found target@(_, modName)
+          | any (`Set.member` elsewhere) importer = inEvery modName
+          | otherwise =
+              inBuild modName
+                <|> (inEvery modName <* guard (not (inPlan target)))
+     in \target@(package, modName) ->
+          case found target of
+            Just whereabouts | all (`Set.member` own) package -> whereabouts
             _ -> Elsewhere (mfilter (/= "this") package) modName
   where
     directoryOf p = case ppSource p of

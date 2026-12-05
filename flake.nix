@@ -130,7 +130,6 @@
                 ${base.tilia}/bin/tilia check ${target} \
                   --check-ast \
                   --check-idempotence \
-                  --build-plan ${project.plan-nix}/plan.json \
                   --no-cache \
                   --no-downloads \
                   --must-not-decline
@@ -189,7 +188,6 @@
           name = "tilia-format";
           runtimeInputs = [
             base.tilia
-            pkgs.cabal-install
             pkgs.haskell-nix.compiler.${baseCompiler}
             pkgs.haskellPackages.cabal-gild
             pkgs.nixpkgs-fmt

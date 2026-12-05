@@ -311,12 +311,6 @@ spec = do
         storeSummaries cache "m" "stamp" (Just (crowded :| []))
         cachedSummaries cache "n" "stamp" `shouldReturn` Nothing
 
-    describe "where cabal keeps downloaded sources" $
-      it "keeps projects apart under one plan" $ \cache -> do
-        storePackageCache cache "/one" "/one/packages"
-        cachedPackageCache cache "/another" `shouldReturn` Nothing
-        cachedPackageCache cache "/one" `shouldReturn` Just "/one/packages"
-
     describe "module names with dots" $
       it "files a deeply qualified module without confusion" $ \cache -> do
         storeEstablished
@@ -479,6 +473,8 @@ database = around withIsolatedCache $ do
       InstalledPackage
         { ipName = "containers",
           ipVersion = "0.7",
+          ipId = "containers-0.7",
+          ipDepends = ["base-4.21.0.0", "deepseq-1.5.0.0"],
           ipModules = ["Data.Map", "Data.Map.Strict", "Data.Set"],
           ipReexports = [],
           ipImportDirs = ["/nowhere/containers-0.7"]
@@ -487,6 +483,8 @@ database = around withIsolatedCache $ do
       InstalledPackage
         { ipName = "ghc-prim",
           ipVersion = "0.13.1",
+          ipId = "ghc-prim-0.13.1",
+          ipDepends = ["ghc-internal-9.1201.0"],
           ipModules = [],
           ipReexports =
             [ ("GHC.Prim", "GHC.Internal.Prim"),
@@ -498,6 +496,8 @@ database = around withIsolatedCache $ do
       InstalledPackage
         { ipName = "rts",
           ipVersion = "1.0",
+          ipId = "",
+          ipDepends = [],
           ipModules = [],
           ipReexports = [],
           ipImportDirs = []

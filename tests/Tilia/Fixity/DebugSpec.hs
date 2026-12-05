@@ -22,10 +22,10 @@ import Tilia.Fixity
     resolveScope,
   )
 import Tilia.Fixity.Debug (fixityNotes, renderFixityNotes)
-import Tilia.Palette (Palette (Plain))
 import Tilia.Parser (pmModule)
+import Tilia.Terminal (lineWidth, visibleLength)
+import Tilia.Terminal.Palette (Coloration (Plain))
 import Tilia.TestUtils (inBothNamespaces, parsed)
-import Tilia.Utils (lineWidth, visibleLength)
 
 spec :: Spec
 spec = do

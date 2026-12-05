@@ -1,0 +1,71 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | The lines Tilia prints on a terminal: how wide they are, the marks they
+-- open with, and how they are indented and wrapped.
+module Tilia.Terminal
+  ( lineWidth,
+    indent,
+    wrapTo,
+    wrappedUnder,
+    visibleLength,
+    marker,
+  )
+where
+
+import Data.Char (isSpace)
+import Data.Text (Text)
+import Data.Text qualified as T
+
+import Tilia.Terminal.Palette (Color, Coloration, paint)
+
+-- | The line width for the terminal output of this program.
+lineWidth :: Int
+lineWidth = 80
+
+-- | Indentation for the terminal output.
+indent :: Int -> Text
+indent level = T.replicate (2 * level) " "
+
+-- | Text wrapped under an opening as wide as the given level of indentation:
+-- the opening begins the first line and the rest are indented to that
+-- level.
+wrappedUnder :: Int -> Text -> Text -> [Text]
+wrappedUnder level opening text = case wrapTo (lineWidth - 2 * level) text of
+  [] -> []
+  first : rest -> (opening <> first) : fmap (indent level <>) rest
+
+-- | Break text into lines that fit the room given, at spaces, each line of
+-- the text into lines indented as far as it is.
+wrapTo ::
+  -- | The room.
+  Int ->
+  -- | The text.
+  Text ->
+  [Text]
+wrapTo room = concatMap wrapped . T.lines
+  where
+    wrapped l =
+      let (leading, rest) = T.span isSpace l
+       in (leading <>) <$> go (room - T.length leading) (T.words rest)
+    go _ [] = []
+    go width (w : ws) =
+      let (line, rest) = fill width w ws in line : go width rest
+    fill width line (w : ws)
+      | visibleLength line + 1 + visibleLength w <= width =
+          fill width (line <> " " <> w) ws
+    fill _ line ws = (line, ws)
+
+-- | How wide a piece of text is once printed.
+visibleLength :: Text -> Int
+visibleLength = go 0
+  where
+    go !n t = case T.uncons t of
+      Nothing -> n
+      Just ('\ESC', rest)
+        | Just after <- T.stripPrefix "[" rest ->
+            go n (T.drop 1 (T.dropWhile (/= 'm') after))
+      Just (_, rest) -> go (n + 1) rest
+
+-- | A marker in brackets, as the summary lines wear one.
+marker :: Coloration -> Color -> Text -> Text
+marker coloration color mark = "[" <> paint coloration color mark <> "]"

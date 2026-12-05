@@ -45,9 +45,10 @@ import Tilia.Fixity
     spellModuleChain,
     spellUnreadIn,
   )
-import Tilia.Palette (Color (Operator, Place), Palette, paint)
 import Tilia.Parser (ParsedModule (..))
-import Tilia.Utils (indent, spellList, tshow, wrappedUnder)
+import Tilia.Terminal (indent, wrappedUnder)
+import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
+import Tilia.Utils (spellList, tshow)
 
 -- | Everything that decided one module's fixities.
 data FixityNotes = FixityNotes
@@ -182,17 +183,17 @@ joined = \case
   [] -> []
 
 -- | Set out all the 'FixityNotes' per file.
-renderFixityNotes :: Palette -> Map FilePath FixityNotes -> [Text]
-renderFixityNotes palette notes =
+renderFixityNotes :: Coloration -> Map FilePath FixityNotes -> [Text]
+renderFixityNotes coloration notes =
   concat
-    [ (indent 1 <> "fixities for " <> paint palette Place (T.pack path))
-        : aboutFile palette told
+    [ (indent 1 <> "fixities for " <> paint coloration Place (T.pack path))
+        : aboutFile coloration told
     | (path, told) <- Map.toList notes
     ]
 
 -- | One file's account, in reading order.
-aboutFile :: Palette -> FixityNotes -> [Text]
-aboutFile palette notes =
+aboutFile :: Coloration -> FixityNotes -> [Text]
+aboutFile coloration notes =
   concat
     [ section "imports" fromImport (notedImports notes),
       section "operators" fromOperator (notedOperators notes),
@@ -223,7 +224,7 @@ aboutFile palette notes =
       named (NE.last way)
         <> foldMap
           ( \path ->
-              " (via " <> spellModuleChain palette (ModuleChain path) <> ")"
+              " (via " <> spellModuleChain coloration (ModuleChain path) <> ")"
           )
           (nonEmpty (NE.init way))
 
@@ -255,7 +256,7 @@ aboutFile palette notes =
             "unknown "
               <> spellNamespaces namespaces
               <> ": may be declared in "
-              <> spellUnreadIn palette missing
+              <> spellUnreadIn coloration missing
 
     spellNamespaces = \case
       One InTypes -> "(type)"
@@ -272,10 +273,10 @@ aboutFile palette notes =
       Nothing -> ""
       Just offers ->
         ", and the imports disagree about it: "
-          <> spellDisagreement palette offers
+          <> spellDisagreement coloration offers
 
-    named = paint palette Place
-    operator = paint palette Operator
+    named = paint coloration Place
+    operator = paint coloration Operator
 
     fixities = \case
       1 -> "1 fixity"

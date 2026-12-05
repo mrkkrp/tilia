@@ -6,7 +6,12 @@
 -- of a few packages of the Hackage corpus out of their tarballs, the same
 -- out of a cache that an earlier reading filled, and decoding every
 -- interface of a few packages the compiler ships with.
-module Tilia.Bench.Fixity (withFixityBenchmarks) where
+module Tilia.Bench.Fixity
+  ( withFixityBenchmarks,
+    resolved,
+    dependencies,
+  )
+where
 
 import Control.DeepSeq (force)
 import Control.Exception (bracket_, evaluate)
@@ -138,11 +143,12 @@ dependencies =
   ]
 
 -- | Set the benchmarks of fixity resolution up in a directory of their own,
--- run what is given on them, and remove the directory.
+-- run what is given on the directory and on them, and remove the directory.
 --
 -- The directory's path is as long on every machine, since what reading the
 -- cache and the tarballs allocates depends on the length of their paths.
-withFixityBenchmarks :: ([Benchmark] -> IO a) -> IO (Either Text a)
+withFixityBenchmarks ::
+  (FilePath -> [Benchmark] -> IO a) -> IO (Either Text a)
 withFixityBenchmarks use = case releases of
   Left problem -> pure (Left problem)
   Right (toResolve, held) -> do
@@ -151,7 +157,7 @@ withFixityBenchmarks use = case releases of
     bracket_
       (createDirectoryIfMissing True (dir </> "tarballs"))
       (removePathForcibly dir)
-      (fixityBenchmarks dir toResolve held >>= traverse use)
+      (fixityBenchmarks dir toResolve held >>= traverse (use dir))
   where
     releases =
       (,)
@@ -186,7 +192,7 @@ fixityBenchmarks dir toResolve held = do
         BuildPlan
           { bpCompiler = "ghc-9.10.3",
             bpPackages =
-              [PlanPackage n v PreExisting [] mempty | (n, v) <- dependencies]
+              [PlanPackage n v PreExisting mempty | (n, v) <- dependencies]
                 <> fmap fst tarballs
           }
       fetched release = corpus </> release <.> "tar.gz"
@@ -239,7 +245,7 @@ fixityBenchmarks dir toResolve held = do
 planned :: String -> PlanPackage
 planned release =
   let (name, version) = T.breakOnEnd "-" (T.pack release)
-   in PlanPackage (T.dropEnd 1 name) version PreExisting [] mempty
+   in PlanPackage (T.dropEnd 1 name) version PreExisting mempty
 
 -- | A cache of fixities in a directory.
 cacheUnder :: FilePath -> IO Cache

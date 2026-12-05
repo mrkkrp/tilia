@@ -87,8 +87,10 @@ spec = describe "formatting what an editor holds" $ do
         "module Uses where\nimport Nowhere\nx=a <?> b\n"
         `shouldReturn` CameDeclined 24
 
-  it "does not decline an operator a branch its flags rule out cannot read" $
-    withProjectHolding [("fake.cabal", flagged)] $ \buffer ->
+  it "reads an operator from a module only a flag that is off adds"
+    $ withProjectHolding
+      [("fake.cabal", flagged), ("src" </> "Fast.hs", fastOps)]
+    $ \buffer ->
       buffer ("src" </> "Uses.hs") flaggedOff `shouldReturn` CameOut
 
   it "takes fixities for a buffer whose branches do not parse together" $
@@ -115,7 +117,6 @@ spec = describe "formatting what an editor holds" $ do
       either (Just . failure) (const Nothing)
         <$> editorSession
           (dir </> "A.hs")
-          Nothing
           (Don't #useCache)
           (Don't #download)
           (Don't #checkAst)
@@ -124,12 +125,11 @@ spec = describe "formatting what an editor holds" $ do
         `shouldReturn` Just 2
 
   it "fails where a .cabal file of the project does not parse" $
-    inProject [] $ \project planFile -> do
+    inProject [] $ \project -> do
       writeUtf8File (project </> "fake.cabal") "library\n  exposed-modules: {\n"
       either (Just . failure) (const Nothing)
         <$> editorSession
           (project </> "src" </> "Ops.hs")
-          (Just planFile)
           (Don't #useCache)
           (Don't #download)
           (Don't #checkAst)
@@ -143,7 +143,6 @@ spec = describe "formatting what an editor holds" $ do
       either (Just . failure) (const Nothing)
         <$> editorSession
           (dir </> "A.hs")
-          Nothing
           (Don't #useCache)
           (Don't #download)
           (Don't #checkAst)
@@ -388,8 +387,8 @@ versioned =
       "#endif"
     ]
 
--- | The package of 'withProject', with @FAST@ defined under a flag that is
--- off.
+-- | The package of 'withProject', with @FAST@ defined and @Fast@ added
+-- under a flag that is off.
 flagged :: Text
 flagged =
   T.unlines
@@ -401,13 +400,27 @@ flagged =
       "library",
       "  exposed-modules: Ops, Marked, Uses",
       "  hs-source-dirs: src",
+      "  build-depends: base",
       "  default-language: Haskell2010",
       "  if flag(fast)",
+      "    other-modules: Fast",
       "    cpp-options: -DFAST"
     ]
 
--- | A module with a branch behind @FAST@, which uses an operator from a
--- module that cannot be read.
+-- | The module 'flagged' adds under its flag, declaring @infixr 5 <?>@.
+fastOps :: Text
+fastOps =
+  T.unlines
+    [ "module Fast where",
+      "",
+      "infixr 5 <?>",
+      "",
+      "(<?>) :: Int -> Int -> Int",
+      "a <?> b = a + b"
+    ]
+
+-- | A module with a branch behind @FAST@, which uses an operator from
+-- @Fast@.
 flaggedOff :: Text
 flaggedOff =
   T.unlines
@@ -416,7 +429,7 @@ flaggedOff =
       "module Uses where",
       "",
       "#ifdef FAST",
-      "import Nowhere",
+      "import Fast",
       "",
       "x = a <?> b",
       "#else",
@@ -452,9 +465,9 @@ failure :: FormatError -> Int
 failure = formatErrorExitCode
 
 -- | A project with a module declaring @infixl 6 <+>@, one beginning with a
--- byte order mark declaring @infixr 0 <->@, a @.tiliaignore@
--- excluding @src/Generated.hs@, and a plan for it trusted as up to date,
--- handed to the test as a way to format a buffer as one of its files.
+-- byte order mark declaring @infixr 0 <->@, and a @.tiliaignore@
+-- excluding @src/Generated.hs@, handed to the test as a way to format a
+-- buffer as one of its files.
 withProject :: ((FilePath -> Text -> IO Came) -> Expectation) -> Expectation
 withProject = withProjectHolding []
 
@@ -466,12 +479,11 @@ withProjectHolding ::
   ((FilePath -> Text -> IO Came) -> Expectation) ->
   Expectation
 withProjectHolding files act =
-  inProject files $ \project planFile ->
+  inProject files $ \project ->
     act $ \file text -> do
       let path = project </> file
       editorSession
         path
-        (Just planFile)
         (Don't #useCache)
         (Don't #download)
         (Don't #checkAst)
@@ -496,7 +508,7 @@ withCompiledHolding ::
   ((FilePath -> Text -> IO Came) -> Expectation) ->
   Expectation
 withCompiledHolding files act =
-  inProject files $ \project _ ->
+  inProject files $ \project ->
     act $ \file text -> do
       let path = project </> file
       compiledSession path compiled (Don't #checkAst) (Don't #checkIdempotence)
@@ -527,12 +539,12 @@ withCompiledHolding files act =
 
 -- | A project with a module declaring @infixl 6 <+>@, one beginning with a
 -- byte order mark declaring @infixr 0 <->@, and a @.tiliaignore@ excluding
--- @src/Generated.hs@, given to the test with a plan for it.
+-- @src/Generated.hs@.
 inProject ::
   -- | Further files of the project, by their paths in it.
   [(FilePath, Text)] ->
-  -- | The test, given the project's directory and the plan's path.
-  (FilePath -> FilePath -> Expectation) ->
+  -- | The test, given the project's directory.
+  (FilePath -> Expectation) ->
   Expectation
 inProject files =
   withOpsProject
@@ -548,4 +560,3 @@ inProject files =
       ]
         <> files
     )
-    []

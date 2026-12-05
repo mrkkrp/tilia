@@ -17,11 +17,6 @@ module Tilia.Utils
     byteOrderMark,
     sha256Of,
     sha256OfFile,
-    lineWidth,
-    indent,
-    wrapTo,
-    wrappedUnder,
-    visibleLength,
     opensLineComment,
     commentsOnly,
     spellList,
@@ -166,54 +161,6 @@ sha256OfFile = fmap (hex . SHA256.hashlazy) . BL.readFile
 hex :: BS.ByteString -> Text
 hex = T.decodeUtf8Lenient . B16.encode
 
--- | The line width for the terminal output of this program.
-lineWidth :: Int
-lineWidth = 76
-
--- | Indentation for the terminal output.
-indent :: Int -> Text
-indent level = T.replicate (2 * level) " "
-
--- | Text wrapped under an opening as wide as the given level of indentation:
--- the opening begins the first line and the rest are indented to that
--- level.
-wrappedUnder :: Int -> Text -> Text -> [Text]
-wrappedUnder level opening text = case wrapTo (lineWidth - 2 * level) text of
-  [] -> []
-  first : rest -> (opening <> first) : fmap (indent level <>) rest
-
--- | Break text into lines that fit the room given, at spaces, each line of
--- the text into lines indented as far as it is.
-wrapTo ::
-  -- | The room.
-  Int ->
-  -- | The text.
-  Text ->
-  [Text]
-wrapTo room = concatMap wrapped . T.lines
-  where
-    wrapped l =
-      let (leading, rest) = T.span isSpace l
-       in (leading <>) <$> go (room - T.length leading) (T.words rest)
-    go _ [] = []
-    go width (w : ws) =
-      let (line, rest) = fill width w ws in line : go width rest
-    fill width line (w : ws)
-      | visibleLength line + 1 + visibleLength w <= width =
-          fill width (line <> " " <> w) ws
-    fill _ line ws = (line, ws)
-
--- | How wide a piece of text is once printed.
-visibleLength :: Text -> Int
-visibleLength = go 0
-  where
-    go !n t = case T.uncons t of
-      Nothing -> n
-      Just ('\ESC', rest)
-        | Just after <- T.stripPrefix "[" rest ->
-            go n (T.drop 1 (T.dropWhile (/= 'm') after))
-      Just (_, rest) -> go (n + 1) rest
-
 -- | Does a line comment begin here, rather than an operator made of dashes?
 opensLineComment :: Text -> Bool
 opensLineComment t = case T.stripPrefix "--" t of
@@ -259,22 +206,29 @@ collected = foldl put []
 
 -- | Run an action over every element at once, as far as the machine allows,
 -- passing on an exception it throws.
+--
+-- With one capability it runs in the calling thread, as one worker would
+-- run it in turn anyway, so that what it costs is counted where what the
+-- calling thread costs is: the benchmarks count no other thread.
 inParallel :: (a -> IO b) -> [a] -> IO [b]
 inParallel act xs = do
   capabilities <- getNumCapabilities
-  queue <- newIORef (zip [0 :: Int ..] xs)
-  answers <- newIORef Map.empty
-  let worker =
-        atomicModifyIORef'
-          queue
-          (\case [] -> ([], Nothing); (y : ys) -> (ys, Just y))
-          >>= \case
-            Nothing -> pure ()
-            Just (i, x) -> do
-              y <- act x
-              atomicModifyIORef' answers (\m -> (Map.insert i y m, ()))
-              worker
-  done <- replicateM (max 1 (min capabilities (length xs))) newEmptyMVar
-  for_ done $ \signal -> forkFinally worker (putMVar signal)
-  traverse_ (takeMVar >=> either throwIO pure) done
-  Map.elems <$> readIORef answers
+  if capabilities <= 1 then traverse act xs else spread capabilities
+  where
+    spread capabilities = do
+      queue <- newIORef (zip [0 :: Int ..] xs)
+      answers <- newIORef Map.empty
+      let worker =
+            atomicModifyIORef'
+              queue
+              (\case [] -> ([], Nothing); (y : ys) -> (ys, Just y))
+              >>= \case
+                Nothing -> pure ()
+                Just (i, x) -> do
+                  y <- act x
+                  atomicModifyIORef' answers (\m -> (Map.insert i y m, ()))
+                  worker
+      done <- replicateM (min capabilities (length xs)) newEmptyMVar
+      for_ done $ \signal -> forkFinally worker (putMVar signal)
+      traverse_ (takeMVar >=> either throwIO pure) done
+      Map.elems <$> readIORef answers

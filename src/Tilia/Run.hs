@@ -1,5 +1,6 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RecordWildCards #-}
 
 -- | Running the formatter over a set of files.
 module Tilia.Run
@@ -43,10 +44,11 @@ import Tilia.Format
     refused,
   )
 import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
-import Tilia.Palette
+import Tilia.Terminal (indent, marker, wrappedUnder)
+import Tilia.Terminal.Palette
   ( Color (Bad, Good, Middling, Place),
-    Palette,
-    marker,
+    Coloration,
+    Palette (..),
     paint,
   )
 import Tilia.Utils
@@ -54,10 +56,8 @@ import Tilia.Utils
     attempted,
     byteOrderMark,
     inParallel,
-    indent,
     readBytes,
     tshow,
-    wrappedUnder,
     writeUtf8File,
   )
 
@@ -189,52 +189,55 @@ data Report = Report
 
 -- | The summary an @inplace@ run prints.
 inplaceReport ::
-  -- | The palette of standard output.
-  Palette ->
-  -- | The palette of standard error.
+  -- | How to color standard output and standard error.
   Palette ->
   -- | Every file of the run, and what became of it.
   [(FilePath, Outcome)] ->
   Report
-inplaceReport out err outcomes =
+inplaceReport Palette{..} outcomes =
   Report
     { reportOut =
-        T.unlines (tally out ("✓", Good) "Formatted" (not . skipped) outcomes),
-      reportErr = asides err outcomes
+        T.unlines
+          ( tally
+              paletteStdout
+              ("✓", Good)
+              "Formatted"
+              (not . skipped)
+              outcomes
+          ),
+      reportErr = asides paletteStderr outcomes
     }
   where
     skipped o = declined o || failed o
 
 -- | The diffs a @check@ run prints, and what it could not or would not do.
 checkReport ::
-  -- | The palette of standard output.
-  Palette ->
-  -- | The palette of standard error.
+  -- | How to color standard output and standard error.
   Palette ->
   -- | Every file of the run, and what became of it.
   [(FilePath, Outcome)] ->
   Report
-checkReport out err outcomes =
+checkReport Palette{..} outcomes =
   Report
     { reportOut =
         T.unlines
-          [ diffInFull out path before after
+          [ diffInFull paletteStdout path before after
           | (path, Changed before after) <- outcomes
           ],
-      reportErr = asides err outcomes
+      reportErr = asides paletteStderr outcomes
     }
 
 -- | The module a @for-editor@ run prints, formatted or as it was read where
 -- it was declined, and why it was not formatted.
 stdinReport ::
-  -- | The palette of standard error.
+  -- | How to color standard output and standard error.
   Palette ->
   -- | The module as it was read.
   Text ->
   -- | Every file of the run, and what became of it.
   [(FilePath, Outcome)] ->
   Report
-stdinReport palette input outcomes =
+stdinReport Palette{..} input outcomes =
   Report
     { reportOut = foldMap (printed . snd) outcomes,
       reportErr = concatMap (said . snd) outcomes
@@ -246,18 +249,21 @@ stdinReport palette input outcomes =
       _ -> input
     said = \case
       Declined e ->
-        noted palette ("=", Middling) (describeFormatError palette e)
+        noted
+          paletteStderr
+          ("=", Middling)
+          (describeFormatError paletteStderr e)
       Failed e ->
-        noted palette ("✗", Bad) (describeFormatError palette e)
+        noted paletteStderr ("✗", Bad) (describeFormatError paletteStderr e)
       _ -> []
 
 -- | Everything said about the files that were not formatted.
-asides :: Palette -> [(FilePath, Outcome)] -> [Text]
-asides palette outcomes =
+asides :: Coloration -> [(FilePath, Outcome)] -> [Text]
+asides coloration outcomes =
   concat
-    [ tally palette ("=", Middling) "Declined" declined outcomes,
+    [ tally coloration ("=", Middling) "Declined" declined outcomes,
       reasons declined,
-      tally palette ("✗", Bad) "Failed" failed outcomes,
+      tally coloration ("✗", Bad) "Failed" failed outcomes,
       reasons failed
     ]
   where
@@ -266,7 +272,7 @@ asides palette outcomes =
       | (_, outcome) <- sortOn fst outcomes,
         wanted outcome,
         e <- why outcome,
-        line <- bulleted palette e
+        line <- bulleted coloration e
       ]
     why = \case
       Declined e -> [e]
@@ -276,7 +282,7 @@ asides palette outcomes =
 -- | One line per extension, for the files a test picks out.
 tally ::
   -- | How to color the line.
-  Palette ->
+  Coloration ->
   -- | The mark to set the line under, and the color to set it in.
   (Text, Color) ->
   -- | What became of the files being counted.
@@ -286,13 +292,13 @@ tally ::
   -- | Every file of the run, and what became of it.
   [(FilePath, Outcome)] ->
   [Text]
-tally palette (mark, color) what wanted outcomes =
+tally coloration (mark, color) what wanted outcomes =
   [ indent 1
-      <> marker palette color mark
+      <> marker coloration color mark
       <> " "
       <> what
       <> " "
-      <> count palette n extension
+      <> count coloration n extension
   | (extension, n) <- countedBy (wanted . snd) outcomes
   ]
 
@@ -310,26 +316,26 @@ countedBy wanted =
     . filter wanted
 
 -- | Render the number of files.
-count :: Palette -> Int -> Text -> Text
-count palette n extension =
+count :: Coloration -> Int -> Text -> Text
+count coloration n extension =
   tshow n
     <> " "
-    <> paint palette Place extension
+    <> paint coloration Place extension
     <> (if n == 1 then " file" else " files")
 
 -- | One case among several, opened by a bullet and wrapped underneath it.
-bulleted :: Palette -> FormatError -> [Text]
-bulleted palette e =
-  wrappedUnder 3 (indent 2 <> "· ") (describeFormatError palette e)
+bulleted :: Coloration -> FormatError -> [Text]
+bulleted coloration e =
+  wrappedUnder 3 (indent 2 <> "· ") (describeFormatError coloration e)
 
 -- | Something to say under a mark of its own, wrapped to fit beneath it.
 noted ::
   -- | How to color it.
-  Palette ->
+  Coloration ->
   -- | The mark to set it under, and the color to set that in.
   (Text, Color) ->
   -- | What to say.
   Text ->
   [Text]
-noted palette (mark, color) =
-  wrappedUnder 3 (indent 1 <> marker palette color mark <> " ")
+noted coloration (mark, color) =
+  wrappedUnder 3 (indent 1 <> marker coloration color mark <> " ")

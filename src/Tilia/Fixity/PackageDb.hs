@@ -33,6 +33,10 @@ data InstalledPackage = InstalledPackage
     ipName :: Text,
     -- | Package version
     ipVersion :: Text,
+    -- | The unit it is, as the units depending on it name it.
+    ipId :: Text,
+    -- | The units it depends on.
+    ipDepends :: [Text],
     -- | Every module it holds, hidden ones included.
     ipModules :: [Text],
     -- | The modules it exposes that another package holds, each with its
@@ -114,6 +118,8 @@ fromFields fields = do
     InstalledPackage
       { ipName = T.strip (fromMaybe name (Map.lookup "package-name" fields)),
         ipVersion = T.strip version,
+        ipId = maybe "" T.strip (Map.lookup "id" fields),
+        ipDepends = maybe [] fieldWords (Map.lookup "depends" fields),
         ipModules =
           concatMap
             (maybe [] moduleNames . (`Map.lookup` fields))
