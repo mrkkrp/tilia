@@ -2,33 +2,44 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | The color palette abstraction for printing to color-capable terminals.
-module Tilia.Palette
-  ( Palette (..),
-    paletteFor,
+module Tilia.Terminal.Palette
+  ( Coloration (..),
+    Palette (..),
+    getPalette,
     Color (..),
     paint,
-    marker,
   )
 where
 
 import Data.Text (Text)
 import System.Environment (lookupEnv)
-import System.IO (Handle, hIsTerminalDevice)
+import System.IO (hIsTerminalDevice, stderr, stdout)
 
--- | Whether to color the output.
-data Palette = Colors | Plain
+-- | Whether to color what goes to a stream.
+data Coloration = Colors | Plain
   deriving (Eq, Show)
 
--- | Color what goes to a handle when there is somebody there to see it,
--- unless a @NO_COLOR@ that is not empty says otherwise.
-paletteFor :: Handle -> IO Palette
-paletteFor h = do
+-- | How to color what goes to standard output and to standard error.
+data Palette = Palette
+  { -- | How to color standard output.
+    paletteStdout :: Coloration,
+    -- | How to color standard error.
+    paletteStderr :: Coloration
+  }
+  deriving (Eq, Show)
+
+-- | Color standard output and standard error where there is somebody there
+-- to see them, unless a @NO_COLOR@ that is not empty says otherwise.
+getPalette :: IO Palette
+getPalette = do
   refused <- lookupEnv "NO_COLOR"
-  terminal <- hIsTerminalDevice h
-  pure $
-    if terminal && maybe True null refused
-      then Colors
-      else Plain
+  let colorationOf h = do
+        terminal <- hIsTerminalDevice h
+        pure $
+          if terminal && maybe True null refused
+            then Colors
+            else Plain
+  Palette <$> colorationOf stdout <*> colorationOf stderr
 
 -- | Different kinds of colors, classified semantically.
 data Color
@@ -51,12 +62,14 @@ data Color
   | -- | Somewhere a message points at—a file, a module, the heading over a
     -- file's diff.
     Place
+  | -- | Something in the background, such as what is yet to be done.
+    Faint
   | -- | A heading over what follows it.
     Header Color
   deriving (Eq, Show)
 
 -- | Color one piece of text, and only that piece.
-paint :: Palette -> Color -> Text -> Text
+paint :: Coloration -> Color -> Text -> Text
 paint Plain _ t = t
 paint Colors color t = code color <> t <> "\ESC[0m"
   where
@@ -70,8 +83,5 @@ paint Colors color t = code color <> t <> "\ESC[0m"
       Bad -> "\ESC[31m"
       Operator -> "\ESC[36m"
       Place -> "\ESC[1m"
+      Faint -> "\ESC[90m"
       Header i -> "\ESC[1m" <> code i
-
--- | A marker in brackets, as the summary lines wear one.
-marker :: Palette -> Color -> Text -> Text
-marker palette color mark = "[" <> paint palette color mark <> "]"

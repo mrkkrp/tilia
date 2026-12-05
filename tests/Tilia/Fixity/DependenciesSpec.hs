@@ -16,7 +16,7 @@ module Tilia.Fixity.DependenciesSpec (spec) where
 
 import Control.Monad (filterM)
 import Data.ByteString qualified as BS
-import Data.Choice (pattern Don't, pattern Is)
+import Data.Choice (pattern Is)
 import Data.Foldable (for_)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
@@ -32,7 +32,6 @@ import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Plan
 import Tilia.Cpp (blankCpp)
 import Tilia.Fixity
-import Tilia.Fixity.Cache (PlanToken (..), openCache)
 import Tilia.Fixity.Interface (Interface (..), readInterface)
 import Tilia.Fixity.PackageDb
 import Tilia.Fixity.Plan
@@ -67,12 +66,11 @@ withPlan plan = do
       readFromSourcePackages =
         Set.fromList (fmap depPackage dependencies)
           `Set.difference` shippedPackages
-  noCache <- runIO (openCache (Don't #useCache) (PlanToken ""))
   missing <-
     runIO $
       filterM (fmap not . doesFileExist . snd)
         . filter ((`Set.member` readFromSourcePackages) . ppName . fst)
-        =<< plannedTarballs noCache "." plan
+        =<< plannedTarballs "." plan
   describe "the tree this project is built against" $ do
     it "is a real dependency tree and not an empty plan" $
       length dependencies `shouldSatisfy` (>= 30)
@@ -324,5 +322,5 @@ unsettledIn resolver (path, hsModule) = do
         <> " "
         <> show why
     | ((qualifier, op), why) <-
-        unknownOperators Nothing scope (pure (gathered hsModule))
+        unknownOperators scope (pure (gathered hsModule))
     ]

@@ -33,8 +33,8 @@ import Tilia.Corpus
     vendoredExamples,
   )
 import Tilia.Format (describeFormatError, formattingFailed)
-import Tilia.Palette (Palette (Plain))
 import Tilia.Parser (parseModule, pmModule)
+import Tilia.Terminal.Palette (Coloration (Plain))
 import Tilia.TestConfig (formatExample)
 import Tilia.TestUtils (defaultParserConfig, withEachSettings)
 import Tilia.Utils (readUtf8File, tshow)

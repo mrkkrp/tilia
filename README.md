@@ -72,22 +72,16 @@ modules a component declares get formatted: its `exposed-modules`,
 found under its `hs-source-dirs` as `.hs`, `.hs-boot`, or `.hsig` files. A
 `Setup.hs` next to a package's `.cabal` file is formatted too.
 
-If there is no build plan yet, or it is older than the `.cabal` and
-`cabal.project` files, or it says nothing about a component you asked for,
-Tilia has Cabal solve it with `cabal build :all --dry-run`. If the plan is
-fine but some dependencies have been neither downloaded nor built, it
-fetches them with `cabal build :all --only-download`. These commands do not
-build anything. A download is made once, since Cabal's package cache is
-shared between projects, and a solve is made again only when the plan goes
-out of date. So do not worry if the first run in a project prints a few
-lines from Cabal before Tilia starts formatting. Later runs check the plan
-with a read and a `stat` per package.
-
-Both of those calls also pass `--enable-tests` and `--enable-benchmarks`,
-because test suites and benchmarks are components Tilia formats, but they
-are often not enabled by default and that would be confusing. Where a
-project will not solve with those flags, Tilia settles for what Cabal builds
-by default, so you get a narrower plan rather than none.
+Since 0.3.0.0, Tilia does not run Cabal and does not need it installed. It
+works out what your modules depend on from the `.cabal` files itself, taking
+every package that any branch of any component depends on, so that it also
+knows the operators of a conditional dependency that is not enabled. A
+dependency is taken at the version the compiler has installed, if it has
+one, and otherwise at the latest release on Hackage that the bounds you
+wrote for it admit. Where there is no index yet, Tilia downloads it. The
+sources of the dependencies Tilia reads are downloaded into the package
+cache of Cabal, so Tilia and Cabal can share downloads, and a download is
+made once for all projects.
 
 Finally, here are some other flags that may be of interest:
 
@@ -95,12 +89,10 @@ Finally, here are some other flags that may be of interest:
 * `--check-idempotence` performs an idempotence check.
 * `--debug-fixity` prints information that is useful for debugging
   formatting of operator chains.
-* `--build-plan PLAN` trusts a given build plan as up to date rather than
-  having Cabal solve one, see [Haskell.nix](#haskellnix).
 * `--no-cache` neither reads from nor writes to the cache.
-* `--no-downloads` does not download sources that are missing, and a file
-  whose operators come from a dependency that could not be read is then
-  declined.
+* `--no-downloads` downloads neither the index nor sources that are
+  missing, and a file whose operators come from a dependency that could not
+  be read is then declined.
 * `--must-not-decline` turns declined files into failures.
 
 ## Settings
@@ -253,9 +245,9 @@ faster because it does not need to work out fixities on its own.
   `--end-line` options. Tilia has no such functionality since it operates at
   a higher level (Cabal components or whole projects), which is aligned with
   the current trends in software development.
-* Fourmolu is self-contained and makes no assumption about tools on the
-  system where it is run. Tilia needs Cabal: it shells out to it and may
-  download packages, unless the build plan is given with `--build-plan` and
+* Fourmolu is self-contained and makes no assumption about the system where
+  it is run. Tilia reads the packages the compiler has installed and may
+  download the index of Hackage and the sources of packages, unless
   downloads are ruled out with `--no-downloads`. Fourmolu does none of this,
   which may be an advantage in some situations.
 * Fourmolu is much more configurable.
@@ -283,13 +275,13 @@ faster because it does not need to work out fixities on its own.
 
 ### Local development
 
-Have `cabal` and the compiler your project is built with on `PATH`, as you
-would to build it, and nothing else needs setting up. Tilia gets the build
-plan and the sources of dependencies through Cabal as described above, and
-maintains its cache in the user's cache directory: `~/.cache/tilia`, or
+Have the compiler your project is built with on `PATH`, as you would to
+build it, and nothing else needs setting up. Tilia works out the
+dependencies and gets their sources as described above, and maintains its
+cache in the user's cache directory: `~/.cache/tilia`, or
 `%LOCALAPPDATA%\tilia` on Windows.
 
-### CI with Cabal
+### CI
 
 On GitHub Actions, [setup-tilia](https://github.com/mrkkrp/setup-tilia)
 installs Tilia and maintains its caches automatically, keyed on the version
@@ -298,9 +290,9 @@ of Tilia and on your `.cabal` and `cabal.project` files:
 ```yaml
 - uses: haskell-actions/setup@v2
   with:
-    ghc-version: '9.10.3'
+    ghc-version: '9.14.2'
 - uses: actions/checkout@v7
-- uses: mrkkrp/setup-tilia@v1
+- uses: mrkkrp/setup-tilia@v6
 - run: tilia check
 ```
 
@@ -309,11 +301,9 @@ Nothing has to be built before the check.
 ### Haskell.nix
 
 [haskell.nix](https://github.com/input-output-hk/haskell.nix) builds each
-component with every dependency already installed and keeps the plan it
-solved in `plan-nix`. `--build-plan` points Tilia at that plan, so Cabal is
-not asked to solve one, and with `--no-downloads` nothing is fetched either:
-only the interfaces of what is installed are read. Cabal is then not run at
-all and need not be installed.
+component with every dependency already installed, so Tilia finds all it
+needs in the interface files, and with `--no-downloads` it fetches nothing,
+which a Nix sandbox would not allow anyway.
 
 This makes a formatting check that runs as part of the build, before a
 component is compiled, with no development shell to set up for it. Each
@@ -332,7 +322,6 @@ project = pkgs.haskell-nix.cabalProject {
 };
 tiliaCheck = target: ''
   ${tilia.packages.${system}.default}/bin/tilia check ${target} \
-    --build-plan ${project.plan-nix}/plan.json \
     --no-cache \
     --no-downloads \
     --must-not-decline
@@ -341,9 +330,9 @@ tiliaCheck = target: ''
 
 Here `tilia` is this repository as a flake input. There is nowhere to keep a
 cache between Nix builds, hence `--no-cache`, so every check reads the
-interfaces it needs again, which has been optimized to perform nearly as
-fast as a cached run outside of Nix (a fraction of a second on a project the
-size of Tilia).
+interfaces again, which has been optimized to perform nearly as fast as a
+cached run outside of Nix (a fraction of a second on a project the size of
+Tilia).
 
 ## Contribution
 

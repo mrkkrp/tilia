@@ -73,7 +73,7 @@ where
 
 import Control.DeepSeq (NFData)
 import Data.Bifunctor (first)
-import Data.Choice (Choice, fromBool, isTrue)
+import Data.Choice (Choice, isTrue)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
 import Data.List (nub, sortOn, tails)
@@ -98,9 +98,9 @@ import GHC.Types.SourceText (StringLiteral (..))
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 
 import Tilia.Gathered (Gathered (..))
-import Tilia.Palette (Color (Place), Palette, paint)
 import Tilia.Span (Span, covers)
 import Tilia.Span.Ghc (spanOf)
+import Tilia.Terminal.Palette (Color (Place), Coloration, paint)
 import Tilia.Utils (collected, spellList, tshow)
 
 ----------------------------------------------------------------------------
@@ -652,9 +652,9 @@ newtype ModuleChain = ModuleChain (NonEmpty Text)
 
 -- | A chain as it is shown, with the modules painted and arrows between
 -- them.
-spellModuleChain :: Palette -> ModuleChain -> Text
-spellModuleChain palette (ModuleChain modules) =
-  T.intercalate " → " (fmap (paint palette Place) (toList modules))
+spellModuleChain :: Coloration -> ModuleChain -> Text
+spellModuleChain coloration (ModuleChain modules) =
+  T.intercalate " → " (fmap (paint coloration Place) (toList modules))
 
 -- | Every fixity a module can see, and how.
 data Scope = Scope
@@ -1100,29 +1100,16 @@ capturedUses found =
 -- module writes them.
 --
 -- Empty is the only acceptable answer: an operator whose fixity is not
--- known cannot be laid out, only guessed at. One that only imports the
--- build does not take leave unsettled is not counted, as they are in none
--- of the configurations the build compiles.
+-- known cannot be laid out, only guessed at.
 unknownOperators ::
-  -- | The configurations the build takes, whose imports alone can leave an
-  -- operator unknown, or 'Nothing' for every import.
-  Maybe (NonEmpty (HsModule GhcPs)) ->
-  -- | The scope.
-  Scope ->
-  -- | What the module's configurations use.
-  NonEmpty Gathered ->
-  [((Maybe Text, OpName), Unknown)]
-unknownOperators taken scope found =
+  Scope -> NonEmpty Gathered -> [((Maybe Text, OpName), Unknown)]
+unknownOperators scope found =
   Map.toList (Map.fromList (mapMaybe unsettled (concatMap operatorsUsed found)))
   where
     unsettled (namespace, use@(qualifier, op)) =
       (use,) <$> case lookupFixity scope namespace qualifier op of
         Resolved _ _ -> Ambiguous <$> disagreement scope namespace qualifier op
-        Unresolved missing -> NotRead <$> NE.nonEmpty (NE.filter counts missing)
-    counts (ModuleChain (m :| _)) = maybe True (Set.member m) takenImports
-    takenImports =
-      Set.fromList . fmap importModule . moduleImports (fromBool True)
-        <$> taken
+        Unresolved missing -> Just (NotRead missing)
 
 -- | What the imports in scope bring a use in with, where they disagree, in
 -- the namespace that answers for it.
@@ -1149,12 +1136,12 @@ operatorSpelling qualifier (OpName op) = maybe "" (<> ".") qualifier <> op
 -- that this run could not read any of it.
 spellUnreadIn ::
   -- | Whether there is anybody there to see color.
-  Palette ->
+  Coloration ->
   -- | The chains, as 'Unresolved' gives them.
   NonEmpty ModuleChain ->
   Text
-spellUnreadIn palette missing =
-  T.intercalate " or " (fmap (spellModuleChain palette) (toList missing))
+spellUnreadIn coloration missing =
+  T.intercalate " or " (fmap (spellModuleChain coloration) (toList missing))
     <> ", "
     <> ofThose
   where
@@ -1167,17 +1154,19 @@ spellUnreadIn palette missing =
 -- modules that bring each.
 spellDisagreement ::
   -- | Whether there is anybody there to see color.
-  Palette ->
+  Coloration ->
   -- | What each import brings, as 'Ambiguous' gives it.
   NonEmpty (Text, Fixity) ->
   Text
-spellDisagreement palette offers =
+spellDisagreement coloration offers =
   case fmap bringing (collected [(fixity, m) | (m, fixity) <- toList offers]) of
     [one, other] -> one <> " but " <> other
     each -> spellList each
   where
     bringing (fixity, ms) =
-      spellFixity fixity <> " in " <> spellList (fmap (paint palette Place) ms)
+      spellFixity fixity
+        <> " in "
+        <> spellList (fmap (paint coloration Place) ms)
 
 ----------------------------------------------------------------------------
 -- Module summaries

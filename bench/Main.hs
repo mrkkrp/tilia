@@ -1,8 +1,8 @@
 {-# LANGUAGE LambdaCase #-}
 
--- | Measure what formatting a fixed sample of modules and working out
--- fixities cost, and check what that allocates and the instructions it
--- retires against the record kept in the repository.
+-- | Measure what formatting a fixed sample of modules, working out
+-- fixities, and solving a plan cost, and check what that allocates and the
+-- instructions it retires against the record kept in the repository.
 module Main (main) where
 
 import Data.Containers.ListUtils (nubOrd)
@@ -11,9 +11,11 @@ import Data.Text qualified as T
 import Data.Traversable (for)
 import Lynceus
 import System.Exit (die)
+import System.FilePath ((</>))
 
 import Tilia.Bench.Cases
 import Tilia.Bench.Fixity
+import Tilia.Bench.Solve
 import Tilia.Corpus (hackagePackages, obtain)
 
 main :: IO ()
@@ -26,7 +28,9 @@ main = do
       \(s, check) -> do
         printed <- once (formatted s)
         pure (bench (named s) (withSetup printed (nf check)))
-  ended <- withFixityBenchmarks $ \others ->
+  ended <- withFixityBenchmarks $ \dir fixity -> do
+    solve <- solveBenchmarks (dir </> "solve")
+    let others = fixity <> solve
     defaultMain "bench/bench.record" $
       [ group
           "format"

@@ -52,6 +52,7 @@ import System.Directory
 import System.Environment (lookupEnv)
 import System.FilePath (splitDirectories, takeDirectory, (</>))
 
+import Tilia.Cabal.Fetch (tarballUrl)
 import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
 import Tilia.Cabal.Target
@@ -741,13 +742,7 @@ fetch url archive unpacked =
 
 -- | Where Hackage keeps a release's sources.
 hackage :: String -> (Url 'Https, Option 'Https)
-hackage name =
-  ( https "hackage.haskell.org"
-      /: "package"
-      /: T.pack name
-      /: T.pack (name <> ".tar.gz"),
-    mempty
-  )
+hackage name = (tarballUrl (T.pack name), mempty)
 
 -- | Where corpora are kept.
 --
