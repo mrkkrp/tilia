@@ -1,5 +1,10 @@
 # Tilia
 
+[![License BSD3](https://img.shields.io/badge/license-BSD3-brightgreen.svg)](https://opensource.org/licenses/BSD-3-Clause)
+[![Hackage](https://img.shields.io/hackage/v/tilia.svg?style=flat)](https://hackage.haskell.org/package/tilia)
+[![Stackage Nightly](https://www.stackage.org/package/tilia/badge/nightly)](https://www.stackage.org/nightly/package/tilia)
+[![Stackage LTS](https://www.stackage.org/package/tilia/badge/lts)](https://www.stackage.org/lts/package/tilia)
+
 *In memory of Alexander Esgen [@amesgen](https://github.com/amesgen)*
 
 * [Getting started](#getting-started)
