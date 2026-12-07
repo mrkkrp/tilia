@@ -50,9 +50,9 @@ import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.PackageCache
 import Tilia.Cabal.Plan
 import Tilia.Cabal.Solve (solvePlan)
+import Tilia.Cache (openCacheWithPlanToken)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.Cache (PlanToken (..), openCache)
 import Tilia.Fixity.HiFile (HiExport (..), HiFile (..), HiName (..))
 import Tilia.Fixity.Interface (shownHiFile)
 import Tilia.Fixity.PackageDb
@@ -1277,7 +1277,8 @@ heldByThePlan = describe "a module of a package of the plan" $ do
                   ]
               }
       packageReader <- newPackageReader Nothing Map.empty []
-      cache <- openCache (Don't #useCache) (PlanToken "")
+      cache <-
+        openCacheWithPlanToken (Don't #useCache) =<< tokenForBuildPlan plan
       rs <-
         newResolverWith
           [FromInterface]

@@ -1,3 +1,4 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
@@ -38,9 +39,14 @@ import Text.Printf (printf)
 import Tilia.Bench.Cases (Benchmark (..), Stage (..))
 import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.Plan
+import Tilia.Cache
+  ( Cache,
+    PlanToken (..),
+    WithPlanToken (..),
+    openCacheWithPlanToken,
+  )
 import Tilia.Corpus (Corpus (..), Source (..), corpusCache, hackagePackages)
 import Tilia.Fixity.Cabal (packageModules)
-import Tilia.Fixity.Cache (Cache, PlanToken (..), openCache)
 import Tilia.Fixity.HiFile (decodeHiFile)
 import Tilia.Fixity.Interface (fromHiFile)
 import Tilia.Fixity.PackageDb
@@ -203,7 +209,7 @@ fixityBenchmarks dir toResolve held = do
     [] -> do
       for_ releases $ \release ->
         createFileLink (fetched release) (tarballOf release)
-      none <- openCache (Don't #useCache) (PlanToken "")
+      none <- openCacheWithPlanToken (Don't #useCache) benchmarksToken
       cache <- cacheUnder (dir </> "cache")
       interfaces <- interfacesOf decoded
       let reading kept modules = do
@@ -248,11 +254,15 @@ planned release =
    in PlanPackage (T.dropEnd 1 name) version PreExisting mempty
 
 -- | A cache of fixities in a directory.
-cacheUnder :: FilePath -> IO Cache
+cacheUnder :: FilePath -> IO (Cache 'WithPlanToken)
 cacheUnder dir =
   withEnvironment
     [("XDG_CACHE_HOME", dir)]
-    (openCache (Do #useCache) (PlanToken "benchmarks"))
+    (openCacheWithPlanToken (Do #useCache) benchmarksToken)
+
+-- | The token of the plan the benchmarks resolve under.
+benchmarksToken :: PlanToken
+benchmarksToken = PlanToken "benchmarks"
 
 -- | The interfaces of every module of the installed packages named, each
 -- package by its name and version.

@@ -84,12 +84,8 @@ import Tilia.Cabal.Package
 import Tilia.Cabal.PackageCache (hackageDir, indexArchiveFile, packageCacheRoot)
 import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (cabalFilesIn, projectConfigFiles)
-import Tilia.Fixity.Cache
-  ( PlanToken (..),
-    cachedPlan,
-    openCache,
-    storePlan,
-  )
+import Tilia.Cache (openCache)
+import Tilia.Fixity.Cache (withCachedPlan)
 import Tilia.Fixity.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (ProgressCallbacks)
 import Tilia.Utils (inParallel, quietly, sha256Of, sha256OfFile, tshow)
@@ -120,22 +116,18 @@ solvePlan ::
   ProgressCallbacks ->
   IO BuildPlan
 solvePlan caching downloading projectDir cabalFiles progress = do
-  cache <- openCache caching (PlanToken "")
+  cache <- openCache caching
   installed <- getInstalledPackages cache
   repo <- (</> hackageDir) <$> packageCacheRoot projectDir
   when (isTrue downloading) (fetchIndex repo progress)
   fields <- concat . rights . fmap snd <$> projectConfigFiles projectDir
   checkouts <- checkoutsIn fields projectDir
   stamp <- planStamp installed repo fields (cabalFiles <> checkouts)
-  (>>= parsePlan) <$> cachedPlan cache projectDir stamp >>= \case
-    Just plan -> pure plan
-    Nothing -> do
-      index <- readPackageIndex repo
-      own <- described cabalFiles
-      checkedOut <- described checkouts
-      plan <- solvedWith installed index fields own checkedOut
-      storePlan cache projectDir stamp (renderPlan plan)
-      pure plan
+  withCachedPlan cache projectDir stamp parsePlan renderPlan $ do
+    index <- readPackageIndex repo
+    own <- described cabalFiles
+    checkedOut <- described checkouts
+    solvedWith installed index fields own checkedOut
 
 -- | A stamp for what a plan is solved from: the packages installed, the
 -- index, the project's configuration, and @.cabal@ files.

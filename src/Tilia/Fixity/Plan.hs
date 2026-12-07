@@ -69,6 +69,7 @@ import Tilia.Cabal.Package
   )
 import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (cabalFilesIn)
+import Tilia.Cache
 import Tilia.Cpp.Directives
   ( branchLeaves,
     coveringLeaves,
@@ -171,7 +172,7 @@ newResolverVia ::
   BuildPlan ->
   IO Resolver
 newResolverVia caching routes packageReader projectDir plan = do
-  cache <- openCache caching =<< tokenForBuildPlan plan
+  cache <- openCacheWithPlanToken caching =<< tokenForBuildPlan plan
   tarballs <-
     if FromSource `elem` routes
       then plannedTarballs projectDir plan
@@ -184,7 +185,7 @@ newResolverWith ::
   -- | Which readings to try, in order.
   [Route] ->
   -- | Where to remember answers between runs.
-  Cache ->
+  Cache 'WithPlanToken ->
   -- | Every package the compiler can see.
   [InstalledPackage] ->
   -- | Every planned package that might have a tarball, and where it would
@@ -321,10 +322,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
                       establishedUntold = Set.empty
                     }
               | otherwise = established
-            throughCache key =
-              recalled
-                (cachedEstablished cache key modName)
-                (storeEstablished cache key modName)
+            throughCache key = withCachedExports cache key modName
       summariesOf found modName unread text =
         extensionsOf found modName >>= \case
           Nothing -> pure Nothing
@@ -344,11 +342,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
               Right _ -> summarized
               Left path -> do
                 let key = digestOf (T.pack path)
-                join
-                  <$> recalled
-                    (cachedSummaries cache key stamp)
-                    (storeSummaries cache key stamp)
-                    (Just <$> summarized)
+                withCachedSummaries cache key stamp summarized
       macrosRead = tshow (macrosOf plan)
       extensionsOf found modName = case found of
         Left path -> either (const Nothing) Just <$> packageReader path
@@ -483,7 +477,7 @@ scopeFor resolver importer implicitPrelude configurations = do
 -- | Which packages and tarballs hold each module.
 buildModuleIndex ::
   -- | Where to remember each package's module list.
-  Cache ->
+  Cache t ->
   -- | What the compiler says is installed. Empty if @ghc-pkg@ could not be
   -- run, in which case every package falls back to its @.cabal@ file.
   [InstalledPackage] ->
@@ -586,7 +580,7 @@ fromInterface interfaceOf target =
 -- | A package's module list from the @.cabal@ file in its tarball.
 fromCabalFile ::
   -- | Where to remember the answer.
-  Cache ->
+  Cache t ->
   -- | The tarball to read the @.cabal@ file out of.
   FilePath ->
   -- | The package it belongs to, consulted for the hash to verify against.
@@ -595,7 +589,7 @@ fromCabalFile ::
   -- verification, or holds no @.cabal@ file.
   IO (Maybe [Text])
 fromCabalFile cache tarball p =
-  recalled (cachedModules cache key) (storeModules cache key) $
+  withCachedModules cache key $
     verified p tarball >>= \case
       False -> pure Nothing
       True -> packageModules tarball

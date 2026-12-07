@@ -58,7 +58,7 @@ import Text.Read (readMaybe)
 import Tilia.Cabal.Index (indexTable, unpackIndex)
 import Tilia.Cabal.PackageCache (indexArchiveFile)
 import Tilia.Cabal.Plan
-import Tilia.Fixity.Cache
+import Tilia.Cache (openCache)
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
 import Tilia.Utils (inParallel, quietly, sha256OfFile)
 
@@ -156,7 +156,7 @@ fetchUninstalledWith ::
   ProgressCallbacks ->
   IO ()
 fetchUninstalledWith fetch caching projectDir plan progress = do
-  cache <- openCache caching (PlanToken "")
+  cache <- openCache caching
   short <- sourcesShortOf cache projectDir plan
   unless (null short) $ do
     progressInit progress Packages (Just (length short))
