@@ -15,8 +15,8 @@
     let
       inherit (nixpkgs) lib;
 
-      compilers = [ "ghc9103" "ghc9124" "ghc9141" ];
-      baseCompiler = "ghc9141";
+      compilers = [ "ghc9103" "ghc9124" "ghc9142" ];
+      baseCompiler = "ghc9142";
 
       # Files that participate in the build. Anything outside this set can
       # change without forcing a rebuild.
