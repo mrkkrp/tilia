@@ -38,7 +38,7 @@ jobs:
             shard: 1/3
           - ghc: ghc9124
             shard: 2/3
-          - ghc: ghc9141
+          - ghc: ghc9142
             shard: 3/3
     name: Build and test on ${{ matrix.ghc }}
     runs-on: ubuntu-latest
@@ -86,7 +86,7 @@ jobs:
           nix develop -L .#${{ matrix.ghc }} -c env TILIA_SHARD=${{ matrix.shard }} "$tests/bin/tests"
   bench:
     needs: lint
-    name: Benchmark on ghc9141
+    name: Benchmark on ghc9142
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -107,8 +107,8 @@ jobs:
             corpus-
       - name: Benchmark
         run: |
-          bench="$(nix build -L --no-link --print-out-paths .#ghc9141.bench-exe)"
-          nix develop -L .#ghc9141 -c "$bench/bin/bench"
+          bench="$(nix build -L --no-link --print-out-paths .#ghc9142.bench-exe)"
+          nix develop -L .#ghc9142 -c "$bench/bin/bench"
   format:
     needs: build
     name: Self-format
@@ -132,7 +132,7 @@ jobs:
           key: cabal-format-${{ hashFiles('cabal.project', 'tilia.cabal') }}
           restore-keys: |
             cabal-format-
-            cabal-ghc9141-
+            cabal-ghc9142-
       - uses: actions/cache@v6
         with:
           path: |
@@ -141,7 +141,7 @@ jobs:
           key: tilia-format-${{ hashFiles('cabal.project', 'tilia.cabal', 'src/**') }}
           restore-keys: |
             tilia-format-
-            tilia-ghc9141-
+            tilia-ghc9142-
 
       - name: Self-format
         run: |
