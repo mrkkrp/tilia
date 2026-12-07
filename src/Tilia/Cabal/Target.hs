@@ -7,18 +7,23 @@ module Tilia.Cabal.Target
   ( Target (..),
     Kind (..),
     parseTarget,
+    parseTargets,
     Component (..),
     Wanted (..),
+    ProjectProblem (..),
+    describeProjectProblem,
     TargetProblem (..),
     describeTargetProblem,
     componentsOfTarget,
-    filesOfComponents,
+    filesOfTargets,
     packageFilesOf,
     projectModules,
   )
 where
 
 import Control.Monad (filterM)
+import Control.Monad.Trans.Class (lift)
+import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Data.Bifunctor (bimap, first)
 import Data.List (isPrefixOf, isSuffixOf, sort, tails)
 import Data.Map.Strict (Map)
@@ -39,7 +44,7 @@ import System.Directory
     doesFileExist,
     listDirectory,
   )
-import System.FilePath (splitDirectories, takeDirectory, (</>))
+import System.FilePath (splitDirectories, takeDirectory, takeExtension, (</>))
 
 import Tilia.Cabal.Package
   ( ComponentSection (..),
@@ -54,6 +59,7 @@ import Tilia.Cabal.Package
     packageOf,
     readPackageDescription,
     setupScript,
+    sourceExtensions,
   )
 import Tilia.Cabal.Project
   ( Marker (..),
@@ -63,9 +69,9 @@ import Tilia.Cabal.Project
     projectConfigFiles,
   )
 import Tilia.Ignore (withoutIgnored)
-import Tilia.Utils (quietly, tshow)
+import Tilia.Utils (pathUnder, quietly, tshow)
 
--- | Which components a run was asked for.
+-- | What a run was asked to format.
 data Target
   = -- | @all@, or nothing given at all: every component of every package.
     Everything
@@ -73,24 +79,38 @@ data Target
     Called Text
   | -- | @kind:name@, or @package:kind:name@.
     Qualified (Maybe Text) Kind Text
+  | -- | A Haskell source file, as written.
+    File FilePath
   deriving (Eq, Show)
 
--- | Read a target as it was written on the command line.
+-- | Read the targets written on the command line, where none at all is
+-- everything.
+parseTargets :: [String] -> Either Text [Target]
+parseTargets = \case
+  [] -> Right [Everything]
+  written -> traverse parseTarget written
+
+-- | Read a target as it was written on the command line, where one with
+-- the extension of a Haskell source file names that file.
 parseTarget :: String -> Either Text Target
-parseTarget written = case T.splitOn ":" (T.strip (T.pack written)) of
-  [""] -> Left "an empty target"
-  ["all"] -> Right Everything
-  [one] -> Right (Called one)
-  [k, name] | Just kind <- kindNamed k -> Right (Qualified Nothing kind name)
-  [package, k, name]
-    | Just kind <- kindNamed k -> Right (Qualified (Just package) kind name)
-  _ -> Left unrecognised
+parseTarget written
+  | takeExtension written `elem` sourceExtensions = Right (File written)
+  | otherwise = case T.splitOn ":" (T.strip (T.pack written)) of
+      [""] -> Left "an empty target"
+      ["all"] -> Right Everything
+      [one] -> Right (Called one)
+      [k, name]
+        | Just kind <- kindNamed k -> Right (Qualified Nothing kind name)
+      [package, k, name]
+        | Just kind <- kindNamed k -> Right (Qualified (Just package) kind name)
+      _ -> Left unrecognised
   where
     unrecognised =
       "unrecognised target "
         <> tshow written
-        <> ": expected all, a package or component name, or one of\
-           \ lib:, flib:, exe:, test:, bench: followed by a name"
+        <> ": expected all, a package or component name, one of lib:,\
+           \ flib:, exe:, test:, bench: followed by a name, or a Haskell\
+           \ source file"
     kindNamed k = case T.toLower k of
       "lib" -> Just Lib
       "library" -> Just Lib
@@ -116,6 +136,7 @@ targetSelectsComponent target c = case target of
     all (== componentPackage c) package
       && kind == componentKind c
       && name == componentName c
+  File _ -> False
 
 -- | One component of one package, as far as formatting cares.
 data Component = Component
@@ -149,31 +170,49 @@ instance Semigroup Wanted where
 admits :: Wanted -> FilePath -> Bool
 admits Wanted{..} = isDeclaredModule wantedModules wantedEntries
 
--- | Why a run could not work out what to format.
-data TargetProblem
+-- | Why the packages of a project could not be read.
+data ProjectProblem
   = -- | A @cabal.project@ naming packages, none of which could be found.
     NoPackages FilePath
   | -- | A project configuration file that does not parse, and why.
     ProjectMalformed FilePath Text
   | -- | A @.cabal@ file that could not be read or parsed, and why.
     UnreadablePackage PackageProblem
-  | -- | A target naming no component the project holds.
-    NoSuchTarget Text [Text]
   deriving (Eq, Show)
 
 -- | Say what went wrong.
-describeTargetProblem :: TargetProblem -> Text
-describeTargetProblem = \case
+describeProjectProblem :: ProjectProblem -> Text
+describeProjectProblem = \case
   NoPackages file ->
     T.pack file <> " names no packages that exist"
   ProjectMalformed file why ->
     T.pack file <> " does not parse:" <> foldMap ("\n  " <>) (T.lines why)
   UnreadablePackage problem -> describePackageProblem problem
+
+-- | Why a run could not work out what to format.
+data TargetProblem
+  = -- | The packages of the project could not be read, and why.
+    UnreadableProject ProjectProblem
+  | -- | A target naming no component the project holds.
+    NoSuchTarget Text [Text]
+  | -- | A file a target names that does not exist.
+    NoSuchFile FilePath
+  | -- | A file a target names outside the project, with the project's root.
+    NotInProject FilePath FilePath
+  deriving (Eq, Show)
+
+-- | Say what went wrong.
+describeTargetProblem :: TargetProblem -> Text
+describeTargetProblem = \case
+  UnreadableProject problem -> describeProjectProblem problem
   NoSuchTarget asked available ->
     "no component matches "
       <> asked
       <> ", and the targets this project takes are"
       <> foldMap ("\n  " <>) ("all" : available)
+  NoSuchFile file -> T.pack file <> " does not exist"
+  NotInProject file root ->
+    T.pack file <> " is not in the project in " <> T.pack root
 
 -- | Every component of the project that the target asks for.
 componentsOfTarget ::
@@ -181,23 +220,70 @@ componentsOfTarget ::
   Target ->
   IO (Either TargetProblem [Component])
 componentsOfTarget root target =
+  (>>= componentsSelectedBy target) . first UnreadableProject
+    <$> projectComponents root
+
+-- | Every file the targets select in the project, sorted and each once: the
+-- files of the components they name and the files they name, less those
+-- the project's @.tiliaignore@ files ignore.
+filesOfTargets ::
+  -- | The project.
+  ProjectRoot ->
+  -- | The targets.
+  [Target] ->
+  IO (Either TargetProblem [FilePath])
+filesOfTargets root targets = runExceptT $ do
+  found <- ExceptT (first UnreadableProject <$> projectComponents root)
+  components <-
+    except (concat <$> traverse (`componentsSelectedBy` found) targets)
+  named <- traverse (ExceptT . namedFile root) [file | File file <- targets]
+  ofComponents <- lift (filesOfComponents root components)
+  kept <- lift (withoutIgnored (prPath root) named)
+  pure (Set.toAscList (Set.fromList (ofComponents <> kept)))
+
+-- | Every component of the project.
+projectComponents :: ProjectRoot -> IO (Either ProjectProblem [Component])
+projectComponents root =
   packageFilesOf root >>= \case
     Left problem -> pure (Left problem)
     Right files ->
-      traverse componentsInCabalFile files >>= \case
-        results
-          | (problem : _) <- [p | Left p <- results] -> pure (Left problem)
-          | otherwise -> do
-              let found = concat [cs | Right cs <- results]
-              pure $ case filter (targetSelectsComponent target) found of
-                [] | Everything <- target -> Right []
-                [] ->
-                  Left
-                    ( NoSuchTarget
-                        (spellTarget target)
-                        (spellComponent <$> filter targetable found)
-                    )
-                wanted -> Right wanted
+      fmap concat . sequence <$> traverse componentsInCabalFile files
+
+-- | The components a target asks for among the project's.
+componentsSelectedBy ::
+  -- | The target.
+  Target ->
+  -- | Every component of the project.
+  [Component] ->
+  Either TargetProblem [Component]
+componentsSelectedBy target found =
+  case filter (targetSelectsComponent target) found of
+    [] | Everything <- target -> Right []
+    [] | File _ <- target -> Right []
+    [] ->
+      Left
+        ( NoSuchTarget
+            (spellTarget target)
+            (spellComponent <$> filter targetable found)
+        )
+    wanted -> Right wanted
+
+-- | A file a target names, by its canonical path, where it is one of the
+-- project's.
+namedFile ::
+  -- | The project.
+  ProjectRoot ->
+  -- | The file, as written.
+  FilePath ->
+  IO (Either TargetProblem FilePath)
+namedFile root written =
+  doesFileExist written >>= \case
+    False -> pure (Left (NoSuchFile written))
+    True -> do
+      file <- canonicalizePath written
+      pure $ case pathUnder (prPath root) file of
+        Nothing -> Left (NotInProject written (prPath root))
+        Just _ -> Right file
 
 -- | Can a component be asked for on its own?
 targetable :: Component -> Bool
@@ -229,6 +315,7 @@ spellTarget = \case
   Called name -> name
   Qualified package kind name ->
     T.intercalate ":" (foldMap pure package <> [spellKind kind, name])
+  File path -> T.pack path
 
 -- | Every Haskell file a set of components holds, each named once, less
 -- the ones the project's @.tiliaignore@ files exclude.
@@ -257,7 +344,7 @@ filesOfComponents root components = do
 -- Its configuration files name them, possibly through globs, and where the
 -- walk upwards found a @.cabal@ file rather than a @cabal.project@, that
 -- file is one of them too.
-packageFilesOf :: ProjectRoot -> IO (Either TargetProblem [FilePath])
+packageFilesOf :: ProjectRoot -> IO (Either ProjectProblem [FilePath])
 packageFilesOf root = do
   configs <- projectConfigFiles (prPath root)
   case traverse (uncurry (first . ProjectMalformed)) configs of
@@ -277,12 +364,12 @@ packageFilesOf root = do
 
 -- | The modules the project's own packages declare, whatever the conditions
 -- in their @.cabal@ files, each with the names of those that declare it.
-projectModules :: [FilePath] -> IO (Either TargetProblem (Map Text (Set Text)))
+projectModules :: [FilePath] -> IO (Either ProjectProblem (Map Text (Set Text)))
 projectModules files =
   fmap (Map.unionsWith (<>)) . sequence <$> traverse declaredIn files
 
 -- | The modules a @.cabal@ file declares, each with the name of its package.
-declaredIn :: FilePath -> IO (Either TargetProblem (Map Text (Set Text)))
+declaredIn :: FilePath -> IO (Either ProjectProblem (Map Text (Set Text)))
 declaredIn file =
   bimap UnreadablePackage modulesOf <$> readPackageDescription file
   where
@@ -350,7 +437,7 @@ globMatching pattern name = case break (== '*') pattern of
       && any (globMatching after) (tails (drop (length before) name))
 
 -- | Every component one @.cabal@ file declares.
-componentsInCabalFile :: FilePath -> IO (Either TargetProblem [Component])
+componentsInCabalFile :: FilePath -> IO (Either ProjectProblem [Component])
 componentsInCabalFile cabalFile =
   readPackageDescription cabalFile >>= \case
     Left problem -> pure (Left (UnreadablePackage problem))

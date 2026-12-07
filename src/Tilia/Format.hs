@@ -56,8 +56,8 @@ import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
 import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target
-  ( TargetProblem,
-    describeTargetProblem,
+  ( ProjectProblem,
+    describeProjectProblem,
     packageFilesOf,
     projectModules,
   )
@@ -130,7 +130,7 @@ data FormatError
   = -- | No @cabal.project@ or @.cabal@ file above it.
     NoProject FilePath
   | -- | A project whose own modules could not be told, and why.
-    NoOwnModules FilePath TargetProblem
+    NoOwnModules FilePath ProjectProblem
   | -- | The project's @tilia.toml@ cannot be used, and why.
     InvalidSettings FilePath SettingsProblem
   | -- | The extensions in force in the file could not be settled, and why.
@@ -176,7 +176,7 @@ describeFormatError coloration = \case
     "cannot tell which modules the project in "
       <> file root
       <> " declares: "
-      <> describeTargetProblem problem
+      <> describeProjectProblem problem
   InvalidSettings path problem ->
     "cannot use " <> file path <> ": " <> describeSettingsProblem problem
   NoPackage path problem ->

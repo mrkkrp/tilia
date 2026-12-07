@@ -36,13 +36,10 @@ import System.IO
 import Paths_tilia (version)
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
 import Tilia.Cabal.Target
-  ( Component,
-    Target,
-    TargetProblem (NoSuchTarget),
-    componentsOfTarget,
+  ( TargetProblem (UnreadableProject),
     describeTargetProblem,
-    filesOfComponents,
-    parseTarget,
+    filesOfTargets,
+    parseTargets,
   )
 import Tilia.Editor (editorSession, formatBuffer)
 import Tilia.Fixity.Debug (renderFixityNotes)
@@ -82,34 +79,35 @@ main = do
   palette <- getPalette
   let cmd = optCommand opts
   outcomes <- case cmd of
-    Inplace target -> do
-      outcomes <- traverse writeBack =<< formatComponents palette opts target
+    Inplace targets -> do
+      outcomes <- traverse writeBack =<< formatTargets palette opts targets
       outcomes <$ printReport T.putStr (inplaceReport palette outcomes)
-    Check target -> do
-      outcomes <- formatComponents palette opts target
+    Check targets -> do
+      outcomes <- formatTargets palette opts targets
       outcomes <$ printReport putUtf8 (checkReport palette outcomes)
     ForEditor file -> do
       (input, outcomes) <- formatStdin palette opts file
       outcomes <$ printReport putUtf8 (stdinReport palette input outcomes)
   exitWith cmd outcomes
 
--- | Format the files of the components a target asks for from the root of
--- their project, naming them relative to it as @git diff@ names files.
-formatComponents ::
+-- | Format the requested targets.
+formatTargets ::
   -- | How to color standard output and standard error.
   Palette ->
   -- | The command line options.
   Opts ->
-  -- | The target, as written on the command line.
-  Maybe String ->
+  -- | The targets, as written on the command line.
+  [String] ->
   IO [(FilePath, Outcome)]
-formatComponents palette opts@Opts{..} target = do
-  (root, components) <-
-    componentsFor palette
-      =<< either
-        (die usageExitCode palette)
-        pure
-        (maybe (parseTarget "all") parseTarget target)
+formatTargets palette opts@Opts{..} written = do
+  targets <- either (die usageExitCode palette) pure (parseTargets written)
+  root <- projectRoot palette
+  files <-
+    filesOfTargets root targets >>= \case
+      Left (UnreadableProject problem) ->
+        dieFormatting palette (NoOwnModules (prPath root) problem)
+      Left problem -> die usageExitCode palette (describeTargetProblem problem)
+      Right files -> pure files
   session <-
     withProgress
       palette
@@ -123,10 +121,8 @@ formatComponents palette opts@Opts{..} target = do
       )
       >>= either (dieFormatting palette) pure
   setCurrentDirectory (prPath root)
-  files <-
-    traverse makeRelativeToCurrentDirectory
-      =<< filesOfComponents root components
-  formatWith palette opts session (`runOver` files)
+  formatWith palette opts session $ \s ->
+    traverse makeRelativeToCurrentDirectory files >>= runOver s
 
 -- | Format the module read from standard input as the given file, unless
 -- the project's @.tiliaignore@ files exclude it, and say what became of it,
@@ -168,9 +164,13 @@ formatStdin palette opts@Opts{..} file = do
 -- | Format with a session and print how it settled fixities, counting a
 -- declined file as failed where the options say so.
 formatWith ::
+  -- | How to color standard output and standard error.
   Palette ->
+  -- | The command line options.
   Opts ->
+  -- | The session.
   Session ->
+  -- | Format the files, with the session given.
   (Session -> IO [(FilePath, Outcome)]) ->
   IO [(FilePath, Outcome)]
 formatWith palette Opts{..} session formatting = do
@@ -236,25 +236,13 @@ printReport putOut report = do
 putUtf8 :: Text -> IO ()
 putUtf8 = BS.putStr . T.encodeUtf8
 
--- | Every component the target asks for, and the project they were found
--- in, which is where the run's settings are read from as well.
-componentsFor ::
-  -- | How to color standard output and standard error.
-  Palette ->
-  -- | The target.
-  Target ->
-  IO (ProjectRoot, [Component])
-componentsFor palette target =
+-- | The project the current directory is in, which is where the run's
+-- settings are read from as well.
+projectRoot :: Palette -> IO ProjectRoot
+projectRoot palette =
   findProjectRoot "." >>= \case
     Nothing -> dieFormatting palette . NoProject =<< getCurrentDirectory
-    Just root ->
-      componentsOfTarget root target >>= \case
-        Left problem@NoSuchTarget{} ->
-          die usageExitCode palette (describeTargetProblem problem)
-        Left problem ->
-          dieFormatting palette (NoOwnModules (prPath root) problem)
-        Right components ->
-          pure (root, components)
+    Just root -> pure root
 
 -- | What @sysexits.h@ has called a usage error since 4.3BSD, and well clear
 -- of the codes 'formatErrorExitCode' returns.
@@ -280,11 +268,10 @@ dieFormatting palette e =
 
 -- | Command.
 data Command
-  = -- | Format the files of a component, or of all of them, in place.
-    Inplace (Maybe String)
-  | -- | Report what formatting the files of a component, or of all of them,
-    -- would change.
-    Check (Maybe String)
+  = -- | Format the files the targets select, in place.
+    Inplace [String]
+  | -- | Report what formatting the files the targets select would change.
+    Check [String]
   | -- | Format the module read from standard input as the given file.
     ForEditor FilePath
 
@@ -331,13 +318,13 @@ optsParser =
     [ command
         "inplace"
         ( info
-            (parser (Inplace <$> optional targetArgument))
+            (parser (Inplace <$> many targetArgument))
             (progDesc "Format files, in place")
         ),
       command
         "check"
         ( info
-            (parser (Check <$> optional targetArgument))
+            (parser (Check <$> many targetArgument))
             (progDesc "Report what formatting would change, and fail if anything would")
         ),
       command
@@ -395,8 +382,10 @@ optsParser =
           ]
     targetArgument =
       (strArgument . mconcat)
-        [ metavar "COMPONENT",
-          help "Component to format: all (the default) or a package/component name"
+        [ metavar "TARGET...",
+          help
+            "What to format: all (the default), a package or component\
+            \ name, or a Haskell file"
         ]
     fileArgument =
       (strArgument . mconcat)
