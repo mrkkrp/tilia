@@ -11,7 +11,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Clock (addUTCTime)
 import System.Directory (getModificationTime, setModificationTime)
-import System.FilePath (isPathSeparator, takeFileName, (</>))
+import System.FilePath (isPathSeparator, makeRelative, takeFileName, (</>))
 import Test.Hspec
 
 import Tilia.Cabal.Project (Marker (..), ProjectRoot (..), findProjectRoot)
@@ -54,6 +54,11 @@ spec = do
       parseTarget "tilia:lib:tilia"
         `shouldBe` Right (Qualified (Just "tilia") Lib "tilia")
 
+    it "takes a name with a Haskell source extension as a file" $ do
+      parseTarget "src/A.hs" `shouldBe` Right (File "src/A.hs")
+      parseTarget "B.hs-boot" `shouldBe` Right (File "B.hs-boot")
+      parseTarget "C.hsig" `shouldBe` Right (File "C.hsig")
+
     it "ignores space around it" $
       parseTarget "  lib:tilia  "
         `shouldBe` Right (Qualified Nothing Lib "tilia")
@@ -71,6 +76,17 @@ spec = do
       case parseTarget "doc:thing" of
         Left why -> why `shouldSatisfy` T.isInfixOf "lib:"
         Right _ -> expectationFailure "should not have parsed"
+
+  describe "reading the targets written on the command line" $ do
+    it "takes none at all as everything" $
+      parseTargets [] `shouldBe` Right [Everything]
+
+    it "reads each of them" $
+      parseTargets ["lib:tilia", "src/A.hs"]
+        `shouldBe` Right [Qualified Nothing Lib "tilia", File "src/A.hs"]
+
+    it "refuses them where it refuses one" $
+      parseTargets ["src/A.hs", "doc:thing"] `shouldSatisfy` failed
 
   describe "against this very project" $ do
     root <- runIO (findProjectRoot ".")
@@ -96,13 +112,33 @@ spec = do
                   ]
 
         it "narrows to one component when asked for one" $
-          componentsOfTarget here (Qualified Nothing Lib "tilia") >>= \case
+          filesOfTargets here [Qualified Nothing Lib "tilia"] >>= \case
             Left problem ->
               expectationFailure (T.unpack (describeTargetProblem problem))
-            Right cs -> do
-              files <- filesOfComponents here cs
+            Right files ->
               files
                 `shouldSatisfy` any ("src/Tilia/Cabal/Target.hs" `isSuffixOf`)
+
+        it "selects no component for a file" $
+          componentsOfTarget here (File "app/Main.hs")
+            >>= either
+              (expectationFailure . T.unpack . describeTargetProblem)
+              (`shouldSatisfy` null)
+
+        it "selects a file named on its own and nothing else" $
+          fmap (fmap (makeRelative (prPath here)))
+            <$> filesOfTargets here [File "src/Tilia/Cabal/Target.hs"]
+            `shouldReturn` Right ["src/Tilia/Cabal/Target.hs"]
+
+        it "selects a file once, however often the targets select it" $
+          fmap (fmap (makeRelative (prPath here)))
+            <$> filesOfTargets
+              here
+              [ Qualified Nothing Exe "tilia",
+                File "app/Main.hs",
+                File "./app/Main.hs"
+              ]
+            `shouldReturn` Right ["app/Main.hs"]
 
         it "takes the package name as all of its components" $
           componentsOfTarget here (Called "tilia") >>= \case
@@ -122,27 +158,24 @@ spec = do
               said `shouldSatisfy` T.isInfixOf "\n  all"
 
         it "finds this module among the test component's files" $
-          componentsOfTarget here (Qualified Nothing Test "tests") >>= \case
+          filesOfTargets here [Qualified Nothing Test "tests"] >>= \case
             Left problem ->
               expectationFailure (T.unpack (describeTargetProblem problem))
-            Right cs -> do
-              files <- filesOfComponents here cs
+            Right files ->
               fmap takeFileName files `shouldSatisfy` elem "TargetSpec.hs"
 
         it "finds only Haskell in it" $
-          componentsOfTarget here Everything >>= \case
+          filesOfTargets here [Everything] >>= \case
             Left problem ->
               expectationFailure (T.unpack (describeTargetProblem problem))
-            Right cs -> do
-              files <- filesOfComponents here cs
+            Right files ->
               filter (not . haskell) files `shouldBe` []
 
         it "does not wander into the build directory" $
-          componentsOfTarget here Everything >>= \case
+          filesOfTargets here [Everything] >>= \case
             Left problem ->
               expectationFailure (T.unpack (describeTargetProblem problem))
-            Right cs -> do
-              files <- filesOfComponents here cs
+            Right files ->
               filter (T.isInfixOf "dist-newstyle" . T.pack) files `shouldBe` []
 
   describe "against a project made up for the purpose" $ do
@@ -168,11 +201,10 @@ spec = do
         ]
       $ \root -> do
         let project = ProjectRoot (prPath root </> "proj") ProjectFile
-        componentsOfTarget project Everything >>= \case
+        filesOfTargets project [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents project cs
+          Right files ->
             fmap takeFileName files `shouldBe` ["L.hs"]
 
     it "reads a package an absolute entry names with forward slashes"
@@ -370,11 +402,10 @@ spec = do
           ("gen/B.hs", "module B where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             sort (fmap takeFileName files) `shouldBe` ["A.hs", "B.hs"]
 
     it "spells a path through a dot source directory without the dot"
@@ -384,11 +415,10 @@ spec = do
           ("Nested/B.hs", "module Nested.B where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             filter (T.isInfixOf "/./" . T.pack) files `shouldBe` []
 
     it "spells a path through a dot-slash source directory without the dot"
@@ -397,11 +427,10 @@ spec = do
           ("A.hs", "module A where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             files `shouldBe` [prPath root </> "A.hs"]
 
     it "names a file once even when two components reach it"
@@ -411,14 +440,11 @@ spec = do
           ("app/Two.hs", "module Main where\n"),
           ("app/Shared.hs", "module Shared where\n")
         ]
-      $ \root ->
-        componentsOfTarget root Everything >>= \case
-          Left problem ->
-            expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
-            length cs `shouldBe` 2
-            fmap takeFileName files `shouldBe` ["One.hs", "Shared.hs", "Two.hs"]
+      $ \root -> do
+        fmap length <$> componentsOfTarget root Everything
+          `shouldReturn` Right 2
+        fmap (fmap takeFileName) <$> filesOfTargets root [Everything]
+          `shouldReturn` Right ["One.hs", "Shared.hs", "Two.hs"]
 
     it "names a file once when two packages reach its directory differently"
       $ withProject
@@ -430,11 +456,10 @@ spec = do
           ("two/src/B.hs", "module B where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             files
               `shouldBe` fmap
                 (prPath root </>)
@@ -448,11 +473,10 @@ spec = do
           ("data/Example.hs", "main = pure ()\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             fmap takeFileName files `shouldBe` ["A.hs"]
 
     it "takes the boot file and signature of a declared module"
@@ -463,11 +487,10 @@ spec = do
           ("src/B.hsig", "signature B where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             fmap takeFileName files `shouldBe` ["A.hs", "A.hs-boot", "B.hsig"]
 
     it "takes what every conditional branch declares"
@@ -478,11 +501,10 @@ spec = do
           ("windows/C.hs", "module C where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             fmap takeFileName files `shouldBe` ["A.hs", "B.hs", "C.hs"]
 
     it "looks for inherited modules in the directories a branch adds"
@@ -493,11 +515,10 @@ spec = do
           ("windows/B.hs", "module B where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             files
               `shouldBe` fmap
                 (prPath root </>)
@@ -509,11 +530,10 @@ spec = do
           ("src/A.hs", "module A where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             fmap takeFileName files `shouldBe` ["A.hs"]
 
     it "excludes files and directory trees .tiliaignore names"
@@ -532,11 +552,10 @@ spec = do
           ("src/FixturesOther/Keep.hs", "module FixturesOther.Keep where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             sort (map takeFileName files) `shouldBe` ["Keep.hs", "Runner.hs"]
 
     it
@@ -551,11 +570,10 @@ spec = do
           ("two/fixtures/B.hs", "module B where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             sort (map takeFileName files) `shouldBe` ["A.hs", "B.hs"]
 
     it "reads .tiliaignore the way Git reads .gitignore"
@@ -570,12 +588,33 @@ spec = do
           ("one/test/DropSpec.hs", "module DropSpec where\n")
         ]
       $ \root ->
-        componentsOfTarget root Everything >>= \case
+        filesOfTargets root [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             sort (map takeFileName files) `shouldBe` ["A.hs", "KeepSpec.hs"]
+
+    it "refuses a file that does not exist" $
+      withProject [("only.cabal", package "only" "src")] $ \root -> do
+        let missing = prPath root </> "src" </> "Missing.hs"
+        filesOfTargets root [File missing]
+          `shouldReturn` Left (NoSuchFile missing)
+
+    it "refuses a file outside the project" $
+      withProject [("only.cabal", package "only" "src")] $ \root -> withFiles [("B.hs", "module B where\n")] $ \elsewhere -> do
+        let outside = elsewhere </> "B.hs"
+        filesOfTargets root [File outside]
+          `shouldReturn` Left (NotInProject outside (prPath root))
+
+    it "leaves out a file named on its own that .tiliaignore ignores"
+      $ withProject
+        [ ("only.cabal", package "only" "src"),
+          (".tiliaignore", "src/A.hs\n"),
+          ("src/A.hs", "module A where\n")
+        ]
+      $ \root ->
+        filesOfTargets root [File (prPath root </> "src" </> "A.hs")]
+          `shouldReturn` Right []
 
     it "can exclude every file of an explicitly selected component"
       $ withProject
@@ -584,10 +623,7 @@ spec = do
           ("fixtures/Input.hs", "module Input where\n")
         ]
       $ \root ->
-        componentsOfTarget root (Called "only") >>= \case
-          Left problem ->
-            expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> filesOfComponents root cs `shouldReturn` []
+        filesOfTargets root [Called "only"] `shouldReturn` Right []
 
     it
       "takes the setup script under all and the package name, not under a component"
@@ -598,12 +634,10 @@ spec = do
         ]
       $ \root -> do
         let filesFor target =
-              componentsOfTarget root target >>= \case
-                Left problem -> fail (T.unpack (describeTargetProblem problem))
-                Right cs -> fmap takeFileName <$> filesOfComponents root cs
-        filesFor Everything `shouldReturn` ["Setup.hs", "A.hs"]
-        filesFor (Called "only") `shouldReturn` ["Setup.hs", "A.hs"]
-        filesFor (Qualified Nothing Lib "only") `shouldReturn` ["A.hs"]
+              fmap (fmap takeFileName) <$> filesOfTargets root [target]
+        filesFor Everything `shouldReturn` Right ["Setup.hs", "A.hs"]
+        filesFor (Called "only") `shouldReturn` Right ["Setup.hs", "A.hs"]
+        filesFor (Qualified Nothing Lib "only") `shouldReturn` Right ["A.hs"]
 
     it "finds the modules of a foreign library, and names it as a plan does"
       $ withProject
@@ -612,11 +646,10 @@ spec = do
           ("flib/F.hs", "module F where\n")
         ]
       $ \root ->
-        componentsOfTarget root (Qualified Nothing FLib "foreign") >>= \case
+        filesOfTargets root [Qualified Nothing FLib "foreign"] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
-          Right cs -> do
-            files <- filesOfComponents root cs
+          Right files ->
             fmap takeFileName files `shouldBe` ["F.hs"]
 
     it "does not offer the setup script as a target"
@@ -729,7 +762,7 @@ spec = do
         projectModulesOf root >>= \case
           Right modules -> expectationFailure ("found " <> show modules)
           Left problem ->
-            describeTargetProblem problem
+            describeProjectProblem problem
               `shouldSatisfy` T.isInfixOf "does not parse"
 
     it "reads a .cabal file again once it has been modified" $
@@ -755,7 +788,7 @@ spec = do
 forward :: Char -> Char
 forward c = if isPathSeparator c then '/' else c
 
-failed :: Either Text Target -> Bool
+failed :: Either Text a -> Bool
 failed = \case
   Left _ -> True
   Right _ -> False

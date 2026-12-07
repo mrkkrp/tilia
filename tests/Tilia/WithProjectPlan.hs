@@ -34,7 +34,7 @@ import Tilia.Cabal.Plan
   )
 import Tilia.Cabal.Project (findProjectRoot)
 import Tilia.Cabal.Solve (solvePlan)
-import Tilia.Cabal.Target (describeTargetProblem, packageFilesOf)
+import Tilia.Cabal.Target (describeProjectProblem, packageFilesOf)
 import Tilia.Fixity.PackageDb
   ( Installed (..),
     InstalledPackage (..),
@@ -62,7 +62,7 @@ prepare =
       pure (Left "no cabal.project or .cabal file above this directory")
     Just root ->
       packageFilesOf root >>= \case
-        Left problem -> pure (Left (describeTargetProblem problem))
+        Left problem -> pure (Left (describeProjectProblem problem))
         Right packages -> do
           plan <-
             solvePlan

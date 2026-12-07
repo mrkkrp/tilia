@@ -38,15 +38,15 @@ are:
 The two most useful commands are `inplace` and `check`:
 
 ```console
-$ tilia inplace [COMPONENT] # format all files of COMPONENT in place
-$ tilia check   [COMPONENT] # check that all files of COMPONENT are formatted
+$ tilia inplace [TARGET...] # format files of the targets in place
+$ tilia check   [TARGET...] # check that files of the targets are formatted
 ```
 
-`COMPONENT` may be omitted and in that case it defaults to `all`. To be
-precise, the kind of component we are talking about is exactly Cabal's
-notion of component: libraries, foreign libraries, executables, test suites,
-and benchmarks. For example, in the case of Tilia itself the valid choices
-are:
+A target is a component or a file, and any number of targets may be given.
+Without an explicit target it is assumed to be `all`. To be precise, the
+kind of component we are talking about is exactly Cabal's notion of
+component: libraries, foreign libraries, executables, test suites, and
+benchmarks. For example, in the case of Tilia itself the valid choices are:
 
 * `all`
 * `tilia`, the package, which means every component of it
@@ -55,15 +55,9 @@ are:
 * `test:tests` or `tilia:test:tests`, or just `tests`
 * `bench:bench` or `tilia:bench:bench`, or just `bench`
 
-It may be surprising that we talk about components rather than individual
-files. Well, formatting a Haskell module, fortunately or unfortunately,
-depends on much more than the input text. It depends on things like
-`default-extensions`, `default-language`, and, most importantly, the actual
-dependencies, because that's where the fixities of the operators you use
-come from. What all these things have in common is that they are properties
-of the respective Cabal components your modules belong to. Therefore, it
-makes sense to consider those components the unit of formatting rather than
-individual files.
+A target with the extension of a Haskell source file (`.hs`, `.hs-boot`, or
+`.hsig`) names that file, which is formatted with the settings of the
+component it belongs to. A file that belongs to no component is declined.
 
 Tilia respects Cabal projects as defined by `cabal.project` files. It finds
 the project by starting at the working directory and walking upwards for a
@@ -243,8 +237,8 @@ faster because it does not need to work out fixities on its own.
   formatting 99% of Hackage.
 * Fourmolu has a very different CLI focused on explicit file names, so that
   its users find themselves running invocations like `fourmolu -i $(git
-  ls-files '*.hs' '*.hs-boot')`. Tilia focuses on Cabal components, which is
-  arguably better ergonomics.
+  ls-files '*.hs' '*.hs-boot')`. Tilia understands both Cabal components and
+  file names as explained above.
 * Fourmolu can be asked to format regions in a file with `--start-line` and
   `--end-line` options. Tilia has no such functionality since it operates at
   a higher level (Cabal components or whole projects), which is aligned with

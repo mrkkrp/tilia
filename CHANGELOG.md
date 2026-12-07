@@ -13,8 +13,12 @@
   one whose fixity is unknown. [PR 624].
 * `--build-plan` is removed since its only purpose was to allow running
   Tilia without Cabal. [PR 624].
+* `tilia inplace` and `tilia check` take any number of targets, and a target
+  may name a file: an argument with the extension of a Haskell source file
+  is formatted with the settings of the component it belongs to. [PR 629].
 
 [PR 624]: https://github.com/mrkkrp/tilia/pull/624
+[PR 629]: https://github.com/mrkkrp/tilia/pull/629
 
 ## Tilia 0.2.0.1
 

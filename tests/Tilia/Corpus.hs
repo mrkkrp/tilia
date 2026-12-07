@@ -56,7 +56,7 @@ import Tilia.Cabal.Fetch (tarballUrl)
 import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
 import Tilia.Cabal.Target
-  ( describeTargetProblem,
+  ( describeProjectProblem,
     packageFilesOf,
     projectModules,
   )
@@ -911,7 +911,7 @@ ownModulesReaderFor corpus
               Just modules -> pure modules
               Nothing -> do
                 modules <-
-                  either (fail . T.unpack . describeTargetProblem) pure
+                  either (fail . T.unpack . describeProjectProblem) pure
                     =<< either (pure . Left) projectModules
                     =<< packageFilesOf root
                 atomicModifyIORef' known $
