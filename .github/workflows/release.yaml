@@ -85,7 +85,7 @@ jobs:
         with:
           extra_nix_config: |
             accept-flake-config = true
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: tilia
           authToken: '${{ secrets.CACHIX_TIILA_AUTH_TOKEN }}'
