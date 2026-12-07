@@ -78,15 +78,14 @@ found under its `hs-source-dirs` as `.hs`, `.hs-boot`, or `.hsig` files. A
 `Setup.hs` next to a package's `.cabal` file is formatted too.
 
 Since 0.3.0.0, Tilia does not run Cabal and does not need it installed. It
-works out what your modules depend on from the `.cabal` files itself, taking
-every package that any branch of any component depends on, so that it also
-knows the operators of a conditional dependency that is not enabled. A
-dependency is taken at the version the compiler has installed, if it has
-one, and otherwise at the latest release on Hackage that the bounds you
-wrote for it admit. Where there is no index yet, Tilia downloads it. The
-sources of the dependencies Tilia reads are downloaded into the package
-cache of Cabal, so Tilia and Cabal can share downloads, and a download is
-made once for all projects.
+determines your dependencies directly from `.cabal` files, taking every
+package that any branch of any component depends on, so that it also knows
+the operators of a conditional dependency that is not enabled. A dependency
+is taken at the version that is shipped with the compiler, if available, and
+otherwise at the latest release on Hackage that the bounds you wrote for it
+admit. Where there is no index yet, Tilia downloads it. The sources of the
+dependencies Tilia reads are downloaded into the package cache of Cabal, so
+Tilia and Cabal can share downloads.
 
 Finally, here are some other flags that may be of interest:
 
