@@ -59,7 +59,7 @@ writes `dist-newstyle/corpus-comparison.html`, a page with every module
 whose output differs, under each settings. Another revision to compare with
 can be given as the first argument. `--corpus` can be passed to select a
 corpus: the options are `hackage` (the default), `tilia`,
-`ghc-9.14.1-testsuite`, or `all`.
+`ghc-9.14.2-testsuite`, or `all`.
 
 Finally, Tilia formats itself, so make sure to run this command before you
 open a PR:

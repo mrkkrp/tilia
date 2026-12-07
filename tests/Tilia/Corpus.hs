@@ -166,7 +166,7 @@ vendoredExamples =
 ghcTestSuite :: Corpus
 ghcTestSuite =
   Corpus
-    { corpusName = "ghc-9.14.1-testsuite",
+    { corpusName = "ghc-9.14.2-testsuite",
       corpusSource =
         Fetched
           ( https "codeload.github.com"
@@ -175,7 +175,7 @@ ghcTestSuite =
               /: "tar.gz"
               /: "refs"
               /: "tags"
-              /: "ghc-9.14.1-release",
+              /: "ghc-9.14.2-release",
             mempty
           )
           ("testsuite" </> "tests"),
@@ -583,6 +583,7 @@ ghcUnreadable =
     "simplCore" </> "should_compile" </> "T5821.hs",
     "simplCore" </> "should_fail" </> "T25117b.hs",
     "splice-imports" </> "SI27.hs",
+    "splice-imports" </> "T26616.hs",
     "stage1" </> "T2632.hs",
     "th" </> "T10279.hs",
     "th" </> "T10638.hs",
@@ -591,6 +592,7 @@ ghcUnreadable =
     "th" </> "T11484.hs",
     "th" </> "T16326_TH.hs",
     "th" </> "T16980a.hs",
+    "th" </> "T26098_local.hs",
     "th" </> "T3177.hs",
     "th" </> "T3177a.hs",
     "th" </> "T5217.hs",

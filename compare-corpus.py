@@ -7,7 +7,7 @@ Usage:
 
 Run it in the development shell. `BASE` defaults to `origin/master` and is
 compared with the working tree. `--corpus` names the corpus as the test
-suite does, `hackage`, `tilia` or `ghc-9.14.1-testsuite`, or is `all`. The
+suite does, `hackage`, `tilia` or `ghc-9.14.2-testsuite`, or is `all`. The
 page goes to `dist-newstyle/corpus-comparison.html` unless `--output` says
 otherwise, and opens in a browser as it is.
 
