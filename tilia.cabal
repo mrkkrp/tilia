@@ -72,6 +72,7 @@ library
     Tilia.Cabal.Project
     Tilia.Cabal.Solve
     Tilia.Cabal.Target
+    Tilia.Cache
     Tilia.Comments
     Tilia.Comments.Attach
     Tilia.Comments.Place
@@ -92,6 +93,10 @@ library
     Tilia.Fixity.Archive
     Tilia.Fixity.Cabal
     Tilia.Fixity.Cache
+    Tilia.Fixity.Cache.Format
+    Tilia.Fixity.Cache.Format.Databases
+    Tilia.Fixity.Cache.Format.Exports
+    Tilia.Fixity.Cache.Format.Summaries
     Tilia.Fixity.Debug
     Tilia.Fixity.HiFile
     Tilia.Fixity.Interface
@@ -211,6 +216,7 @@ test-suite tests
     Tilia.Cabal.ProjectSpec
     Tilia.Cabal.SolveSpec
     Tilia.Cabal.TargetSpec
+    Tilia.CacheSpec
     Tilia.ColumnLimitSpec
     Tilia.Comments.PlaceSpec
     Tilia.Comments.PropertiesSpec

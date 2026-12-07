@@ -42,6 +42,7 @@ import System.Directory (doesFileExist)
 import System.FilePath ((</>))
 
 import Tilia.Cabal.PackageCache (hackageDir, packageCacheRoot, tarballFile)
+import Tilia.Cache (Cache, PlanToken (..))
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity.Cache
 import Tilia.Fixity.PackageDb
@@ -87,15 +88,11 @@ isFetchable p = case ppSource p of
   _ -> False
 
 -- | Every package the compiler can see.
-getInstalledPackages :: Cache -> IO [InstalledPackage]
+getInstalledPackages :: Cache t -> IO [InstalledPackage]
 getInstalledPackages cache = do
   compiler <- compilerIdentity
-  cachedInstalled cache compiler >>= \case
-    Just packages -> pure packages
-    Nothing -> do
-      found <- readInstalledPackages
-      storeInstalled cache compiler found
-      pure (installedPackages found)
+  installedPackages
+    <$> withCachedDatabases cache compiler readInstalledPackages
 
 -- | Summarize a 'BuildPlan', and the environment it will be read in, by
 -- hashing over both.
@@ -240,7 +237,8 @@ numberedVersion = traverse number . T.splitOn "."
 
 -- | The packages the plan expects to fetch whose sources are not here, with
 -- where each would be.
-sourcesShortOf :: Cache -> FilePath -> BuildPlan -> IO [(PlanPackage, FilePath)]
+sourcesShortOf ::
+  Cache t -> FilePath -> BuildPlan -> IO [(PlanPackage, FilePath)]
 sourcesShortOf cache projectDir plan = do
   tarballs <- filter (isFetchable . fst) <$> plannedTarballs projectDir plan
   absent <- filterM (fmap not . doesFileExist . snd) tarballs

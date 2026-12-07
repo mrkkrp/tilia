@@ -208,11 +208,13 @@ indexed dir files = do
 -- given, as 'withProject' keeps it.
 remembered :: FilePath -> (Text -> Text) -> IO ()
 remembered dir change = do
+  [version] <- listDirectory tilia
+  let plans = tilia </> version </> "plans"
   [file] <- listDirectory plans
   Just text <- readUtf8File (plans </> file)
   writeUtf8File (plans </> file) (change text)
   where
-    plans = takeDirectory dir </> "cache" </> "tilia" </> "v6" </> "plans"
+    tilia = takeDirectory dir </> "cache" </> "tilia"
 
 -- | The name and version of each dependency of the plan solved, through the
 -- cache, for the project in the directory given.

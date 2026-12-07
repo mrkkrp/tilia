@@ -226,12 +226,8 @@ To switch to another version of `ghc-lib-parser`:
 5. Record the Hackage corpus again with `TILIA_HACKAGE_ACCEPT=1 cabal test`
    and review every change to its manifests and reports: a module that
    changes its outcome or its digest is now parsed differently.
-6. The cache keeps summaries of local modules by the version of
-   `ghc-lib-parser` that read them, but what it learned about dependencies
-   is kept regardless of it. If the new parser reads the sources of
-   dependencies differently, bump `formatVersion` in `Tilia.Fixity.Cache`.
-7. Record the benchmarks again with `LYNCEUS_ACCEPT=1 cabal bench`,
+6. Record the benchmarks again with `LYNCEUS_ACCEPT=1 cabal bench`,
    since parsing takes a share of what they cost.
-8. Update `CHANGELOG.md`.
+7. Update `CHANGELOG.md`.
 
 [lynceus]: https://github.com/mrkkrp/lynceus
