@@ -76,10 +76,10 @@ determines your dependencies directly from `.cabal` files, taking every
 package that any branch of any component depends on, so that it also knows
 the operators of a conditional dependency that is not enabled. A dependency
 is taken at the version that is shipped with the compiler, if available, and
-otherwise at the latest release on Hackage that the bounds you wrote for it
-admit. Where there is no index yet, Tilia downloads it. The sources of the
-dependencies Tilia reads are downloaded into the package cache of Cabal, so
-Tilia and Cabal can share downloads.
+otherwise at the latest release on Hackage that its bounds admit. Where
+there is no index yet, Tilia downloads it. The sources of the dependencies
+Tilia reads are downloaded into the package cache of Cabal, so Tilia and
+Cabal can share downloads.
 
 Finally, here are some other flags that may be of interest:
 
