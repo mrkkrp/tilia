@@ -36,6 +36,7 @@ import GHC.Types.Name.Occurrence (occNameString)
 import GHC.Types.Name.Reader (RdrName (..), mkVarUnqual)
 import GHC.Types.SrcLoc
   ( GenLocated (..),
+    combineSrcSpans,
     getLoc,
     isZeroWidthSpan,
     noSrcSpan,
@@ -520,7 +521,7 @@ exprChain ctx site x op y =
     site
     (ExprBody ctx)
     isDoBlock
-    (flattenAround splitOpApp x op y)
+    (withLetsSpliced (flattenAround splitOpApp x op y))
 
 -- | Take an operator application apart, if that is what this is.
 splitOpApp ::
@@ -529,6 +530,39 @@ splitOpApp ::
 splitOpApp e = case unLoc e of
   OpApp _ l o r -> Just (l, o, r)
   _ -> Nothing
+
+-- | A run of one operator, with a @let@ that ends it taken into the run
+-- where its body runs on with the same operator to a second operand
+-- written to the left of the first, out of the @let@ as written: the
+-- @let@ moved onto the first operand, unless that ends in a layout block,
+-- which would take in what comes after it on its line.
+withLetsSpliced ::
+  (NonEmpty (LHsExpr GhcPs), [LHsExpr GhcPs]) ->
+  (NonEmpty (LHsExpr GhcPs), [LHsExpr GhcPs])
+withLetsSpliced run@(operands, operators) = case NE.last operands of
+  L _ (HsLet tokens@(letToken, _) binds body)
+    | (first :| more@(second : _), moreOperators) <- flatten splitOpApp body,
+      Just a <- spanOf first,
+      Just b <- spanOf second,
+      spanStartColumn b < spanStartColumn a,
+      isNothing (exprEndingBlock (unLoc first)),
+      oneOperator (operators <> moreOperators) ->
+        let headed =
+              noAnnSrcSpan
+                (combineSrcSpans (getHasLoc letToken) (getLocA first))
+         in withLetsSpliced
+              ( NE.prependList
+                  (NE.init operands)
+                  (L headed (HsLet tokens binds first) :| more),
+                operators <> moreOperators
+              )
+  _ -> run
+
+-- | Are these all the same operator?
+oneOperator :: [LHsExpr GhcPs] -> Bool
+oneOperator operators = case fmap operatorName operators of
+  Just n : others -> all (== Just n) others
+  _ -> False
 
 -- | The fixity of an operator used in an expression.
 fixityOf :: Ctx -> LHsExpr GhcPs -> Maybe Fixity
