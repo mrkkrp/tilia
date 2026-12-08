@@ -404,7 +404,7 @@ context ctx l =
         isUnqual n
           && Set.member
             (T.pack (occNameString (rdrNameOcc n)))
-            (rcMacros (ctxRender ctx))
+            (rcMacros (ctxRenderConfig ctx))
       HsAppTy _ f _ -> headedByMacro f
       _ -> False
 

@@ -173,8 +173,8 @@ Tilia is built and tested with every compiler in the `compilers` list in
 
    This writes `src/Tilia/Fixity/KnownKeys/GhcNNN.hs`, which goes into
    `exposed-modules` in `tilia.cabal`.
-5. Teach `Tilia.Fixity.HiFile` to read the interface files of the series: a
-   new `Series` constructor, its version in `hiFile`, its table in
+5. Teach `Tilia.Fixity.Interface` to read the interface files of the series:
+   a new `Series` constructor, its version in `hiFile`, its table in
    `keyedNames`, its `primops` in `primopFixities`, and whatever the series
    changed in the layout that `hiFile`, `payload`, `pointer`, and `fixity`
    read. GHC's `GHC.Iface.Binary` and `GHC.Unit.Module.ModIface`, compared

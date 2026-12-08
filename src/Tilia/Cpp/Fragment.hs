@@ -38,7 +38,7 @@ import Tilia.Doc
     spineAt,
   )
 import Tilia.Doc.Combinators (declarationsStart)
-import Tilia.Source (isDirective, offsetOf)
+import Tilia.Source.Lines (isDirective, offsetOf)
 import Tilia.Span (Span (..), endPoint, mkSpan, startPoint)
 
 -- | A module's document, taken apart where its declarations begin.

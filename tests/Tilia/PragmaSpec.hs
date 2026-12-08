@@ -3,6 +3,7 @@
 -- | What a module's pragmas say, read off the text.
 module Tilia.PragmaSpec (spec) where
 
+import Data.Foldable (for_)
 import Data.Map.Strict (Map)
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -29,8 +30,8 @@ import Tilia.Pragma.Ghc (InForce (..), inForceAfter, readFlags)
 
 spec :: Spec
 spec = do
-  describe "movesPositions" $ do
-    describe "says so" $ do
+  describe "the pragmas and lines no reformatting leaves true" $ do
+    describe "are found in" $ do
       for_'
         [ ("a LINE pragma", "{-# LINE 1 \"Other.hs\" #-}\n"),
           ("a COLUMN pragma", "{-# COLUMN 20 #-}\n"),
@@ -73,7 +74,7 @@ spec = do
         movesPositions (Set.singleton Cpp) "module M where\n#!/bin/sh\n"
           `shouldBe` True
 
-    describe "says nothing of" $ do
+    describe "are not found in" $ do
       for_'
         [ ("a module with no pragma at all", "module M where\nx = 1\n"),
           ("a LANGUAGE pragma", "{-# LANGUAGE LambdaCase #-}\nmodule M where\n"),
@@ -115,6 +116,7 @@ spec = do
       it "a #pragma line where CPP is on, which cpp reads" $
         movesPositions (Set.singleton Cpp) "module M where\n#pragma once\n"
           `shouldBe` False
+
   describe "the extensions in force" $ do
     it "keeps what the package puts in force" $
       inForceUnder [ImplicitPrelude, GADTs] "module M where\n"
@@ -177,6 +179,16 @@ spec = do
         []
         "{-# LANGUAGE\n    LambdaCase -- for f\n  , {- c -} MagicHash\n  #-}\nmodule M where\n"
         `shouldBe` Set.fromList [LambdaCase, MagicHash]
+    it "reads the pragmas under the comments a header begins with" $
+      inForceUnder
+        []
+        ( "-- | The module.\n{- (c) 2026 -}\n\n"
+            <> "{-# LANGUAGE LambdaCase #-}\nmodule M where\n"
+        )
+        `shouldBe` Set.fromList [LambdaCase]
+    it "reads a pragma whose name is written in lower case" $
+      inForceUnder [] "{-# language LambdaCase #-}\nmodule M where\n"
+        `shouldBe` Set.fromList [LambdaCase]
     it "ignores a pragma below the module line, which GHC does not read" $
       inForceUnder [] "module M where\n{-# LANGUAGE LambdaCase #-}\n"
         `shouldBe` Set.empty
@@ -269,7 +281,25 @@ spec = do
             commute (switched a) (switched b)
               === (ghcInForce [a, b] == ghcInForce [b, a])
 
-  describe "lookupExtension" $ do
+  describe "safe imports" $ do
+    it "are on where the component names a Safe Haskell mode" $
+      safeUnder True "module M where\n" `shouldBe` True
+    it "are on where the header names a Safe Haskell mode" $ do
+      for_ ["Safe", "Trustworthy", "Unsafe"] $ \mode ->
+        safeUnder False ("{-# LANGUAGE " <> mode <> " #-}") `shouldBe` True
+      safeUnder False "{-# OPTIONS_GHC -XSafe #-}\n" `shouldBe` True
+    it "are off where nothing names a Safe Haskell mode" $
+      safeUnder False "{-# LANGUAGE LambdaCase #-}\nmodule M where\n"
+        `shouldBe` False
+    it "are off under -fno-safe-haskell, whatever names a mode" $ do
+      safeUnder True "{-# OPTIONS_GHC -fno-safe-haskell #-}\n"
+        `shouldBe` False
+      safeUnder
+        False
+        "{-# LANGUAGE Safe #-}\n{-# OPTIONS_GHC -fno-safe-haskell #-}\n"
+        `shouldBe` False
+
+  describe "looking an extension up by its name" $ do
     it "knows an extension by the name one writes" $
       lookupExtension "LambdaCase" `shouldBe` Just LambdaCase
     it "says nothing of a name no compiler knows" $
@@ -292,13 +322,23 @@ inForceUnder :: [Extension] -> Text -> Set Extension
 inForceUnder edition =
   effectiveExtensions (defaultsOf False (Set.fromList edition) [])
 
--- | A pragma of a header, as its name and its body, with the flags it hands
--- GHC.
-type HeaderPragma = (Text, Text, [Text])
+-- | Are safe imports on in a module of a component that puts nothing in
+-- force?
+safeUnder ::
+  -- | Whether the component names a Safe Haskell mode.
+  Bool ->
+  -- | The module.
+  Text ->
+  Bool
+safeUnder named = safeImportsOn (defaultsOf named Set.empty [])
+
+-- | A pragma the properties try, as its name and its body, with the flags
+-- it hands GHC.
+type Sample = (Text, Text, [Text])
 
 -- | A pragma that names one of these, in a @LANGUAGE@ pragma or after @-X@
 -- in an options pragma, or spells an extension as an old flag.
-pragmaNaming :: [Text] -> Gen HeaderPragma
+pragmaNaming :: [Text] -> Gen Sample
 pragmaNaming names = oneof [language, options]
   where
     language = do
@@ -329,20 +369,22 @@ headerNames :: [Text]
 headerNames = extensionNames <> editionNames
 
 -- | A module of nothing but a header of these pragmas.
-headerOf :: [HeaderPragma] -> Text
+headerOf :: [Sample] -> Text
 headerOf pragmas =
   T.concat ["{-# " <> n <> " " <> b <> " #-}\n" | (n, b, _) <- pragmas]
     <> "module M where\n"
 
-flagsOf :: HeaderPragma -> [Text]
+-- | The flags a pragma hands GHC.
+flagsOf :: Sample -> [Text]
 flagsOf (_, _, flags) = flags
 
-switched :: HeaderPragma -> (Maybe Language, Map Extension Bool)
+-- | What a pragma switches, as 'switchedBy' reads it.
+switched :: Sample -> (Maybe Language, Map Extension Bool)
 switched (n, b, _) = switchedBy n b
 
 -- | The edition GHC takes these pragmas to name last, and how it takes them
 -- to switch each extension.
-ghcInForce :: [HeaderPragma] -> (Maybe Language, Map Extension Bool)
+ghcInForce :: [Sample] -> (Maybe Language, Map Extension Bool)
 ghcInForce pragmas = (inForceEdition inForce, inForceSwitches inForce)
   where
     inForce = inForceAfter (concatMap flagsOf pragmas)

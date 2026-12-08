@@ -17,12 +17,10 @@ module Tilia.Fixity.PlanSpec (spec) where
 import Codec.Archive.Tar qualified as Tar
 import Codec.Archive.Tar.Entry qualified as Tar
 import Codec.Compression.GZip qualified as GZip
-import Control.Exception (bracket)
 import Control.Monad (forM_)
 import Data.ByteString.Lazy qualified as BL
-import Data.Choice (pattern Do, pattern Don't, pattern Is)
+import Data.Choice (pattern Don't, pattern Is)
 import Data.Foldable (for_, traverse_)
-import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf)
 import Data.List qualified
 import Data.List.NonEmpty (NonEmpty ((:|)))
@@ -34,7 +32,6 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Distribution.PackageDescription (mkFlagAssignment)
 import System.Directory (canonicalizePath, createDirectoryIfMissing)
-import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath
   ( dropExtension,
     takeBaseName,
@@ -45,7 +42,6 @@ import System.IO.Temp (withSystemTempDirectory)
 import System.Timeout (timeout)
 import Test.Hspec
 
-import Tilia.Cabal.Fetch (fetchUninstalledWith)
 import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.PackageCache
 import Tilia.Cabal.Plan
@@ -53,15 +49,19 @@ import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cache (openCacheWithPlanToken)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.HiFile (HiExport (..), HiFile (..), HiName (..))
-import Tilia.Fixity.Interface (shownHiFile)
-import Tilia.Fixity.PackageDb
+import Tilia.Fixity.Interface
+  ( Interface (..),
+    InterfaceExport (..),
+    InterfaceName (..),
+    shownInterface,
+  )
+import Tilia.Fixity.Plan
+import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
     compilerIdentity,
     readInstalledPackages,
   )
-import Tilia.Fixity.Plan
 import Tilia.Parser
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils
@@ -90,8 +90,6 @@ spec = do
   namedAlike
   heldByThePlan
   gitDependencies
-  packageCache
-  fetching
   withProjectPlan withPlan
 
 -- | What a cached failure is filed under.
@@ -483,112 +481,6 @@ includingModules = describe "a module that includes a file" $ do
       (`unsettledThrough` (InTerms, OpName "|+|"))
         <$> askModule rs Nothing (Nothing, modName)
 
--- | Where the package cache is looked for.
---
--- @cabal@ answers this differently on each platform and has answered it two
--- ways on this one, so the rule is to look everywhere it could be and take
--- whichever place holds an index. These drive the search by moving the
--- directories it derives from, which on Unix are these two variables.
-packageCache :: Spec
-packageCache = describe "where the package cache is looked for" $ do
-  it "is the one the project's own configuration names" $
-    withSystemTempDirectory "tilia-own-cache" $ \dir -> do
-      writeUtf8File (dir </> "cabal.project") . T.pack $
-        "packages: .\nremote-repo-cache: " <> (dir </> "packages") <> "\n"
-      writeUtf8File (dir </> "thing.cabal") $
-        "cabal-version: 3.0\nname: thing\nversion: 1.0\n\nlibrary\n"
-      packageCacheRoot dir `shouldReturn` (dir </> "packages")
-
-  describe "and where it is guessed, where no configuration names it" $ do
-    it "is what CABAL_DIR says, above all else" $
-      withSystemTempDirectory "tilia-cabal-dir" $ \dir ->
-        withEnvironment [("CABAL_DIR", dir)] $
-          guessedPackageCacheRoot `shouldReturn` (dir </> "packages")
-
-    it "is the XDG cache where the index is there" $
-      withLayouts $ \xdg _ -> do
-        withIndexIn xdg
-        guessedPackageCacheRoot `shouldReturn` xdg
-
-    it "is still the old directory where the index is there instead" $
-      withLayouts $ \_ legacy -> do
-        withIndexIn legacy
-        guessedPackageCacheRoot `shouldReturn` legacy
-
-    it "is the platform's own default where there is no index anywhere" $
-      withLayouts $
-        \xdg _ -> guessedPackageCacheRoot `shouldReturn` xdg
-
--- | Fetching the sources a plan is short of.
-fetching :: Spec
-fetching = describe "fetching what a plan is short of" $ do
-  it "fetches nothing where every dependency is installed" $ do
-    installed <- installedPackages <$> readInstalledPackages
-    case installed of
-      [] -> expectationFailure "nothing installed where this runs"
-      p : _ ->
-        withFetching $ \fetchedFor ->
-          fetchedFor [fromHackage (ipName p) (ipVersion p)] `shouldReturn` []
-
-  it "fetches what is not installed" $
-    withFetching $ \fetchedFor ->
-      Data.List.sort
-        <$> fetchedFor [unavailable, fromHackage "tilia-nowhere-either" "1.0"]
-        `shouldReturn` ["tilia-nowhere-either", "tilia-nowhere-installed"]
-
-  it "fetches again what an earlier fetch did not bring in" $
-    withFetching $ \fetchedFor -> do
-      fetchedFor [unavailable] `shouldReturn` ["tilia-nowhere-installed"]
-      fetchedFor [unavailable] `shouldReturn` ["tilia-nowhere-installed"]
-  where
-    unavailable = fromHackage "tilia-nowhere-installed" "1.0"
-    fromHackage name version =
-      PlanPackage name version (RepoPackage Nothing) mempty
-
--- | Run something given a way to see which packages fetching what a plan
--- of the packages given is short of asks for, failing to bring them in,
--- with a package cache and a cache of its own.
-withFetching :: (([PlanPackage] -> IO [Text]) -> Expectation) -> Expectation
-withFetching act =
-  withSystemTempDirectory "tilia-fetching" $ \dir ->
-    withEnvironment
-      [("CABAL_DIR", dir), ("XDG_CACHE_HOME", dir </> "cache")]
-      (act (fetchedFor dir))
-  where
-    fetchedFor dir packages = do
-      asked <- newIORef []
-      let fetch p _ = modifyIORef' asked (ppName p :)
-      fetchUninstalledWith
-        fetch
-        (Do #useCache)
-        dir
-        (BuildPlan "ghc-0.0" packages)
-        noProgressReporting
-      readIORef asked
-
--- | Run something against a home and an XDG cache directory of its own,
--- handing it both of the places a cache could then be in.
-withLayouts :: (FilePath -> FilePath -> Expectation) -> Expectation
-withLayouts act =
-  withSystemTempDirectory "tilia-home" $ \home ->
-    withSystemTempDirectory "tilia-xdg" $ \cache ->
-      withEnvironment [("HOME", home), ("XDG_CACHE_HOME", cache)] $
-        bracket
-          (lookupEnv "CABAL_DIR" <* unsetEnv "CABAL_DIR")
-          (traverse_ (setEnv "CABAL_DIR"))
-          ( const
-              ( act
-                  (cache </> "cabal" </> "packages")
-                  (home </> ".cabal" </> "packages")
-              )
-          )
-
--- | Put a Hackage index where a cache directory would have one.
-withIndexIn :: FilePath -> IO ()
-withIndexIn root = do
-  createDirectoryIfMissing True (root </> hackageDir)
-  writeUtf8File (root </> hackageDir </> indexArchiveFile) ""
-
 -- | A dependency that arrived as a @source-repository-package@.
 --
 -- @cabal@ clones one into the project's own @dist-newstyle@, so the whole
@@ -795,61 +687,65 @@ givenInterfaces = describe "a resolver over the interfaces it is given" $ do
     interfaces =
       Map.fromList
         [ ( "Ops",
-            HiFile
-              { hiModule = "Ops",
-                hiExports = [Avail (HiName "Ops" InTerms (OpName "<+>"))],
-                hiFixities = [(InTerms, OpName "<+>", Fixity RightAssoc 5)]
+            Interface
+              { interfaceModule = "Ops",
+                interfaceExports =
+                  [Avail (InterfaceName "Ops" InTerms (OpName "<+>"))],
+                interfaceFixities =
+                  [(InTerms, OpName "<+>", Fixity RightAssoc 5)]
               }
           ),
           ( "Facade",
-            HiFile
-              { hiModule = "Facade",
-                hiExports = [Avail (HiName "Ops" InTerms (OpName "<+>"))],
-                hiFixities = []
+            Interface
+              { interfaceModule = "Facade",
+                interfaceExports =
+                  [Avail (InterfaceName "Ops" InTerms (OpName "<+>"))],
+                interfaceFixities = []
               }
           ),
           ( "Classes",
-            HiFile
-              { hiModule = "Classes",
-                hiExports =
+            Interface
+              { interfaceModule = "Classes",
+                interfaceExports =
                   [ AvailTC
                       (inClasses InTypes ":<:")
                       [inClasses InTypes ":<:", inClasses InTerms "inj"]
                   ],
-                hiFixities = [(InTypes, OpName ":<:", Fixity RightAssoc 4)]
+                interfaceFixities =
+                  [(InTypes, OpName ":<:", Fixity RightAssoc 4)]
               }
           ),
           ( "Methods",
-            HiFile
-              { hiModule = "Methods",
-                hiExports =
+            Interface
+              { interfaceModule = "Methods",
+                interfaceExports =
                   [AvailTC (inClasses InTypes ":<:") [inClasses InTerms "inj"]],
-                hiFixities = []
+                interfaceFixities = []
               }
           ),
           ( "Both",
-            HiFile
-              { hiModule = "Both",
-                hiExports =
+            Interface
+              { interfaceModule = "Both",
+                interfaceExports =
                   [ Avail (inBoth InTerms "+++"),
                     AvailTC (inBoth InTypes "+++") [inBoth InTypes "+++"]
                   ],
-                hiFixities =
+                interfaceFixities =
                   [ (InTerms, OpName "+++", Fixity RightAssoc 5),
                     (InTypes, OpName "+++", Fixity LeftAssoc 6)
                   ]
               }
           ),
           ( "Terms",
-            HiFile
-              { hiModule = "Terms",
-                hiExports = [Avail (inBoth InTerms "+++")],
-                hiFixities = []
+            Interface
+              { interfaceModule = "Terms",
+                interfaceExports = [Avail (inBoth InTerms "+++")],
+                interfaceFixities = []
               }
           )
         ]
-    inClasses namespace = HiName "Classes" namespace . OpName
-    inBoth namespace = HiName "Both" namespace . OpName
+    inClasses namespace = InterfaceName "Classes" namespace . OpName
+    inBoth namespace = InterfaceName "Both" namespace . OpName
 
 -- | A resolver over interfaces read off what @ghc --show-iface@ printed
 -- under GHC 9.6, as every interface of GHC 9.8 and older is read.
@@ -881,7 +777,7 @@ shownInterfaces = describe "a resolver over interfaces ghc --show-iface printed"
     lookupFixity scope InTerms Nothing (OpName "mappend")
       `shouldBe` Resolved defaultFixity ReportDefault
   where
-    shown m = shownHiFile =<< Map.lookup m printed
+    shown m = shownInterface =<< Map.lookup m printed
     printed =
       Map.fromList
         [ ( "Control.Applicative",
@@ -1364,7 +1260,7 @@ withProject own fetched act =
     for_ fetched $ \(name, version, inside) -> do
       let held = T.unpack (name <> "-" <> version)
           tarball =
-            tarballFile (root </> packageCacheDir </> hackageDir) name version
+            tarballFile (repositoryIn root) name version
       createDirectoryIfMissing True (takeDirectory tarball)
       writeTarball tarball [(held </> path, text) | (path, text) <- inside]
     installed <- installedPlanned [name | (name, _, _) <- fetched]
@@ -1519,13 +1415,6 @@ withPlan plan = do
       locals
         `shouldSatisfy` all
           (\s' -> case s' of LocalPackage path -> not (null path); _ -> False)
-
-    it "puts every package in exactly one of the three kinds" $ do
-      let kinds p =
-            length (filter id [isPreExisting p, isFetchable p, isLocal p])
-          isPreExisting p = ppSource p == PreExisting
-          isLocal p = case ppSource p of LocalPackage _ -> True; _ -> False
-      filter ((/= 1) . kinds) (bpPackages plan) `shouldBe` []
 
   describe "resolving a module that declares its own operators" $ do
     it "finds <+> in prettyprinter, with the right fixity" $
@@ -2625,7 +2514,7 @@ needs resolve modName assertion =
 endToEnd ::
   Resolver ->
   Text ->
-  (Scope -> Expectation) ->
+  (FixityScope -> Expectation) ->
   Expectation
 endToEnd resolver source assertion =
   scopeFor
@@ -2761,7 +2650,7 @@ withFakeArchive sources act =
   withSystemTempDirectory "tilia-archive" $ \dir -> do
     let held = T.unpack (name <> "-" <> version)
         tarball =
-          tarballFile (dir </> packageCacheDir </> hackageDir) name version
+          tarballFile (repositoryIn dir) name version
     createDirectoryIfMissing True (takeDirectory tarball)
     writeTarball tarball $
       (held </> T.unpack name <> ".cabal", cabal)

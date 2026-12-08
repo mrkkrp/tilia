@@ -25,7 +25,7 @@ import Test.Hspec
 import Tilia.Cache
 import Tilia.Fixity
 import Tilia.Fixity.Cache
-import Tilia.Fixity.PackageDb (Installed (..), InstalledPackage (..))
+import Tilia.PackageDb (Installed (..), InstalledPackage (..))
 import Tilia.TestUtils (underAsciiLocale, withEnvironment)
 
 spec :: Spec

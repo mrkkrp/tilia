@@ -1,15 +1,12 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Reading the index of a package repository that @cabal update@ keeps.
+-- | The index of a package repository that @cabal update@ keeps.
 module Tilia.Cabal.IndexSpec (spec) where
 
 import Codec.Archive.Tar qualified as Tar
 import Codec.Archive.Tar.Index qualified as Index
-import Codec.Compression.GZip qualified as GZip
 import Data.ByteString qualified as BS
-import Data.ByteString.Lazy qualified as BL
-import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (sort)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -17,18 +14,15 @@ import Distribution.Pretty (prettyShow)
 import Distribution.Version (mkVersion)
 import System.Directory (getFileSize)
 import System.FilePath ((</>))
-import System.IO (IOMode (WriteMode), withBinaryFile)
-import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import Tilia.Cabal.Index
-import Tilia.Cabal.PackageCache (indexArchiveFile)
-import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
-import Tilia.TestUtils (indexArchive, withIndex)
+import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
+import Tilia.Terminal.Progress (WorkUnit (..))
+import Tilia.TestUtils (indexArchive, recording, withIndex)
 
 spec :: Spec
 spec = do
-  unpacking
   describe "an index" $ do
     it "holds the versions of a package" $
       withRead releases $ \index ->
@@ -44,6 +38,10 @@ spec = do
         indexedCabalFile index "foo" (mkVersion [2, 0])
           `shouldReturn` Just "name: foo\nversion: 2.0\nx-revision: 1\n"
 
+    it "holds no .cabal file for a release it does not name" $
+      withRead releases $ \index ->
+        indexedCabalFile index "foo" (mkVersion [9, 9]) `shouldReturn` Nothing
+
     it "holds the versions the maintainers prefer" $
       withRead releases $ \index ->
         fmap prettyShow <$> preferredVersions index "foo"
@@ -57,6 +55,10 @@ spec = do
       withRead releases $ \index ->
         indexedTarballHash index "foo" (mkVersion [1, 0])
           `shouldReturn` Just "c0ffee"
+
+    it "holds no hash where the repository signed none" $
+      withRead releases $ \index ->
+        indexedTarballHash index "foo" (mkVersion [2, 0]) `shouldReturn` Nothing
 
     it "is not there where no index was written" $
       withIndex [] $ \repo ->
@@ -86,25 +88,12 @@ spec = do
         sort (indexedVersions index "foo")
           `shouldBe` [mkVersion [1, 0], mkVersion [2, 0], mkVersion [3, 0]]
 
--- | Unpacking a gzipped index and building the table of its entries.
-unpacking :: Spec
-unpacking = do
-  describe "a gzipped index" $
-    it "unpacks to its archive, saying how far it has got in it" $
-      withSystemTempDirectory "tilia-index" $ \dir -> do
-        let compressed = dir </> "01-index.tar.gz"
-            unpacked = dir </> "01-index.tar"
-        BL.writeFile compressed (GZip.compress (indexArchive releases))
-        (progress, said) <- recording
-        withBinaryFile unpacked WriteMode $ \h ->
-          unpackIndex compressed h progress
-        BL.readFile unpacked `shouldReturn` indexArchive releases
-        size <- fromIntegral <$> getFileSize compressed
-        events <- said
-        take 1 events `shouldBe` [Left (IndexBytesUnpacked, Just size)]
-        sum [n | Right (n, _) <- events] `shouldBe` size
-        [what | Right (_, what) <- events]
-          `shouldSatisfy` all (== "01-index.tar.gz")
+    it "reads the archive through where the table cannot be read" $
+      withIndex releases $ \repo -> do
+        BS.writeFile (repo </> indexTableFile) "not a table"
+        Just index <- readPackageIndex repo
+        sort (indexedVersions index "foo")
+          `shouldBe` [mkVersion [1, 0], mkVersion [2, 0]]
 
   describe "the table of an index's entries" $
     it "is built by reading the archive through, saying how far it has got" $
@@ -119,20 +108,6 @@ unpacking = do
         take 1 events `shouldBe` [Left (IndexBytesTabulated, Just size)]
         sum [n | Right (n, _) <- events] `shouldBe` size
 
--- | Callbacks that remember what they are told, and what they have been told
--- so far.
-recording ::
-  IO (ProgressCallbacks, IO [Either (WorkUnit, Maybe Int) (Int, Text)])
-recording = do
-  said <- newIORef []
-  pure
-    ( ProgressCallbacks
-        { progressInit = \unit total -> modifyIORef said (Left (unit, total) :),
-          progressUpdate = \n what -> modifyIORef said (Right (n, what) :)
-        },
-      reverse <$> readIORef said
-    )
-
 -- | Run something on the index of the files given.
 withRead :: [(FilePath, Text)] -> (PackageIndex -> Expectation) -> Expectation
 withRead files act =
@@ -145,7 +120,7 @@ withRead files act =
 -- the files given.
 writeTable :: FilePath -> [(FilePath, Text)] -> IO ()
 writeTable repo files =
-  BS.writeFile (repo </> indexArchiveFile <> ".idx") . Index.serialise
+  BS.writeFile (repo </> indexTableFile) . Index.serialise
     =<< tableOf files
 
 -- | Overwrite with zeros the part of a repository's index that the table of

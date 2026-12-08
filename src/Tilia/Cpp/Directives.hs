@@ -57,6 +57,7 @@ module Tilia.Cpp.Directives
   )
 where
 
+import Data.Char (isSpace)
 import Data.Choice (Choice, fromBool, isTrue)
 import Data.List (isSuffixOf, sortOn, tails)
 import Data.Map.Strict (Map)
@@ -79,8 +80,7 @@ import Tilia.Cpp.Macros (Macros, guardHolds, impliedBy, isNameChar, questionOf)
 import Tilia.Doc (Conditional (..))
 import Tilia.Parser (ParseError, describeParseError)
 import Tilia.Source.Lines
-  ( Written (..),
-    blankAcross,
+  ( blankAt,
     columnOf,
     conditionalKeywords,
     contentColumn,
@@ -118,7 +118,10 @@ usesCpp extensions source =
 -- branch.
 blankCpp :: Text -> Text
 blankCpp source =
-  withoutDirectives (directives source) (macroLines source) source
+  withoutDirectives
+    (directives source)
+    (macroLines (definedMacros source) source)
+    source
 
 -- | A module with each @#include@ of a Haskell file that cpp finds next to
 -- the file including it replaced by what that file holds, and whether it
@@ -564,15 +567,15 @@ ruledOutBranch source = do
   forest <- scanConditionals source
   listToMaybe (go Map.empty forest)
   where
-    written = linesOf (Written source)
+    written = linesOf source
     go asked forest =
       concat
         [ [ opening
           | Just j <- [Map.lookup (gsGuards gs) asked],
-            (i, opening, r) <-
+            (i, opening, (from, to)) <-
               zip3 [0 :: Int ..] (gsOwnLines gs) (gsBranches gs),
             i /= j,
-            not (blankAcross r written)
+            not (all (`blankAt` written) [from .. to])
           ]
             <> concat
               [ go (Map.insert (gsGuards gs) i asked) nested
@@ -956,21 +959,12 @@ macroArguments ::
   -- | The module.
   Text ->
   [Span]
-macroArguments defined source
-  | Set.null names = []
-  | otherwise =
-      [ mkSpan (n + 1, columnOf l from) (n + 1, columnOf l to)
-      | (n, from, to) <- argumentLists names undirected,
-        Just l <- [Map.lookup n numbered],
-        let list = T.take (to - from) (T.drop from l),
-        not ("--" `T.isInfixOf` list || "{-" `T.isInfixOf` list)
-      ]
-  where
-    undirected =
-      T.lines
-        (blanking [(dLine d, dLastLine d) | d <- directives source] source)
-    numbered = Map.fromDistinctAscList (zip [0 ..] undirected)
-    names = Set.fromList [name | (name, Macro (Just _) _) <- defined]
+macroArguments defined source =
+  [ mkSpan (n, columnOf l from) (n, columnOf l to)
+  | (n, l, from, to) <- argumentListsIn defined (undirectedLines source),
+    let list = T.take (to - from) (T.drop from l),
+    not ("--" `T.isInfixOf` list || "{-" `T.isInfixOf` list)
+  ]
 
 -- | The lines that hold nothing but a use of a function-like macro the
 -- module defines, each with what is written on it.
@@ -982,47 +976,62 @@ macroArguments defined source
 -- carried on by the code under it, which a line put back at the level of
 -- that code cannot, unless that code closes a bracket, as the printer
 -- closes a record under its fields.
-macroLines :: Text -> [(Int, Text)]
-macroLines source =
-  [ (n, T.strip l)
-  | (n, l) : below <- tails numbered,
-    not (inDirective n),
-    uses l,
-    case take 1 (filter code below) of
-      (_, l') : _ -> indentation l == indentation l' || closing l'
-      [] -> indentation l == 0
-  ]
+macroLines ::
+  -- | The macros the module defines, as 'definedMacros' reads them.
+  [(Text, Macro)] ->
+  -- | The module.
+  Text ->
+  [(Int, Text)]
+macroLines defined source
+  | Set.null alone = []
+  | otherwise =
+      [ (n, T.strip l)
+      | (n, l) : below <- tails (zip [1 ..] written),
+        Set.member n alone,
+        case take 1 (filter code below) of
+          (_, l') : _ -> indentation l == indentation l' || closing l'
+          [] -> indentation l == 0
+      ]
   where
-    numbered = zip [1 ..] (T.lines source)
-    written = directives source
-    inDirective n = any (\d -> dLine d <= n && n <= dLastLine d) written
+    written = undirectedLines source
+    alone =
+      Set.fromList
+        [ n
+        | (n, l, from, to) <- argumentListsIn defined written,
+          let name = T.stripStart (T.take from l),
+          not (T.null name),
+          T.all isNameChar name,
+          T.all isSpace (T.drop to l)
+        ]
     code (n, l) =
-      not (T.null t || opensLineComment t || inDirective n || uses l)
+      not (T.null t || opensLineComment t || Set.member n alone)
       where
         t = T.strip l
     indentation l = contentColumn l - 1
     closing =
       maybe False ((`elem` ("})]" :: String)) . fst) . T.uncons . T.stripStart
-    uses l = Set.member name defined && enclosed arguments
-      where
-        (name, arguments) = T.span isNameChar (T.strip l)
-    defined =
-      Set.fromList
-        [ name
-        | d <- written,
-          dKeyword d == "define",
-          Just (name, Macro (Just _) _) <- [definition (dText d)]
-        ]
-    -- One parenthesized list of arguments, and nothing after it.
-    enclosed arguments =
-      T.isPrefixOf "(" arguments
-        && fmap snd (T.unsnoc arguments) == Just ')'
-        && all (> 0) (init depths)
-        && last depths == 0
-      where
-        depths = drop 1 (scanl deeper 0 (T.unpack arguments))
-        deeper :: Int -> Char -> Int
-        deeper k = \case
-          '(' -> k + 1
-          ')' -> k - 1
-          _ -> k
+
+-- | The lines of a module with its directives blanked.
+undirectedLines :: Text -> [Text]
+undirectedLines source =
+  T.lines (blanking [(dLine d, dLastLine d) | d <- directives source] source)
+
+-- | Each use of a function-like macro a module defines whose argument list
+-- is written on one line: the number of that line, what it holds, and where
+-- the list begins and ends in it, brackets included.
+argumentListsIn ::
+  -- | The macros the module defines, as 'definedMacros' reads them.
+  [(Text, Macro)] ->
+  -- | The module's lines, with no directive among them.
+  [Text] ->
+  [(Int, Text, Int, Int)]
+argumentListsIn defined ls
+  | Set.null names = []
+  | otherwise =
+      [ (n + 1, l, from, to)
+      | (n, from, to) <- argumentLists names ls,
+        Just l <- [Map.lookup n numbered]
+      ]
+  where
+    names = Set.fromList [name | (name, Macro (Just _) _) <- defined]
+    numbered = Map.fromDistinctAscList (zip [0 ..] ls)

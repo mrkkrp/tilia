@@ -92,10 +92,10 @@ import Tilia.Fixity.Archive
   )
 import Tilia.Fixity.Cabal (packageModules)
 import Tilia.Fixity.Cache
-import Tilia.Fixity.HiFile (HiFile, primopFixities)
-import Tilia.Fixity.Interface
-import Tilia.Fixity.PackageDb
+import Tilia.Fixity.Interface (Interface, primopFixities, readInterface)
+import Tilia.Fixity.InterfaceSummary
 import Tilia.Memo (Flights, memoized, newFlights, newMemo)
+import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.Utils
@@ -224,7 +224,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
       Nothing -> pure Nothing
       Just (_, (_, path)) ->
         bracket_ (waitQSem reading) (signalQSem reading) $
-          readInterface modName path
+          (summarizeInterface modName =<<) <$> readInterface path
   let generated = generatedModules plan
       holder modName = fst <$> heldBy Nothing modName holding
       -- The stand-in is what 'withReexports' makes of a module it is in the
@@ -387,14 +387,14 @@ interfaceMemo ::
   Flights ->
   -- | How to read the interface of a module, given as 'importedFrom' gives
   -- it.
-  ((Maybe Text, Text) -> IO (Maybe Interface)) ->
-  IO ((Maybe Text, Text) -> IO (Maybe Interface))
+  ((Maybe Text, Text) -> IO (Maybe InterfaceSummary)) ->
+  IO ((Maybe Text, Text) -> IO (Maybe InterfaceSummary))
 interfaceMemo flights read' = do
   interfacesRead <- newMemo flights
   pure $ \target@(package, modName) ->
     memoized interfacesRead Nothing (keyOf package modName) $
       case Map.lookup modName primopFixities of
-        Just declared -> pure (Just (asInterface declared))
+        Just declared -> pure (Just (asSummary declared))
         Nothing -> read' target
 
 -- | The key a module of a package, or of whichever package holds one of
@@ -424,12 +424,12 @@ heldBy package modName held = do
 
 -- | A 'Resolver' that reads every module out of the interface given for it,
 -- for a program that has compiled the project and holds its interfaces.
-newResolverFrom :: (Text -> IO (Maybe HiFile)) -> IO Resolver
+newResolverFrom :: (Text -> IO (Maybe Interface)) -> IO Resolver
 newResolverFrom given = do
   flights <- newFlights
   answersRead <- newMemo flights
   interfaceOf <- interfaceMemo flights $ \(_, modName) ->
-    (either (const Nothing) Just . fromHiFile modName =<<) <$> given modName
+    (summarizeInterface modName =<<) <$> given modName
   pure
     Resolver
       { askModule = \_ (_, modName) ->
@@ -457,7 +457,7 @@ scopeFor ::
   -- parsed.
   NonEmpty (HsModule GhcPs) ->
   -- | Everything that module can see, and what it could not find out.
-  IO Scope
+  IO FixityScope
 scopeFor resolver importer implicitPrelude configurations = do
   let imports = moduleImports implicitPrelude configurations
       asked = askModule resolver importer
@@ -520,14 +520,13 @@ interfaceIndex installed =
 digestOf :: Text -> Text
 digestOf = T.take 24 . sha256Of
 
--- | Present a fixity map as an 'Interface'.
-asInterface :: Fixities -> Interface
-asInterface fixities =
-  Interface
-    { interfaceDeclares = fixities,
-      interfaceReexports = [],
-      interfaceMembers = Map.empty,
-      interfaceExports = Nothing
+-- | Present a fixity map as an 'InterfaceSummary'.
+asSummary :: Fixities -> InterfaceSummary
+asSummary fixities =
+  InterfaceSummary
+    { summaryDeclares = fixities,
+      summaryReexports = [],
+      summaryCertain = mempty
     }
 
 -- | What a compiled interface says a module exports, with the fixities of
@@ -535,7 +534,7 @@ asInterface fixities =
 fromInterface ::
   -- | A module's interface, if it has one, given as 'importedFrom' gives
   -- the module.
-  ((Maybe Text, Text) -> IO (Maybe Interface)) ->
+  ((Maybe Text, Text) -> IO (Maybe InterfaceSummary)) ->
   -- | The module to read, as 'importedFrom' gives it.
   (Maybe Text, Text) ->
   IO Established
@@ -546,28 +545,28 @@ fromInterface interfaceOf target =
       declarers <-
         inParallel
           asked
-          (distinct [m | (m, _, _) <- interfaceReexports iface])
+          (distinct [m | (m, _, _) <- summaryReexports iface])
       let declarer m = join (lookup m declarers)
       pure
         Established
           { establishedFixities =
-              Map.union (interfaceDeclares iface) . Map.fromList $
+              Map.union (summaryDeclares iface) . Map.fromList $
                 [ ((namespace, op), fixity)
-                | (m, namespace, op) <- interfaceReexports iface,
+                | (m, namespace, op) <- summaryReexports iface,
                   Just declared <- [declarer m],
                   Just fixity <-
-                    [Map.lookup (namespace, op) (interfaceDeclares declared)]
+                    [Map.lookup (namespace, op) (summaryDeclares declared)]
                 ],
             establishedUnsettled =
               Map.fromListWith
                 Set.union
                 [ ([m], Set.singleton (namespace, op))
-                | (m, namespace, op) <- interfaceReexports iface,
+                | (m, namespace, op) <- summaryReexports iface,
                   Nothing <- [declarer m]
                 ],
             establishedUntold = Set.empty,
-            establishedCertain = fromMaybe mempty (interfaceExports iface),
-            establishedMembers = interfaceMembers iface
+            establishedCertain = summaryCertain iface,
+            establishedMembers = certainMembers (summaryCertain iface)
           }
   where
     asked m = do

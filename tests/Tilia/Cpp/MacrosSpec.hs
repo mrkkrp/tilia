@@ -37,6 +37,38 @@ answer = guardHolds macros
 
 spec :: Spec
 spec = do
+  describe "the macros a build's versions settle" $ do
+    it "spell a package's version macro with underscores for its hyphens" $
+      macroExactVersions
+        (versionMacros Nothing (Map.singleton "foo-bar" [1, 2]))
+        `shouldBe` Map.singleton "MIN_VERSION_foo_bar" [1, 2]
+
+    it "give the compiler's number and patch levels from its version" $
+      macroExactNumbers (versionMacros (Just [9, 14, 2]) Map.empty)
+        `shouldBe` Map.fromList
+          [ ("__GLASGOW_HASKELL__", 914),
+            ("__GLASGOW_HASKELL_PATCHLEVEL1__", 2),
+            ("__GLASGOW_HASKELL_PATCHLEVEL2__", 0)
+          ]
+
+    it "give the compiler's version in four parts, however many it has" $
+      fmap
+        ( Map.lookup "MIN_VERSION_GLASGOW_HASKELL"
+            . macroExactVersions
+            . (`versionMacros` Map.empty)
+            . Just
+        )
+        [[9, 14], [9, 14, 2, 1, 5]]
+        `shouldBe` [Just [9, 14, 0, 0], Just [9, 14, 2, 1]]
+
+    it "have the other compilers' macros undefined, the compiler known" $
+      macroUndefined (versionMacros (Just [9, 14]) Map.empty)
+        `shouldBe` Set.fromList ["__MHS__", "__HUGS__"]
+
+    it "say nothing of a compiler whose version has fewer than two parts" $ do
+      versionMacros (Just [9]) Map.empty `shouldBe` mempty
+      versionMacros Nothing Map.empty `shouldBe` mempty
+
   describe "a guard about a version the plan fixed" $ do
     it "is true where the plan is at least what it asks for" $
       fmap answer ["if MIN_VERSION_thing(1,2,3)", "if MIN_VERSION_thing(1,0,0)"]

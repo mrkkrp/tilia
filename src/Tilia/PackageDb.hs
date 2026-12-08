@@ -1,9 +1,8 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Querying the compiler on which package holds a module and where its
--- compiled interfaces are.
-module Tilia.Fixity.PackageDb
+-- | The packages the compiler can see, as @ghc-pkg@ describes them.
+module Tilia.PackageDb
   ( InstalledPackage (..),
     Installed (..),
     readInstalledPackages,
@@ -29,9 +28,9 @@ import Tilia.Utils (blocksOf, withFallback)
 
 -- | An installed package.
 data InstalledPackage = InstalledPackage
-  { -- | Package name
+  { -- | The package's name.
     ipName :: Text,
-    -- | Package version
+    -- | Its version.
     ipVersion :: Text,
     -- | The unit it is, as the units depending on it name it.
     ipId :: Text,
@@ -69,17 +68,16 @@ data Installed = Installed
 -- whether the answer still holds.
 readInstalledPackages :: IO Installed
 readInstalledPackages =
-  withFallback (Installed [] []) $
-    readProgramOutput "ghc-pkg" ["dump", "--global", "--user"] >>= \case
-      Nothing -> pure (Installed [] [])
-      Just out -> do
-        let fields = fmap parseFields (records out)
-        databases <- filterM doesDirectoryExist (databasesIn fields)
-        pure
-          Installed
-            { installedPackages = mapMaybe fromFields fields,
-              installedDatabases = databases
-            }
+  readProgramOutput "ghc-pkg" ["dump", "--global", "--user"] >>= \case
+    Nothing -> pure (Installed [] [])
+    Just out -> do
+      let fields = fmap parseFields (records out)
+      databases <- filterM doesDirectoryExist (databasesIn fields)
+      pure
+        Installed
+          { installedPackages = mapMaybe fromFields fields,
+            installedDatabases = databases
+          }
 
 -- | What distinguishes one compiler environment from another.
 compilerIdentity :: IO Text

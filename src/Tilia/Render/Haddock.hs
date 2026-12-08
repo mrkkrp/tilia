@@ -39,7 +39,8 @@ import Tilia.Comments.Attach (Margin (..), commentText, joinedLine)
 import Tilia.Doc.Combinators
 import Tilia.Gathered (Gathered (..))
 import Tilia.Render.Context
-import Tilia.Source (directiveWrittenOnLine, sourceLines)
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (directiveWrittenOnLine)
 import Tilia.Span
 import Tilia.Span.Ghc
 
@@ -232,20 +233,11 @@ printsWholeLineDocs ctx under x = case docsIn x of
 haddockSpans :: Gathered -> [Span]
 haddockSpans found =
   mapMaybe spanOf (gatheredDocs found)
-    <> namedSections (gatheredEntries found)
+    <> mapMaybe spanOf (gatheredNamedChunks found)
 
 -- | Every Haddock in a fragment.
 docsIn :: Data a => a -> [LHsDoc GhcPs]
 docsIn = listify (const True :: LHsDoc GhcPs -> Bool)
-
--- | The spans of the @-- $name@ anchors among the entries of an export
--- list.
-namedSections :: [LIE GhcPs] -> [Span]
-namedSections = mapMaybe anchorSpan
-  where
-    anchorSpan l = case unLoc l of
-      IEDocNamed{} -> spanOf l
-      _ -> Nothing
 
 -- | Every doc string in a fragment, even one no 'LHsDoc' holds.
 docStringsIn :: Data a => a -> [HsDocString]

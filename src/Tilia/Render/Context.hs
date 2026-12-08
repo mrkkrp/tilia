@@ -6,6 +6,9 @@ module Tilia.Render.Context
     RenderConfig (..),
     defaultRenderConfig,
     Ctx (..),
+    ctxIndentation,
+    ctxCommaStyle,
+    ctxArrowStyle,
     Knot (..),
     FamilyStyle (..),
     ArrowStyle (..),
@@ -59,37 +62,33 @@ import Tilia.Comments
 import Tilia.Doc.Combinators
 import Tilia.Fixity
   ( Fixity,
+    FixityScope,
     Namespace (..),
     Resolution (..),
-    Scope,
     lookupFixity,
     opName,
     qualifierOf,
   )
-import Tilia.Settings (ArrowStyle (..), Indentation, Settings, defaultSettings)
-import Tilia.Source
-  ( Source,
-    SourceType,
-    blankAt,
-    directivePresentOnLine,
-    lineAt,
-    offsetOf,
-    quoteEndingFrom,
-    sourceLines,
+import Tilia.Parser (SourceType)
+import Tilia.Settings
+  ( ArrowStyle (..),
+    Indentation,
+    Settings (..),
+    defaultSettings,
   )
+import Tilia.Source (Source (..), quoteEndingFrom)
+import Tilia.Source.Lines (blankAt, directivePresentOnLine, lineAt, offsetOf)
 import Tilia.Span
 import Tilia.Span.Ghc
 
 ----------------------------------------------------------------------------
 -- The context
 
--- | What the printer needs to know about the module beyond its text.
+-- | What the printer needs to know about the module beyond its text, the
+-- same for every configuration of it.
 data RenderConfig = RenderConfig
-  { -- | Extensions in force, from the module's own pragmas and from the
-    -- package it belongs to.
-    rcExtensions :: Set Extension,
-    -- | What the module can see, if it could be worked out.
-    rcScope :: Maybe Scope,
+  { -- | What the module can see, if it could be worked out.
+    rcFixityScope :: Maybe FixityScope,
     -- | The lines of every conditional's directives, which the names of an
     -- import list are not sorted across.
     rcDirectiveLines :: [Int],
@@ -119,8 +118,7 @@ data RenderConfig = RenderConfig
 defaultRenderConfig :: RenderConfig
 defaultRenderConfig =
   RenderConfig
-    { rcExtensions = Set.empty,
-      rcScope = Nothing,
+    { rcFixityScope = Nothing,
       rcDirectiveLines = [],
       rcImportBarriers = [],
       rcImportBounds = const Nothing,
@@ -130,28 +128,39 @@ defaultRenderConfig =
       rcSettings = defaultSettings
     }
 
--- | Everything a printer may need beyond the node it is given.
+-- | Everything a printer may need beyond the node it is given: the
+-- 'RenderConfig', what it reads of the configuration being printed, and
+-- what is worked out from them for printing.
 data Ctx = Ctx
   { -- | How the module is rendered.
-    ctxRender :: RenderConfig,
-    -- | The type of the source file.
+    ctxRenderConfig :: RenderConfig,
+    -- | Whether GHC read the configuration as a module or as a Backpack
+    -- signature.
     ctxSourceType :: SourceType,
+    -- | The extensions the configuration was read with.
+    ctxSource :: Source,
     -- | The uses of an operator a local binding captures, by where the
     -- operator is written, with their fixities.
-    ctxCaptured :: Map Span Fixity,
+    ctxExtensions :: Set Extension,
     -- | The module as its author wrote it.
-    ctxSource :: Source,
+    ctxCaptured :: Map Span Fixity,
     -- | The author's own text for each Haddock, by starting position.
     ctxHaddocks :: Map (Int, Int) Comment,
     -- | The knot.
-    ctxKnot :: Knot,
-    -- | How far each level of nesting is indented.
-    ctxIndentation :: Indentation,
-    -- | Where a list laid out on several lines puts its commas.
-    ctxCommaStyle :: CommaStyle,
-    -- | Where a type laid out on several lines puts its arrows.
-    ctxArrowStyle :: ArrowStyle
+    ctxKnot :: Knot
   }
+
+-- | How far each level of nesting is indented.
+ctxIndentation :: Ctx -> Indentation
+ctxIndentation = settingsIndentation . rcSettings . ctxRenderConfig
+
+-- | Where a list laid out on several lines puts its commas.
+ctxCommaStyle :: Ctx -> CommaStyle
+ctxCommaStyle = settingsCommaStyle . rcSettings . ctxRenderConfig
+
+-- | Where a type laid out on several lines puts its arrows.
+ctxArrowStyle :: Ctx -> ArrowStyle
+ctxArrowStyle = settingsArrowStyle . rcSettings . ctxRenderConfig
 
 -- | The backward edges of the rendering knot.
 data Knot = Knot
@@ -178,7 +187,7 @@ data FamilyStyle
 
 -- | Is the extension on?
 extensionOn :: Ctx -> Extension -> Bool
-extensionOn ctx e = Set.member e (rcExtensions (ctxRender ctx))
+extensionOn ctx e = Set.member e (ctxExtensions ctx)
 
 -- | With @NegativeLiterals@ on, @- 1@ and @-1@ are different, so the minus
 -- in front of a literal has to keep its distance.
@@ -212,7 +221,7 @@ reserved ctx symbol
 -- | The fixity of an operator, if one was established.
 operatorFixity :: Ctx -> Namespace -> RdrName -> Maybe Fixity
 operatorFixity ctx namespace name = do
-  scope <- rcScope (ctxRender ctx)
+  scope <- rcFixityScope (ctxRenderConfig ctx)
   case lookupFixity scope namespace (qualifierOf name) (opName name) of
     Resolved fixity _ -> Just fixity
     Unresolved _ -> Nothing
@@ -283,7 +292,7 @@ at ctx l f = atSpan ctx s $ case s of
   _ -> f (GHC.unLoc l)
   where
     s = spanOf l
-    pasted = rcMacroArguments (ctxRender ctx)
+    pasted = rcMacroArguments (ctxRenderConfig ctx)
 
 -- | 'at' with the arguments the other way round, for use in sections.
 at_ :: HasLoc l => Ctx -> (a -> Doc) -> GenLocated l a -> Doc

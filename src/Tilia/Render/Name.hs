@@ -41,8 +41,8 @@ import Prelude hiding (break)
 
 import Tilia.Doc (BracketSide (..), edgeTexts)
 import Tilia.Doc.Combinators
+import Tilia.Parser (SourceType (..))
 import Tilia.Render.Context
-import Tilia.Source (SourceType (..))
 import Tilia.Span
 import Tilia.Span.Ghc
 

@@ -1,6 +1,8 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE RecordWildCards #-}
 
 -- | Formatting a file, with everything the project can tell us about it.
@@ -25,7 +27,7 @@ import Control.Applicative ((<|>))
 import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
-import Data.Choice (Choice, fromBool, isTrue)
+import Data.Choice (Choice, fromBool, isTrue, pattern Do)
 import Data.Foldable (traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Map.Strict (Map)
@@ -51,7 +53,6 @@ import Tilia.Cabal.Plan
   ( macrosOf,
     plannedCompiler,
     plannedFlags,
-    versionMacros,
   )
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
 import Tilia.Cabal.Solve (solvePlan)
@@ -76,7 +77,7 @@ import Tilia.Cpp
     withoutRuledOut,
   )
 import Tilia.Cpp.Expansion (changedByCpp, hashLines)
-import Tilia.Cpp.Macros (Macros)
+import Tilia.Cpp.Macros (Macros, versionMacros)
 import Tilia.Doc (printDoc)
 import Tilia.Equivalence (commentDifference, syntaxDifference)
 import Tilia.Fixity
@@ -86,7 +87,7 @@ import Tilia.Fixity
     unknownOperators,
   )
 import Tilia.Fixity.Debug (FixityNotes, fixityNotes)
-import Tilia.Fixity.HiFile (HiFile)
+import Tilia.Fixity.Interface (Interface)
 import Tilia.Fixity.Plan
   ( Resolver (..),
     Route (FromInterface, FromSource),
@@ -118,7 +119,7 @@ import Tilia.Settings
     readSettings,
     settingsFile,
   )
-import Tilia.Source (Written (..), linesOf)
+import Tilia.Source.Lines (linesOf)
 import Tilia.Terminal.Palette (Color (Place), Coloration, paint)
 import Tilia.Terminal.Progress (ProgressCallbacks)
 import Tilia.Utils (tshow)
@@ -428,7 +429,7 @@ data Compiled = Compiled
     -- | The version of each package the component depends on, by name.
     compiledPackages :: Map Text Version,
     -- | The interface of a module the component can import, by name.
-    compiledInterface :: Text -> IO (Maybe HiFile)
+    compiledInterface :: Text -> IO (Maybe Interface)
   }
 
 -- | Settle everything that does not depend on the file being formatted from
@@ -510,10 +511,9 @@ formatTurnedOn session path source = runExceptT $ do
       extensionsAndCpp text =
         let declared = effectiveExtensions package text
          in (declared, usesCpp declared text)
-      renderConfigWith extensions =
+      renderConfig =
         defaultRenderConfig
           { rcOwnModules = sessionOwnModules session,
-            rcExtensions = extensions,
             rcSettings = settings
           }
       renderConfigFor extensions parsed = do
@@ -539,7 +539,7 @@ formatTurnedOn session path source = runExceptT $ do
               ref
               (\m -> (Map.insertWith (\_ old -> old) path told m, ()))
         case unknownOperators scope (fmap pmGathered parsed) of
-          [] -> pure (renderConfigWith extensions){rcScope = Just scope}
+          [] -> pure renderConfig{rcFixityScope = Just scope}
           unknown -> throwE (UnknownFixity path unknown)
       formatting (extensions, cpp) already text
         | isTrue cpp = do
@@ -547,7 +547,7 @@ formatTurnedOn session path source = runExceptT $ do
               config
               path
               (withoutRuledOut (sessionMacros session) text) of
-              Nothing -> pure (renderConfigWith extensions)
+              Nothing -> pure renderConfig
               Just branches -> do
                 traverse_ misplaced (misplacedMagicComment text branches)
                 traverse_
@@ -706,8 +706,8 @@ rewritten config astCheck extensions path (before, printedFrom') after
       parseConfiguration
         config
         path
-        (linesOf (Written whole))
-        (linesOf (Written t))
+        (linesOf whole)
+        (Do #macrosExpanded)
         t
     unread e = case astCheck of
       EachCppConfiguration _ ->

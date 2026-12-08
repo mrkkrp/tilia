@@ -1,23 +1,27 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | A project's build plan, and where the sources of its packages are.
+-- | A project's build plan, the environment it is read in, and where the
+-- sources of its packages are.
 module Tilia.Cabal.Plan
-  ( -- * Build plans
+  ( -- * Packages
     PlanPackage (..),
     PackageSource (..),
     isFetchable,
     sourceHashOf,
     cacheKey,
+
+    -- * Plans
     BuildPlan (..),
-    getInstalledPackages,
-    tokenForEnvAndBuildPlan,
-    tokenForBuildPlan,
-    macrosOf,
-    versionMacros,
     plannedCompiler,
     plannedFlags,
     generatedModules,
+    tokenForBuildPlan,
+    tokenForEnvAndBuildPlan,
+    getInstalledPackages,
+
+    -- * Macros
+    macrosOf,
 
     -- * Sources
     sourcesShortOf,
@@ -27,7 +31,6 @@ where
 
 import Control.Monad (filterM)
 import Data.Containers.ListUtils (nubOrdOn)
-import Data.Foldable (toList)
 import Data.List qualified
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -39,25 +42,24 @@ import Data.Text.Read qualified as T
 import Distribution.PackageDescription (FlagAssignment)
 import Distribution.Version (Version, mkVersion)
 import System.Directory (doesFileExist)
-import System.FilePath ((</>))
 
-import Tilia.Cabal.PackageCache (hackageDir, packageCacheRoot, tarballFile)
+import Tilia.Cabal.PackageCache (hackageRepository, tarballFile)
 import Tilia.Cache (Cache, PlanToken (..))
-import Tilia.Cpp.Macros (Macros (..))
+import Tilia.Cpp.Macros (Macros (..), underscored, versionMacros)
 import Tilia.Fixity.Cache
-import Tilia.Fixity.PackageDb
+import Tilia.PackageDb
 import Tilia.Utils (sha256Of)
 
 ----------------------------------------------------------------------------
--- The plan
+-- Packages
 
 -- | One package of a build plan.
 data PlanPackage = PlanPackage
-  { -- | Package name
+  { -- | The package's name.
     ppName :: Text,
-    -- | Package version
+    -- | Its version.
     ppVersion :: Text,
-    -- | Package source
+    -- | Where its source is.
     ppSource :: PackageSource,
     -- | The value the plan gives each of its flags.
     ppFlags :: FlagAssignment
@@ -87,34 +89,6 @@ isFetchable p = case ppSource p of
   RepoPackage _ -> True
   _ -> False
 
--- | Every package the compiler can see.
-getInstalledPackages :: Cache t -> IO [InstalledPackage]
-getInstalledPackages cache = do
-  compiler <- compilerIdentity
-  installedPackages
-    <$> withCachedDatabases cache compiler readInstalledPackages
-
--- | Summarize a 'BuildPlan', and the environment it will be read in, by
--- hashing over both.
-tokenForBuildPlan :: BuildPlan -> IO PlanToken
-tokenForBuildPlan plan = do
-  environment <- compilerIdentity
-  pure (tokenForEnvAndBuildPlan environment plan)
-
--- | Similar to 'tokenForBuildPlan', but allows passing a compiler identity
--- as an argument.
-tokenForEnvAndBuildPlan :: Text -> BuildPlan -> PlanToken
-tokenForEnvAndBuildPlan environment plan =
-  PlanToken
-    . T.take 16
-    . sha256Of
-    $ T.intercalate
-      "\n"
-      ( environment
-          : bpCompiler plan
-          : Data.List.sort (fmap cacheKey (bpPackages plan))
-      )
-
 -- | The SHA-256 the plan expects this package's tarball to have.
 sourceHashOf :: PlanPackage -> Maybe Text
 sourceHashOf p = case ppSource p of
@@ -129,77 +103,34 @@ cacheKey p =
     <> ppVersion p
     <> maybe "" (("-" <>) . T.take 16) (sourceHashOf p)
 
+----------------------------------------------------------------------------
+-- Plans
+
 -- | A resolved build plan.
 data BuildPlan = BuildPlan
-  { bpCompiler :: Text,
+  { -- | The compiler, as the plan names it, such as @ghc-9.14.2@.
+    bpCompiler :: Text,
+    -- | Every package of the plan.
     bpPackages :: [PlanPackage]
   }
   deriving (Eq, Show)
 
--- | The version macros a plan settles.
-macrosOf :: BuildPlan -> Macros
-macrosOf plan =
-  ( versionMacros
-      (numberedVersion =<< T.stripPrefix "ghc-" (bpCompiler plan))
-      (Map.mapMaybe sole versions)
-  )
-    { macroPlannedPackages =
-        Just (Set.fromList [underscored (ppName p) | p <- bpPackages plan])
-    }
-  where
-    versions =
-      Map.fromListWith
-        Set.union
-        [ (ppName p, Set.singleton v)
-        | p <- bpPackages plan,
-          Just v <- [numberedVersion (ppVersion p)]
-        ]
-    sole vs = case Set.toList vs of
-      [v] -> Just v
-      _ -> Nothing
-
--- | The version macros the compiler's version and each package's settle.
-versionMacros ::
-  -- | The compiler's version.
-  Maybe [Integer] ->
-  -- | Each package's version, by name.
-  Map Text [Integer] ->
-  Macros
-versionMacros given versions =
-  mempty
-    { macroExactVersions =
-        Map.fromList
-          ( [ ("MIN_VERSION_" <> underscored name, version)
-            | (name, version) <- Map.toList versions
-            ]
-              <> [("MIN_VERSION_GLASGOW_HASKELL", v) | v <- toList compiler]
-          ),
-      macroExactNumbers =
-        Map.fromList
-          [ entry
-          | (major : minor : patches) <- toList compiler,
-            entry <-
-              [ ("__GLASGOW_HASKELL__", major * 100 + minor),
-                ("__GLASGOW_HASKELL_PATCHLEVEL1__", nth 0 patches),
-                ("__GLASGOW_HASKELL_PATCHLEVEL2__", nth 1 patches)
-              ]
-          ],
-      macroUndefined =
-        if null compiler
-          then Set.empty
-          else Set.fromList ["__MHS__", "__HUGS__"]
-    }
-  where
-    compiler = case given of
-      Just parts@(_ : _ : _) -> Just (take 4 (parts <> repeat 0))
-      _ -> Nothing
-    nth i xs = if i < length xs then xs !! i else 0
-
 -- | The version of GHC a plan is for, where it is for GHC.
 plannedCompiler :: BuildPlan -> Maybe Version
 plannedCompiler plan =
-  mkVersion . fmap fromInteger
-    <$> (numberedVersion =<< T.stripPrefix "ghc-" (bpCompiler plan))
+  mkVersion . fmap fromInteger <$> compilerNumbers plan
+
+-- | The numbers of the version of GHC a plan is for, where it is for GHC.
+compilerNumbers :: BuildPlan -> Maybe [Integer]
+compilerNumbers = (numberedVersion =<<) . T.stripPrefix "ghc-" . bpCompiler
+
+-- | A version as its numbers, or 'Nothing' where any of them is not one.
+numberedVersion :: Text -> Maybe [Integer]
+numberedVersion = traverse number . T.splitOn "."
+  where
+    number part = case T.decimal part of
+      Right (n, rest) | T.null rest -> Just n
+      _ -> Nothing
 
 -- | The flags the plan gives each of the project's own packages, by name.
 plannedFlags :: BuildPlan -> Map Text FlagAssignment
@@ -218,18 +149,60 @@ generatedModules plan =
       prefix <- ["Paths_", "PackageInfo_"]
     ]
 
--- | A package's name as a module name spells it, which is with the hyphens
--- turned into underscores. @cabal@ does this for the version macros and for
--- the modules it generates alike.
-underscored :: Text -> Text
-underscored = T.map (\c -> if c == '-' then '_' else c)
+-- | The token of a plan read in this run's environment.
+tokenForBuildPlan :: BuildPlan -> IO PlanToken
+tokenForBuildPlan plan = do
+  environment <- compilerIdentity
+  pure (tokenForEnvAndBuildPlan environment plan)
 
--- | A version as its numbers, or 'Nothing' where any of them is not one.
-numberedVersion :: Text -> Maybe [Integer]
-numberedVersion = traverse number . T.splitOn "."
+-- | The token of a plan read in an environment, a hash of both.
+tokenForEnvAndBuildPlan ::
+  -- | The environment, as 'compilerIdentity' gives it.
+  Text ->
+  -- | The plan.
+  BuildPlan ->
+  PlanToken
+tokenForEnvAndBuildPlan environment plan =
+  PlanToken
+    . T.take 16
+    . sha256Of
+    $ T.intercalate
+      "\n"
+      ( environment
+          : bpCompiler plan
+          : Data.List.sort (fmap cacheKey (bpPackages plan))
+      )
+
+-- | Every package the compiler can see.
+getInstalledPackages :: Cache t -> IO [InstalledPackage]
+getInstalledPackages cache = do
+  compiler <- compilerIdentity
+  installedPackages
+    <$> withCachedDatabases cache compiler readInstalledPackages
+
+----------------------------------------------------------------------------
+-- Macros
+
+-- | The version macros a plan settles.
+macrosOf :: BuildPlan -> Macros
+macrosOf plan =
+  ( versionMacros
+      (compilerNumbers plan)
+      (Map.mapMaybe sole versions)
+  )
+    { macroPlannedPackages =
+        Just (Set.fromList [underscored (ppName p) | p <- bpPackages plan])
+    }
   where
-    number part = case T.decimal part of
-      Right (n, rest) | T.null rest -> Just n
+    versions =
+      Map.fromListWith
+        Set.union
+        [ (ppName p, Set.singleton v)
+        | p <- bpPackages plan,
+          Just v <- [numberedVersion (ppVersion p)]
+        ]
+    sole vs = case Set.toList vs of
+      [v] -> Just v
       _ -> Nothing
 
 ----------------------------------------------------------------------------
@@ -263,7 +236,7 @@ plannedTarballs ::
   BuildPlan ->
   IO [(PlanPackage, FilePath)]
 plannedTarballs projectDir plan = do
-  repo <- (</> hackageDir) <$> packageCacheRoot projectDir
+  repo <- hackageRepository projectDir
   pure
     [ (p, tarballFile repo (ppName p) (ppVersion p))
     | p <-

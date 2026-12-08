@@ -1,3 +1,5 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 -- | Turning a parsed module into a document.
 module Tilia.Render
   ( RenderConfig (..),
@@ -52,8 +54,8 @@ import Tilia.Render.Header
     takeStackHeader,
   )
 import Tilia.Render.Signature (sigDecl)
-import Tilia.Settings (Settings (..))
-import Tilia.Source (Lines, blankAt, comments, lineAt, sourceLines)
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (Lines, blankAt, lineAt, lineTexts)
 import Tilia.Span
 import Tilia.Span.Ghc (spanOf)
 
@@ -77,7 +79,7 @@ renderConfiguration ::
   ParsedModule ->
   (Doc, [Comment])
 renderConfiguration render parsed =
-  ( prologue (pmPrologue parsed)
+  ( prologue prologueLines
       <> stackHeader
       <> hsModule ctx mctx pragmas hsMod,
     loose
@@ -88,8 +90,9 @@ renderConfiguration render parsed =
       splitHaddocks
         (sourceLines (pmSource parsed))
         (pmGathered parsed)
-        (comments (pmSource parsed))
-    (stackHeader, rest) = takeStackHeader (pmPrologue parsed) loose'
+        (sourceComments (pmSource parsed))
+    prologueLines = prologueOf (lineTexts (sourceLines (pmSource parsed)))
+    (stackHeader, rest) = takeStackHeader prologueLines loose'
     (pragmas, uncovered) =
       takeHeaderPragmas (pmSource parsed) (pmHeaderEnd parsed) rest
     held = heldOffModuleDoc hsMod haddocks pragmas uncovered
@@ -101,15 +104,13 @@ renderConfiguration render parsed =
         fmap hpSpan pragmas <> mapMaybe spanOf (hsmodImports hsMod)
     ctx =
       Ctx
-        { ctxRender = render,
+        { ctxRenderConfig = render,
           ctxSourceType = pmSourceType parsed,
-          ctxCaptured = capturedUses (pmGathered parsed),
+          ctxExtensions = pmExtensions parsed,
           ctxSource = pmSource parsed,
+          ctxCaptured = capturedUses (pmGathered parsed),
           ctxHaddocks = indexOn haddocks,
-          ctxKnot = knot,
-          ctxIndentation = settingsIndentation (rcSettings render),
-          ctxCommaStyle = settingsCommaStyle (rcSettings render),
-          ctxArrowStyle = settingsArrowStyle (rcSettings render)
+          ctxKnot = knot
         }
 
 -- | What printing the top level of one configuration takes, and the
@@ -314,6 +315,14 @@ amongImports bounds imports c = case bounds of
 -- | The lines above the module, put back exactly as they were written.
 prologue :: [Text] -> Doc
 prologue = foldMap (\l -> txt l <> newline)
+
+-- | The @#!@ lines a file begins with, and the empty line after them.
+prologueOf :: [Text] -> [Text]
+prologueOf ls = case span isShebang ls of
+  ([], _) -> []
+  (shebangs, rest) -> shebangs <> filter T.null (take 1 rest)
+  where
+    isShebang = T.isPrefixOf "#!"
 
 -- | The knot: the printers that a module below their definition needs.
 knot :: Knot

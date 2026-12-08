@@ -21,16 +21,16 @@ import Test.Hspec
 
 import Tilia.Cabal.Index (readPackageIndex)
 import Tilia.Cabal.Package (parsePackageDescription)
-import Tilia.Cabal.PackageCache (hackageDir, indexArchiveFile, packageCacheDir)
+import Tilia.Cabal.PackageCache (indexArchiveFile, repositoryIn)
 import Tilia.Cabal.Plan
 import Tilia.Cabal.Solve
   ( checkoutsIn,
     parsePlan,
     renderPlan,
     solvePlan,
-    solvedWith,
+    solvePlanWith,
   )
-import Tilia.Fixity.PackageDb (InstalledPackage (..))
+import Tilia.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils (indexArchive, withEnvironment, withFiles, withIndex)
 import Tilia.Utils (readUtf8File, writeUtf8File)
@@ -50,17 +50,35 @@ solving = describe "a plan solved without cabal" $ do
     versionsIn [] (depending ["foo < 1.5"]) `shouldReturn` [("foo", "1.0")]
 
   it "takes a release past the upper bounds allow-newer lifts" $
-    forM_ ["foo", "all", "*", "project:foo", "*:^foo"] $ \lifted ->
-      versionsWithin ("allow-newer: " <> lifted) [] (depending ["foo < 1.5"])
-        `shouldReturn` [("foo", "2.0")]
+    forM_ ["foo", "all", "*", "project:foo", "project-1.0:foo", "*:^foo"] $
+      \lifted ->
+        versionsWithin ("allow-newer: " <> lifted) [] (depending ["foo < 1.5"])
+          `shouldReturn` [("foo", "2.0")]
 
   it "keeps the upper bounds allow-newer does not lift" $
     forM_ ["none", "bar", "bar:foo"] $ \lifted ->
       versionsWithin ("allow-newer: " <> lifted) [] (depending ["foo < 1.5"])
         `shouldReturn` [("foo", "1.0")]
 
+  it "takes a release past a dependency's bounds allow-newer lifts" $ do
+    versionsIn [] (depending ["corge"])
+      `shouldReturn` [("corge", "1.0"), ("foo", "1.0")]
+    versionsWithin "allow-newer: corge:foo" [] (depending ["corge"])
+      `shouldReturn` [("corge", "1.0"), ("foo", "2.0")]
+
   it "takes the latest release preferred where the bounds admit none" $
     versionsIn [] (depending ["foo > 7"]) `shouldReturn` [("foo", "2.0")]
+
+  it "takes a release not preferred where the bounds admit no other" $
+    versionsIn [] (depending ["foo >= 3"]) `shouldReturn` [("foo", "3.0")]
+
+  it "takes the latest release every range written for it admits" $
+    versionsIn
+      []
+      ( depending ["foo >= 1.5"]
+          <> "executable tool\n  main-is: Main.hs\n  build-depends: foo < 2\n"
+      )
+      `shouldReturn` [("foo", "1.5"), ("bar", "1.0")]
 
   it "takes what a dependency depends on from the latest revision" $
     versionsIn [] (depending ["foo == 1.5"])
@@ -69,6 +87,27 @@ solving = describe "a plan solved without cabal" $ do
   it "takes what a dependency depends on where its flags' defaults take it" $
     versionsIn [] (depending ["bar"])
       >>= (`shouldNotContain` [("baz", "1.0")])
+
+  it "takes what a dependency depends on under the flags set for it"
+    $ forM_
+      [ "constraints: bar +fancy",
+        "constraints: any.bar +fancy",
+        "package bar\n  flags: fancy",
+        "package bar\n  flags: +fancy"
+      ]
+    $ \configuration ->
+      versionsWithin configuration [] (depending ["bar"])
+        `shouldReturn` [("bar", "1.0"), ("baz", "1.0")]
+
+  it "takes what a dependency depends on under the ghc installed" $ do
+    versionsIn [unit "ghc" "9.14.1" []] (depending ["grault"])
+      `shouldReturn` [("grault", "1.0"), ("baz", "1.0")]
+    versionsIn [unit "ghc" "9.8.1" []] (depending ["grault"])
+      `shouldReturn` [("grault", "1.0"), ("foo", "2.0")]
+
+  it "takes both branches of a condition no installed ghc settles" $
+    versionsIn [] (depending ["grault"])
+      `shouldReturn` [("grault", "1.0"), ("baz", "1.0"), ("foo", "2.0")]
 
   it "does not take a sublibrary of a dependency from the index" $
     versionsIn [] (depending ["bar"])
@@ -84,6 +123,10 @@ solving = describe "a plan solved without cabal" $ do
   it "takes what every branch of the project's components depends on" $
     versionsIn [] branching `shouldReturn` [("bar", "1.0"), ("foo", "2.0")]
 
+  it "takes what the project's custom setup depends on" $
+    versionsIn [] (depending [] <> "custom-setup\n  setup-depends: foo\n")
+      `shouldReturn` [("foo", "2.0")]
+
   it "takes the hash the repository signed the tarball with" $ do
     plan <- solvedPlan [] (depending ["foo < 1.5"])
     fmap ppSource (dependenciesOf plan)
@@ -98,15 +141,33 @@ solving = describe "a plan solved without cabal" $ do
     versionsIn [installedFoo, installedQux] (depending ["foo >= 1"])
       `shouldReturn` [("foo", "2.0")]
 
+  it "takes an installed version where the bounds admit none" $
+    versionsIn [installedFoo, installedQux] (depending ["foo > 7"])
+      `shouldReturn` [("foo", "0.5"), ("qux", "1.0")]
+
   it "takes a package cabal never builds anew as installed" $
     versionsIn [unit "base" "4.20" []] (depending ["base < 4.18"])
       `shouldReturn` [("base", "4.20")]
 
   it "takes a package cabal has checked out over the index" $ do
     plan <-
-      solved "" [("checkout", release "foo" "9.0" [])] [] (depending ["foo"])
+      solved
+        ""
+        [("checkout", release "foo" "9.0" [])]
+        []
+        [("project", depending ["foo"])]
     fmap (\p -> (ppName p, ppVersion p, ppSource p)) (dependenciesOf plan)
       `shouldBe` [("foo", "9.0", CheckedOut "checkout")]
+
+  it "takes what a package cabal has checked out depends on" $ do
+    plan <-
+      solved
+        ""
+        [("checkout", release "foo" "9.0" ["baz"])]
+        []
+        [("project", depending ["foo"])]
+    fmap (\p -> (ppName p, ppVersion p)) (dependenciesOf plan)
+      `shouldBe` [("foo", "9.0"), ("baz", "1.0")]
 
   it "reads only the checkouts the configuration names" $ do
     fields <-
@@ -135,6 +196,30 @@ solving = describe "a plan solved without cabal" $ do
     plan <- solvedPlan [] (depending [])
     fmap ppSource (bpPackages plan) `shouldBe` [LocalPackage "project"]
 
+  it "takes a dependency the project holds from where it is" $ do
+    plan <-
+      solved
+        ""
+        []
+        []
+        [("project", depending ["foo"]), ("foo", release "foo" "0.1" [])]
+    fmap (\p -> (ppName p, ppVersion p, ppSource p)) (bpPackages plan)
+      `shouldBe` [ ("project", "1.0", LocalPackage "project"),
+                   ("foo", "0.1", LocalPackage "foo")
+                 ]
+
+  it "gives the project's packages the flags the configuration sets" $ do
+    plan <-
+      solved
+        "package project\n  flags: -slow fancy\n"
+        []
+        []
+        [("project", depending [])]
+    fmap ppFlags (bpPackages plan)
+      `shouldBe` [ mkFlagAssignment
+                     [(mkFlagName "fancy", True), (mkFlagName "slow", False)]
+                 ]
+
   it "names the compiler after the ghc that is installed" $ do
     plan <- solvedPlan [unit "ghc" "9.14.1" []] (depending [])
     bpCompiler plan `shouldBe` "ghc-9.14.1"
@@ -153,6 +238,12 @@ remembering = describe "a plan remembered between runs" $ do
       solvedIn dir `shouldReturn` [("foo", "2.0")]
       remembered dir (T.replace "package foo 2.0" "package foo 9.9")
       solvedIn dir `shouldReturn` [("foo", "9.9")]
+
+  it "is solved again where what was remembered does not read back" $
+    withProject (depending ["foo"]) $ \dir -> do
+      solvedIn dir `shouldReturn` [("foo", "2.0")]
+      remembered dir (T.replace "package foo 2.0" "package foo")
+      solvedIn dir `shouldReturn` [("foo", "2.0")]
 
   it "is solved again once a .cabal file changes" $
     withProject (depending ["foo"]) $ \dir -> do
@@ -202,7 +293,7 @@ indexed dir files = do
   createDirectoryIfMissing True repo
   BL.writeFile (repo </> indexArchiveFile) (indexArchive files)
   where
-    repo = takeDirectory dir </> "cabal" </> packageCacheDir </> hackageDir
+    repo = repositoryIn (takeDirectory dir </> "cabal")
 
 -- | Change the plan the cache remembers for the project in the directory
 -- given, as 'withProject' keeps it.
@@ -229,8 +320,7 @@ solvedIn dir = do
       noProgressReporting
   pure [(ppName p, ppVersion p) | p <- bpPackages plan, ppName p /= "project"]
 
--- | The plan solved for a project of one package, against the index of
--- 'releases'.
+-- | The plan solved for a project, against the index of 'releases'.
 solved ::
   -- | The project's configuration.
   Text ->
@@ -238,16 +328,16 @@ solved ::
   [(FilePath, Text)] ->
   -- | The installed packages.
   [InstalledPackage] ->
-  -- | The project's package.
-  Text ->
+  -- | The project's packages, each with its directory.
+  [(FilePath, Text)] ->
   IO BuildPlan
 solved configuration checkouts installed own =
   withIndex releases $ \repo -> do
     index <- readPackageIndex repo
     fields <- configured configuration
-    project <- described "project" own
+    packages <- traverse (uncurry described) own
     checkedOut <- traverse (uncurry described) checkouts
-    solvedWith installed index fields [project] checkedOut
+    solvePlanWith installed index fields packages checkedOut
   where
     described dir text =
       either (fail . show) (pure . (dir,)) $
@@ -257,9 +347,10 @@ solved configuration checkouts installed own =
 configured :: Text -> IO [Field Position]
 configured = either (fail . show) pure . readFields . T.encodeUtf8
 
--- | 'solved' with no configuration and nothing checked out.
+-- | 'solved' for a project of one package, with no configuration and
+-- nothing checked out.
 solvedPlan :: [InstalledPackage] -> Text -> IO BuildPlan
-solvedPlan = solved "" []
+solvedPlan installed own = solved "" [] installed [("project", own)]
 
 -- | The name and version of each package other than the project's own of
 -- the plan solved with the configuration given.
@@ -273,7 +364,7 @@ versionsWithin ::
   IO [(Text, Text)]
 versionsWithin configuration installed own =
   fmap (\p -> (ppName p, ppVersion p)) . dependenciesOf
-    <$> solved configuration [] installed own
+    <$> solved configuration [] installed [("project", own)]
 
 -- | 'versionsWithin' with no configuration.
 versionsIn :: [InstalledPackage] -> Text -> IO [(Text, Text)]
@@ -348,8 +439,9 @@ branching =
 -- | An index of releases of @foo@, one of them deprecated and one revised to
 -- depend on @bar@, of @bar@, whose library depends on its own sublibrary
 -- and on @baz@ under a flag that is off, of a package named like that
--- sublibrary, of @quux@, whose sublibrary is named like @baz@, and of
--- @base@.
+-- sublibrary, of @quux@, whose sublibrary is named like @baz@, of @corge@,
+-- which bounds @foo@ above, of @grault@, which depends on @baz@ or @foo@ by
+-- the compiler's version, and of @base@.
 releases :: [(FilePath, Text)]
 releases =
   [ ("foo/1.0/foo.cabal", release "foo" "1.0" []),
@@ -376,6 +468,19 @@ releases =
     ("bar-internal/9.9/bar-internal.cabal", release "bar-internal" "9.9" []),
     ("baz/1.0/baz.cabal", release "baz" "1.0" []),
     ("quux/1.0/quux.cabal", naming "quux" "baz"),
+    ("corge/1.0/corge.cabal", release "corge" "1.0" ["foo < 1.5"]),
+    ( "grault/1.0/grault.cabal",
+      T.unlines
+        [ "cabal-version: 2.4",
+          "name: grault",
+          "version: 1.0",
+          "library",
+          "  if impl(ghc >= 9.10)",
+          "    build-depends: baz",
+          "  else",
+          "    build-depends: foo"
+        ]
+    ),
     ("base/4.17/base.cabal", release "base" "4.17" [])
   ]
 

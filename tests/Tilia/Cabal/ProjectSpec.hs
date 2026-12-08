@@ -17,7 +17,7 @@ spec = do
       (prMarker <$> root) `shouldBe` Just ProjectFile
 
     it "finds the root from a nested source directory" $ do
-      root <- findProjectRoot "src/Tilia/Printer"
+      root <- findProjectRoot "src/Tilia/Doc"
       (prMarker <$> root) `shouldBe` Just ProjectFile
 
     it "finds the root from a file rather than a directory" $ do
@@ -27,7 +27,7 @@ spec = do
     it "returns the same directory however it is reached" $ do
       a <- findProjectRoot "."
       b <- findProjectRoot "tests/Tilia"
-      c <- findProjectRoot "src/Tilia/Printer/Internal.hs"
+      c <- findProjectRoot "src/Tilia/Doc/Internal.hs"
       (prPath <$> a, prPath <$> b) `shouldBe` (prPath <$> a, prPath <$> c)
       (prPath <$> b) `shouldBe` (prPath <$> c)
 
@@ -100,6 +100,29 @@ spec = do
       $ \dir -> do
         root <- findProjectRoot (dir </> "packages" </> "inner")
         (prMarker <$> root) `shouldBe` Just ProjectFile
+
+  describe "a file that does not exist yet" $
+    it "belongs to the project of the directory it would be in" $
+      withFiles [("cabal.project", ""), ("src/A.hs", "module A where\n")] $
+        \dir -> do
+          root <- findProjectRoot (dir </> "src" </> "New.hs")
+          (prPath <$> root) `shouldBe` Just dir
+
+  describe "the configuration files of a project"
+    $ it "pass over an import that cannot be read, absent or a URL"
+    $ withFiles
+      [ ( "cabal.project",
+          "packages: one\n\
+          \import: absent.config\n\
+          \import: https://example.com/remote.config\n\
+          \import: more.config\n"
+        ),
+        ("more.config", "packages: two\n")
+      ]
+    $ \dir -> do
+      files <- projectConfigFiles dir
+      fmap fst files
+        `shouldBe` [dir </> "cabal.project", dir </> "more.config"]
 
   describe "no project" $
     it "gives up rather than guessing" $

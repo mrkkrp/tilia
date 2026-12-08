@@ -40,7 +40,7 @@ import Tilia.Comments
     commentsWithin,
   )
 import Tilia.MagicComments (magicCommentOf)
-import Tilia.Source (Lines, lineAt)
+import Tilia.Source.Lines (Lines, lineAt)
 import Tilia.Span (Span (..), endPoint, isSingleLine, startPoint)
 import Tilia.Span.Ghc (bracketsSpan, spanOf)
 

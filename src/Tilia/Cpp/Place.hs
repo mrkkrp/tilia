@@ -68,9 +68,8 @@ import Tilia.Doc.Combinators
     includeWhen,
     newline,
   )
-import Tilia.Source
+import Tilia.Source.Lines
   ( Lines,
-    Written (..),
     blankAt,
     directiveWrittenOnLine,
     isDirective,
@@ -203,7 +202,7 @@ restoreUnprinted source macros found doc = do
       (filter (not . inComment . fst) macros)
   pure placed
   where
-    written = linesOf (Written source)
+    written = linesOf source
     directiveAt n =
       maybe False isDirective (lineAt n written) || any ((== n) . fst) macros
     inComment n =

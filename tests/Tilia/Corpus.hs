@@ -47,7 +47,6 @@ import System.Directory
     getXdgDirectory,
     removePathForcibly,
     renameDirectory,
-    renameFile,
   )
 import System.Environment (lookupEnv)
 import System.FilePath (splitDirectories, takeDirectory, (</>))
@@ -62,7 +61,7 @@ import Tilia.Cabal.Target
   )
 import Tilia.Pragma (Defaults)
 import Tilia.TestUtils (haskellFilesIn)
-import Tilia.Utils (withFallback)
+import Tilia.Utils (withFallback, writeByRename)
 
 ----------------------------------------------------------------------------
 -- Corpora
@@ -773,11 +772,9 @@ download (url, query) dest =
     Left (e :: HttpException) -> pure (Left (explain e))
     Right bytes
       | not (gzipped bytes) -> pure (Left "the answer was not an archive")
-      | otherwise -> do
-          BL.writeFile partial bytes
-          Right <$> renameFile partial dest
+      | otherwise ->
+          Right () <$ writeByRename dest (`BL.hPut` bytes) (const (pure True))
   where
-    partial = dest <> ".part"
     -- The two bytes every gzip stream opens with.
     gzipped = (== [0x1f, 0x8b]) . BL.unpack . BL.take 2
     get =

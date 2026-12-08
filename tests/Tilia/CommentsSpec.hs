@@ -148,6 +148,12 @@ spec = do
             "{-# OPTIONS_GHC \"-DX=\\\"a  b\\\"\"  -Wall #-}\nmodule M where\n"
       )
         `shouldBe` [Just "\"-DX=\\\"a  b\\\"\" -Wall"]
+    it "ends a string literal among the flags past a gap, as GHC does" $
+      ( fmap pragmaBody . commentPragma
+          <$> commentsIn
+            "{-# OPTIONS_GHC \"-DX=a\\  \\\"   -Wall #-}\nmodule M where\n"
+      )
+        `shouldBe` [Just "\"-DX=a\\  \\\" -Wall"]
     it "upper-cases the name" $
       ( fmap pragmaName . commentPragma
           <$> commentsIn "{-# language CPP #-}\nmodule M where\nx = 1\n"

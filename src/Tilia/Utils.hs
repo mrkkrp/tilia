@@ -12,6 +12,7 @@ module Tilia.Utils
     readUtf8File,
     readUtf8File',
     writeUtf8File,
+    writeByRename,
     pathSegmentsUnder,
 
     -- * Text
@@ -39,6 +40,7 @@ import Control.Concurrent
   )
 import Control.Exception
   ( SomeAsyncException,
+    bracketOnError,
     catch,
     displayException,
     fromException,
@@ -57,8 +59,24 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
-import System.Directory (doesFileExist)
-import System.FilePath (equalFilePath, normalise, splitDirectories)
+import System.Directory
+  ( createDirectoryIfMissing,
+    doesFileExist,
+    removeFile,
+    renameFile,
+  )
+import System.FilePath
+  ( equalFilePath,
+    normalise,
+    splitDirectories,
+    takeDirectory,
+    takeFileName,
+  )
+import System.IO
+  ( Handle,
+    hClose,
+    openBinaryTempFileWithDefaultPermissions,
+  )
 import System.IO.Error (ioeGetErrorString)
 
 ----------------------------------------------------------------------------
@@ -106,6 +124,35 @@ readUtf8File' = fmap (>>= asUtf8) . readBytes
 -- | Write a file as UTF-8.
 writeUtf8File :: FilePath -> Text -> IO ()
 writeUtf8File path = BS.writeFile path . T.encodeUtf8
+
+-- | Write a file by way of a temporary one beside it, moved into place
+-- where it passes the check given, saying whether it was.
+writeByRename ::
+  -- | The file.
+  FilePath ->
+  -- | Write it.
+  (Handle -> IO ()) ->
+  -- | Whether what was written is good, given the path it is at.
+  (FilePath -> IO Bool) ->
+  IO Bool
+writeByRename path write check = do
+  createDirectoryIfMissing True directory
+  bracketOnError
+    ( openBinaryTempFileWithDefaultPermissions
+        directory
+        (takeFileName path <> ".part")
+    )
+    (\(temporary, h) -> hClose h >> removeFile temporary)
+    ( \(temporary, h) -> do
+        write h
+        hClose h
+        good <- check temporary
+        if good
+          then True <$ renameFile temporary path
+          else False <$ removeFile temporary
+    )
+  where
+    directory = takeDirectory path
 
 -- | A path's segments under a directory, if it is at or under it.
 pathSegmentsUnder ::

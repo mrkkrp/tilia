@@ -24,7 +24,11 @@ import Tilia.Editor
     formatBuffer,
   )
 import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..), OpName (..))
-import Tilia.Fixity.HiFile (HiExport (..), HiFile (..), HiName (..))
+import Tilia.Fixity.Interface
+  ( Interface (..),
+    InterfaceExport (..),
+    InterfaceName (..),
+  )
 import Tilia.Format (FormatError, formatErrorExitCode)
 import Tilia.Run (Outcome (..))
 import Tilia.TestUtils (withOpsProject)
@@ -528,13 +532,21 @@ withCompiledHolding files act =
     interfaces =
       Map.fromList
         [ ( "Ops",
-            HiFile
-              { hiModule = "Ops",
-                hiExports = [Avail (HiName "Ops" InTerms (OpName "<+>"))],
-                hiFixities = [(InTerms, OpName "<+>", Fixity LeftAssoc 6)]
+            Interface
+              { interfaceModule = "Ops",
+                interfaceExports =
+                  [Avail (InterfaceName "Ops" InTerms (OpName "<+>"))],
+                interfaceFixities =
+                  [(InTerms, OpName "<+>", Fixity LeftAssoc 6)]
               }
           ),
-          ("Prelude", HiFile{hiModule = "Prelude", hiExports = [], hiFixities = []})
+          ( "Prelude",
+            Interface
+              { interfaceModule = "Prelude",
+                interfaceExports = [],
+                interfaceFixities = []
+              }
+          )
         ]
 
 -- | A project with a module declaring @infixl 6 <+>@, one beginning with a

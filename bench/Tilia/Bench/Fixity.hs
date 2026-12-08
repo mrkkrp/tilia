@@ -19,7 +19,6 @@ import Control.Exception (bracket_, evaluate)
 import Control.Monad (filterM, join, unless)
 import Data.ByteString qualified as BS
 import Data.Choice (pattern Do, pattern Don't)
-import Data.Either (rights)
 import Data.Foldable (find, for_)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Maybe (catMaybes, fromMaybe, listToMaybe)
@@ -47,14 +46,14 @@ import Tilia.Cache
   )
 import Tilia.Corpus (Corpus (..), Source (..), corpusCache, hackagePackages)
 import Tilia.Fixity.Cabal (packageModules)
-import Tilia.Fixity.HiFile (decodeHiFile)
-import Tilia.Fixity.Interface (fromHiFile)
-import Tilia.Fixity.PackageDb
+import Tilia.Fixity.Interface (decodeInterface)
+import Tilia.Fixity.InterfaceSummary (summarizeInterface)
+import Tilia.Fixity.Plan
+import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
     readInstalledPackages,
   )
-import Tilia.Fixity.Plan
 import Tilia.TestUtils (withEnvironment)
 
 -- | The packages of the Hackage corpus whose every module is read.
@@ -243,9 +242,16 @@ fixityBenchmarks dir toResolve held = do
     decoding files = do
       fresh <- evaluate (force [(m, BS.copy bytes) | (m, bytes) <- files])
       pure $
-        length . rights
+        length . catMaybes
           <$> evaluate
-            (force [fromHiFile m =<< decodeHiFile bytes | (m, bytes) <- fresh])
+            ( force
+                [ either
+                    (const Nothing)
+                    (summarizeInterface m)
+                    (decodeInterface bytes)
+                | (m, bytes) <- fresh
+                ]
+            )
 
 -- | A release of the Hackage corpus as a package of the plan.
 planned :: String -> PlanPackage
