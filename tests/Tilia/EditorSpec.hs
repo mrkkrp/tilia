@@ -93,6 +93,16 @@ spec = describe "formatting what an editor holds" $ do
     $ \buffer ->
       buffer ("src" </> "Uses.hs") flaggedOff `shouldReturn` CameOut
 
+  it "formats a file a module includes as that module has it"
+    $ withProjectHolding
+      [ ("fake.cabal", including),
+        ("src" </> "Includes.hs", includer),
+        ("src" </> "Template.hs", template)
+      ]
+    $ \buffer ->
+      buffer ("src" </> "Template.hs") template
+        `shouldReturn` CameTo templateFormatted
+
   it "takes fixities for a buffer whose branches do not parse together" $
     withProject $ \buffer ->
       buffer ("src" </> "Checks.hs") alternatives `shouldReturn` CameOut
@@ -405,6 +415,55 @@ flagged =
       "  if flag(fast)",
       "    other-modules: Fast",
       "    cpp-options: -DFAST"
+    ]
+
+-- | The package of 'withProject', with @Includes@ added and no other.
+including :: Text
+including =
+  T.unlines
+    [ "cabal-version: 2.4",
+      "name: fake",
+      "version: 0.1.0.0",
+      "library",
+      "  exposed-modules: Ops, Includes",
+      "  hs-source-dirs: src",
+      "  build-depends: base",
+      "  default-language: Haskell2010"
+    ]
+
+-- | A module that turns CPP on, defines the macro 'template' imports, and
+-- includes it.
+includer :: Text
+includer =
+  T.unlines
+    [ "{-# LANGUAGE CPP #-}",
+      "#define TARGET Ops",
+      "#include \"Template.hs\""
+    ]
+
+-- | A module written for 'includer', with a conditional, and an operator
+-- from the module its macro names.
+template :: Text
+template =
+  T.unlines
+    [ "module Includes where",
+      "import TARGET",
+      "#ifdef WIDE",
+      "x=a <+> b <+> c",
+      "#endif"
+    ]
+
+-- | 'template', formatted.
+templateFormatted :: Text
+templateFormatted =
+  T.unlines
+    [ "module Includes where",
+      "",
+      "import TARGET",
+      "",
+      "#ifdef WIDE",
+      "x = a <+> b <+> c",
+      "#endif"
     ]
 
 -- | The module 'flagged' adds under its flag, declaring @infixr 5 <?>@.
