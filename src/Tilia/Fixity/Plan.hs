@@ -47,9 +47,9 @@ import Data.Text qualified as T
 import Data.Traversable (for)
 import GHC.Hs (HsModule)
 import GHC.Hs.Extension (GhcPs)
-import GHC.LanguageExtensions.Type (Extension (Cpp, ImplicitPrelude))
+import GHC.LanguageExtensions.Type (Extension (ImplicitPrelude))
 import System.Directory (canonicalizePath, doesFileExist)
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath ((</>))
 
 import Tilia.Cabal.Package
   ( BranchSections (..),
@@ -71,13 +71,12 @@ import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (cabalFilesIn)
 import Tilia.Cache
 import Tilia.Cpp.Directives
-  ( branchLeaves,
-    coveringLeaves,
-    includes,
+  ( includes,
+    nextTo,
+    parsedLeaves,
     withIncluded,
     withoutRuledOut,
   )
-import Tilia.Cpp.Expansion (cppExpansion)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
 import Tilia.Fixity.Archive
@@ -97,7 +96,7 @@ import Tilia.Fixity.Interface
 import Tilia.Fixity.PackageDb
 import Tilia.Memo (Flights, memoized, newFlights, newMemo)
 import Tilia.Parser
-import Tilia.Pragma (Defaults (..), effectiveExtensions)
+import Tilia.Pragma (Defaults (..))
 import Tilia.Utils
   ( byteOrderMark,
     inParallel,
@@ -366,21 +365,6 @@ newResolverWith routes cache everything tarballs packageReader plan = do
       moduleInArchive tarball modName =
         (moduleIn modName =<<) <$> archiveOf tarball
   pure Resolver{askModule = reach Set.empty . importable}
-
--- | The file a name stands for next to the file given, by its canonical
--- path, and what it holds, where there is one.
-nextTo ::
-  -- | The file.
-  FilePath ->
-  -- | The name.
-  FilePath ->
-  IO (Maybe (FilePath, Text))
-nextTo including name =
-  readUtf8File file >>= \case
-    Nothing -> pure Nothing
-    Just text -> Just . (,text) <$> canonicalizePath file
-  where
-    file = takeDirectory including </> name
 
 -- | A module's interface, read once, with the primops' fixities standing
 -- in for that of @GHC.Prim@, which has no file.
@@ -1218,13 +1202,10 @@ inhabited names
   | otherwise = Just names
 
 -- | Configurations of a module's text that between them take every branch
--- the preprocessor allows, parsed and summarized, as cpp hands them to GHC
--- where CPP is on.
+-- the preprocessor allows, as 'parsedLeaves' reads them, summarized.
 --
--- Where one of the few that 'coveringLeaves' gives is not Haskell, it is
--- one configuration per branch instead, so that only the branch at fault
--- goes unread. Where a branch the plan does not rule out includes a file
--- that was not read, each may declare more than it shows.
+-- Where a branch the plan does not rule out includes a file that was not
+-- read, each may declare more than it shows.
 configurationsOf ::
   -- | What the plan settles about the questions its conditionals ask.
   Macros ->
@@ -1238,25 +1219,15 @@ configurationsOf ::
   Text ->
   Maybe (NonEmpty ModuleSummary)
 configurationsOf macros extensions modName unread text =
-  NE.nonEmpty
-    =<< (traverse parsed =<< covering) <|> (mapMaybe parsed <$> each)
+  fmap summarized
+    <$> parsedLeaves (ParserConfig extensions) (T.unpack modName) settled
   where
-    covering = whatParsed (coveringLeaves readable settled)
-    each = whatParsed (branchLeaves readable settled)
-    readable
-      | Set.member Cpp (effectiveExtensions extensions text) = cppExpansion
-      | otherwise = id
     settled = withoutRuledOut (macros <> defaultsMacros extensions) text
-    parsed leaf =
-      including . summarize (hasImplicitPrelude extensions leaf) . pmModule
-        <$> whatParsed (parseModule (ParserConfig extensions) named leaf)
+    summarized parsed =
+      including $
+        summarize
+          (fromBool (Set.member ImplicitPrelude (pmExtensions parsed)))
+          (pmModule parsed)
     including summary =
       summary{summarySpliced = summarySpliced summary || unreadTaken}
     unreadTaken = isTrue unread && not (null (includes settled))
-    whatParsed = either (const Nothing) Just
-    named = T.unpack modName
-
--- | Does this module see the Prelude without importing it?
-hasImplicitPrelude :: Defaults -> Text -> Choice "implicitPrelude"
-hasImplicitPrelude extensions source =
-  fromBool (Set.member ImplicitPrelude (effectiveExtensions extensions source))

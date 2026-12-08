@@ -8,6 +8,7 @@ module Tilia.Pragma
     movesPositions,
     Defaults (..),
     defaultsOf,
+    includedBy,
     editionExtensions,
     effectiveExtensions,
     safeImportsOn,
@@ -25,7 +26,9 @@ where
 
 import Control.Monad (guard, (<=<))
 import Data.Char (isAlphaNum, isDigit, isLower, isSpace, isUpper)
+import Data.Foldable (toList)
 import Data.List (unsnoc)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, mapMaybe, maybeToList)
@@ -149,6 +152,25 @@ defaultsOf ::
   Defaults
 defaultsOf safe edition switches =
   Defaults switches (foldl' switch edition switches) safe mempty
+
+-- | What the modules including a file put in force for it, all of them
+-- together: what their components do with their header pragmas on top.
+includedBy :: NonEmpty (Defaults, Text) -> Defaults
+includedBy includers =
+  Defaults
+    { defaultsSwitches =
+        concat [defaultsSwitches d <> switchedIn t | (d, t) <- given],
+      defaultsInForce = Set.unions (uncurry effectiveExtensions <$> given),
+      defaultsSafe = any (uncurry safeImportsOn) given,
+      defaultsMacros = mempty
+    }
+  where
+    given = toList includers
+    switchedIn t =
+      concat
+        [ snd (editionsAndSwitches (pragmaName p) (pragmaBody p))
+        | p <- headerPragmas t
+        ]
 
 -- | The extensions an edition of the language puts in force, the
 -- compiler's default one where none is named.

@@ -26,10 +26,12 @@ import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
 import Data.Choice (Choice, fromBool, isTrue)
-import Data.Foldable (traverse_)
+import Data.Foldable (toList, traverse_)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -58,6 +60,7 @@ import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target
   ( ProjectProblem,
     describeProjectProblem,
+    newIncluderReader,
     packageFilesOf,
     projectModules,
   )
@@ -75,6 +78,7 @@ import Tilia.Cpp
     usesCpp,
     withoutRuledOut,
   )
+import Tilia.Cpp.Directives (nextTo, parsedLeaves, withIncluded)
 import Tilia.Cpp.Expansion (changedByCpp, hashLines)
 import Tilia.Cpp.Macros (Macros)
 import Tilia.Doc (printDoc)
@@ -101,6 +105,7 @@ import Tilia.MagicComments
     misplacedMagicComment,
     turnedOffThroughout,
   )
+import Tilia.Newline (NewlineStyle (Lf), setNewlineStyle)
 import Tilia.Parser
   ( ParseError,
     ParsedModule,
@@ -111,7 +116,13 @@ import Tilia.Parser
     pmGathered,
     pmModule,
   )
-import Tilia.Pragma (defaultsOf, effectiveExtensions, movesPositions)
+import Tilia.Pragma
+  ( Defaults (..),
+    defaultsOf,
+    effectiveExtensions,
+    includedBy,
+    movesPositions,
+  )
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
 import Tilia.Settings
   ( Settings (..),
@@ -123,7 +134,14 @@ import Tilia.Settings
 import Tilia.Source (Written (..), linesOf)
 import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
 import Tilia.Terminal.Progress (ProgressCallbacks)
-import Tilia.Utils (collected, spellList, tshow)
+import Tilia.Utils
+  ( asUtf8,
+    byteOrderMark,
+    collected,
+    readBytes,
+    spellList,
+    tshow,
+  )
 
 -- | Why a file could not be formatted.
 data FormatError
@@ -346,6 +364,9 @@ data Session = Session
     sessionMacros :: Macros,
     -- | What each file's package puts in force.
     sessionPackage :: PackageReader,
+    -- | The modules of the project that include a file none of them is, by
+    -- canonical paths.
+    sessionIncluders :: FilePath -> IO [FilePath],
     -- | Whether to check AST equivalence, and in which configurations.
     sessionCheckAst :: AstCheck,
     -- | Whether to check idempotence.
@@ -416,6 +437,7 @@ newSession
             root
             plan
         )
+    includers <- liftIO (newIncluderReader project)
     notes <-
       if isTrue debugFixity
         then Just <$> liftIO (newIORef Map.empty)
@@ -428,6 +450,7 @@ newSession
           sessionResolver = resolver,
           sessionMacros = macrosOf plan,
           sessionPackage = packageReader,
+          sessionIncluders = includers,
           sessionCheckAst = astCheckFor checkAst,
           sessionCheckIdempotence = checkIdempotence,
           sessionFixityNotes = notes
@@ -481,6 +504,7 @@ compiledSession file Compiled{..} checkAst checkIdempotence = runExceptT $ do
           \_ ->
             pure
               (Right (defaultsOf False Set.empty (On <$> compiledExtensions))),
+        sessionIncluders = \_ -> pure [],
         sessionCheckAst = astCheckFor checkAst,
         sessionCheckIdempotence = checkIdempotence,
         sessionFixityNotes = Nothing
@@ -519,8 +543,13 @@ formatTurnedOn ::
   Text ->
   IO (Either FormatError Text)
 formatTurnedOn session path source = runExceptT $ do
-  package <- orElse (NoPackage path) =<< liftIO (sessionPackage session path)
   importer <- liftIO (canonicalizePath path)
+  includers <-
+    traverse (includerOf session)
+      =<< liftIO (sessionIncluders session importer)
+  package <- case nonEmpty includers of
+    Just is -> pure (includedBy (fmap headed is))
+    Nothing -> orElse (NoPackage path) =<< liftIO (sessionPackage session path)
   let resolver = sessionResolver session
       config = ParserConfig package
       settings = sessionSettings session
@@ -534,16 +563,29 @@ formatTurnedOn session path source = runExceptT $ do
             rcExtensions = extensions,
             rcSettings = settings
           }
-      renderConfigFor extensions parsed = do
+      renderConfigFor extensions text parsed = do
         let implicitPrelude =
               fromBool (Set.member ImplicitPrelude extensions)
-        scope <-
-          liftIO $
+        scope <- liftIO $ case nonEmpty includers of
+          Nothing ->
             scopeFor
               resolver
               (Just importer)
               implicitPrelude
               (fmap pmModule parsed)
+          Just (first :| _) -> do
+            units <- traverse (includedIn text) includers
+            scopeFor
+              resolver
+              (Just (includerPath first))
+              implicitPrelude
+              ( fmap
+                  pmModule
+                  ( fromMaybe
+                      parsed
+                      (nonEmpty (concatMap (foldMap toList) units))
+                  )
+              )
         liftIO $ case sessionFixityNotes session of
           Nothing -> pure ()
           Just ref -> do
@@ -559,6 +601,20 @@ formatTurnedOn session path source = runExceptT $ do
         case unknownOperators scope (fmap pmGathered parsed) of
           [] -> pure (renderConfigWith extensions){rcScope = Just scope}
           unknown -> throwE (UnknownFixity path unknown)
+      includedIn text i = do
+        (unit, _) <-
+          withIncluded (inPlace text) (includerPath i) (includerSource i)
+        pure $
+          parsedLeaves
+            (ParserConfig (includerDefaults i))
+            (includerPath i)
+            ( withoutRuledOut
+                (sessionMacros session <> defaultsMacros (includerDefaults i))
+                unit
+            )
+      inPlace text including name =
+        fmap (\(file, t) -> (file, if file == importer then text else t))
+          <$> nextTo including name
       formatting (extensions, cpp) already text
         | isTrue cpp = do
             render <- case everyBranch
@@ -571,7 +627,7 @@ formatTurnedOn session path source = runExceptT $ do
                 traverse_
                   (throwE . uncurry (ContextBeforeHaddock path))
                   (contextBeforeHaddock text branches)
-                renderConfigFor extensions branches
+                renderConfigFor extensions text branches
             printed <-
               orElse
                 (CppUnsupported path)
@@ -584,7 +640,7 @@ formatTurnedOn session path source = runExceptT $ do
                 pure
                 already
             traverse_ misplaced (misplacedMagicComment text (pure parsed))
-            render <- renderConfigFor extensions (pure parsed)
+            render <- renderConfigFor extensions text (pure parsed)
             pure (printDoc settings (renderModule render parsed), Just parsed)
   let inForce@(extensions, _) = extensionsAndCpp source
   when (movesPositions extensions source) $
@@ -610,6 +666,39 @@ formatTurnedOn session path source = runExceptT $ do
     when (settled /= formatted) $
       throwE (NotIdempotent path (whyNotIdempotent formatted settled))
   pure formatted
+  where
+    headed i = (includerDefaults i, includerSource i)
+
+-- | A module that includes a file.
+data Includer = Includer
+  { -- | Where the module is.
+    includerPath :: FilePath,
+    -- | What its component puts in force.
+    includerDefaults :: Defaults,
+    -- | Its text.
+    includerSource :: Text
+  }
+
+-- | Read a module including a file.
+includerOf ::
+  -- | What the run has worked out already.
+  Session ->
+  -- | The module.
+  FilePath ->
+  ExceptT FormatError IO Includer
+includerOf session path = do
+  defaults <- orElse (NoPackage path) =<< liftIO (sessionPackage session path)
+  source <-
+    orElse (Unreadable path)
+      =<< liftIO (fmap readable . (>>= asUtf8) <$> readBytes path)
+  pure
+    Includer
+      { includerPath = path,
+        includerDefaults = defaults,
+        includerSource = source
+      }
+  where
+    readable = setNewlineStyle Lf . snd . byteOrderMark
 
 -- | Why a second formatting pass did not come out like the first.
 whyNotIdempotent ::

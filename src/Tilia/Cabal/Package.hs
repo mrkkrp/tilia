@@ -32,7 +32,6 @@ module Tilia.Cabal.Package
 where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent.MVar (modifyMVar, newMVar)
 import Control.Monad ((<=<))
 import Data.ByteString qualified as BS
 import Data.Either (rights)
@@ -114,7 +113,7 @@ import Tilia.Pragma
     nameSwitch,
   )
 import Tilia.Process (readProgramOutput)
-import Tilia.Utils (pathUnder, quietly, readBytes, tshow)
+import Tilia.Utils (once, pathUnder, quietly, readBytes, tshow)
 
 -- | Why a file's extensions could not be settled.
 data PackageProblem
@@ -161,13 +160,8 @@ newPackageReader ::
 newPackageReader planned flags project = do
   covering <- newIORef Map.empty
   described <- newIORef Map.empty
-  known <- newMVar (Just <$> planned)
-  let compiler = modifyMVar known $ \case
-        Just version -> pure (Just version, version)
-        Nothing -> do
-          version <- compilerVersion
-          pure (Just version, version)
-      elsewhere file problem = do
+  compiler <- maybe (once compilerVersion) (pure . pure . Just) planned
+  let elsewhere file problem = do
         found <- traverse (componentBranchesOf compiler flags described) project
         pure $ case claiming file (concat (rights found)) of
           Just c -> Right (componentExtensions c)

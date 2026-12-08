@@ -8,7 +8,9 @@ module Tilia.Cpp.Directives
     usesCpp,
     blankCpp,
     withIncluded,
+    nextTo,
     includes,
+    includedName,
     withoutRuledOut,
     withoutOpaque,
     CppError (..),
@@ -25,6 +27,7 @@ module Tilia.Cpp.Directives
     untouched,
     branchLeaves,
     coveringLeaves,
+    parsedLeaves,
     implied,
     possibleBranches,
     correspondingBranches,
@@ -57,16 +60,21 @@ module Tilia.Cpp.Directives
   )
 where
 
+import Control.Applicative ((<|>))
 import Data.Choice (Choice, fromBool, isTrue)
 import Data.List (isSuffixOf, sortOn, tails)
+import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, isJust, listToMaybe, maybeToList)
+import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.LanguageExtensions.Type (Extension (..))
+import System.Directory (canonicalizePath)
+import System.FilePath (takeDirectory, (</>))
 
 import Tilia.Cpp.Expansion
   ( Macro (..),
@@ -77,7 +85,14 @@ import Tilia.Cpp.Expansion
   )
 import Tilia.Cpp.Macros (Macros, guardHolds, impliedBy, isNameChar, questionOf)
 import Tilia.Doc (Conditional (..))
-import Tilia.Parser (ParseError, describeParseError)
+import Tilia.Parser
+  ( ParseError,
+    ParsedModule,
+    ParserConfig (..),
+    describeParseError,
+    parseModule,
+  )
+import Tilia.Pragma (effectiveExtensions)
 import Tilia.Source.Lines
   ( Written (..),
     blankAcross,
@@ -98,7 +113,7 @@ import Tilia.Span
     spanEndLine,
     spanStartLine,
   )
-import Tilia.Utils (opensLineComment, tshow)
+import Tilia.Utils (opensLineComment, readUtf8File, tshow)
 
 ----------------------------------------------------------------------------
 -- Reading a module
@@ -135,7 +150,7 @@ withIncluded ::
   -- | The module.
   Text ->
   m (Text, Choice "includesUnread")
-withIncluded nextTo = go []
+withIncluded beside = go []
   where
     go above path text =
       case includes text of
@@ -148,27 +163,46 @@ withIncluded nextTo = go []
                 files -> T.unlines (foldr place (T.lines text) files),
               fromBool (any (maybe True (isTrue . snd)) found)
             )
-    included above path d = case quotedName d of
-      Just name
-        | ".hs" `isSuffixOf` name ->
-            nextTo path name >>= \case
-              Just (file, t)
-                | file `notElem` above -> Just <$> go above file t
-              _ -> pure Nothing
-      _ -> pure Nothing
-    quotedName d = do
-      rest <-
-        T.stripPrefix "\"" . T.stripStart
-          =<< T.stripPrefix "include" (dText d)
-      case T.breakOn "\"" rest of
-        (name, closing) | not (T.null closing) -> Just (T.unpack name)
-        _ -> Nothing
+    included above path d = case includedName d of
+      Just name ->
+        beside path name >>= \case
+          Just (file, t)
+            | file `notElem` above -> Just <$> go above file t
+          _ -> pure Nothing
+      Nothing -> pure Nothing
     place (d, t) ls =
       take (dLine d - 1) ls <> T.lines t <> drop (dLastLine d) ls
+
+-- | The file a name stands for next to the file given, by its canonical
+-- path, and what it holds, where there is one.
+nextTo ::
+  -- | The file.
+  FilePath ->
+  -- | The name.
+  FilePath ->
+  IO (Maybe (FilePath, Text))
+nextTo including name =
+  readUtf8File file >>= \case
+    Nothing -> pure Nothing
+    Just text -> Just . (,text) <$> canonicalizePath file
+  where
+    file = takeDirectory including </> name
 
 -- | Every @#include@ in a module.
 includes :: Text -> [Directive]
 includes text = [d | d <- directives text, dKeyword d == "include"]
+
+-- | The name an @#include@ gives in quotes, where it ends in @.hs@.
+includedName :: Directive -> Maybe FilePath
+includedName d = do
+  rest <-
+    T.stripPrefix "\"" . T.stripStart =<< T.stripPrefix "include" (dText d)
+  case T.breakOn "\"" rest of
+    (name, closing)
+      | not (T.null closing),
+        ".hs" `isSuffixOf` T.unpack name ->
+          Just (T.unpack name)
+    _ -> Nothing
 
 -- | Blank out every branch the macros rule out, and the conditionals that
 -- ask about them.
@@ -433,6 +467,33 @@ coveringLeaves readable source = do
     ( fmap (readable . snd) broad
         <> leavesOf readable forest rest source
     )
+
+-- | Configurations of a module's text that between them take every branch
+-- the preprocessor allows, parsed as cpp hands them to GHC where CPP is on.
+--
+-- Where one of the few that 'coveringLeaves' gives is not Haskell, it is
+-- one configuration per branch instead, so that only the branch at fault
+-- goes unread.
+parsedLeaves ::
+  -- | What to parse with.
+  ParserConfig ->
+  -- | The file, for the parser to put in its errors.
+  FilePath ->
+  -- | The module's text.
+  Text ->
+  Maybe (NonEmpty ParsedModule)
+parsedLeaves config path text =
+  NE.nonEmpty
+    =<< (traverse parsed =<< covering) <|> (mapMaybe parsed <$> each)
+  where
+    covering = whatParsed (coveringLeaves readable text)
+    each = whatParsed (branchLeaves readable text)
+    readable
+      | Set.member Cpp (effectiveExtensions (pcDefaults config) text) =
+          cppExpansion
+      | otherwise = id
+    parsed = whatParsed . parseModule config path
+    whatParsed = either (const Nothing) Just
 
 -- | The distinct configurations of a module that the assignments select and
 -- the preprocessor could produce, leaving out those that end in @#error@.

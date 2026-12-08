@@ -446,6 +446,31 @@ spec = do
         fmap (fmap takeFileName) <$> filesOfTargets root [Everything]
           `shouldReturn` Right ["One.hs", "Shared.hs", "Two.hs"]
 
+    it "selects a Haskell file a module includes, and no other"
+      $ withProject
+        [ ("only.cabal", packageWith "only" ["src"] ["A"]),
+          ("src/A.hs", including "A"),
+          ("src/T.hs", "a = ()\n"),
+          ("src/Unused.hs", "b = ()\n")
+        ]
+      $ \root ->
+        fmap (fmap takeFileName) <$> filesOfTargets root [Everything]
+          `shouldReturn` Right ["A.hs", "T.hs"]
+
+    it "selects what a component includes only with that component"
+      $ withProject
+        [ ("both.cabal", twoComponents),
+          ("app/One.hs", including "Main"),
+          ("app/Two.hs", "module Main where\n"),
+          ("app/Shared.hs", "module Shared where\n"),
+          ("app/T.hs", "a = ()\n")
+        ]
+      $ \root -> do
+        fmap (fmap takeFileName) <$> filesOfTargets root [Called "one"]
+          `shouldReturn` Right ["One.hs", "Shared.hs", "T.hs"]
+        fmap (fmap takeFileName) <$> filesOfTargets root [Called "two"]
+          `shouldReturn` Right ["Shared.hs", "Two.hs"]
+
     it "names a file once when two packages reach its directory differently"
       $ withProject
         [ ("cabal.project", "packages: one two\n"),
@@ -832,6 +857,15 @@ withProject files act =
       | (named : _) <- [p | (p, _) <- fs, ".cabal" `isSuffixOf` p] =
           PackageFile named
       | otherwise = ProjectFile
+
+-- | A module of this name that includes @T.hs@.
+including :: Text -> Text
+including name =
+  T.unlines
+    [ "{-# LANGUAGE CPP #-}",
+      "module " <> name <> " where",
+      "#include \"T.hs\""
+    ]
 
 -- | A package with two executables that share a module.
 twoComponents :: Text

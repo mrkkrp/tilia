@@ -71,6 +71,7 @@ formatExample checking settings package ownModules =
             pure mempty{establishedFixities = exportsOf name},
         sessionMacros = mempty,
         sessionPackage = \_ -> pure (Right (defaultsFor package)),
+        sessionIncluders = \_ -> pure [],
         sessionCheckAst =
           if isTrue checking
             then EachCppConfiguration configurationsToCheck

@@ -23,13 +23,16 @@ module Tilia.Utils
     collected,
     tshow,
     inParallel,
+    once,
   )
 where
 
 import Control.Concurrent
   ( forkFinally,
     getNumCapabilities,
+    modifyMVar,
     newEmptyMVar,
+    newMVar,
     putMVar,
     takeMVar,
   )
@@ -232,3 +235,12 @@ inParallel act xs = do
       for_ done $ \signal -> forkFinally worker (putMVar signal)
       traverse_ (takeMVar >=> either throwIO pure) done
       Map.elems <$> readIORef answers
+
+-- | An action that runs the one given the first time it is run, and gives
+-- back what that gave every time.
+once :: IO a -> IO (IO a)
+once action = do
+  done <- newMVar Nothing
+  pure . modifyMVar done $ \case
+    Just a -> pure (Just a, a)
+    Nothing -> (\a -> (Just a, a)) <$> action

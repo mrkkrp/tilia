@@ -16,6 +16,7 @@ module Tilia.Cabal.Target
     describeTargetProblem,
     componentsOfTarget,
     filesOfTargets,
+    newIncluderReader,
     packageFilesOf,
     projectModules,
   )
@@ -28,6 +29,7 @@ import Data.Bifunctor (bimap, first)
 import Data.List (isPrefixOf, isSuffixOf, sort, tails)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (catMaybes, isJust, mapMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -44,7 +46,13 @@ import System.Directory
     doesFileExist,
     listDirectory,
   )
-import System.FilePath (splitDirectories, takeDirectory, takeExtension, (</>))
+import System.FilePath
+  ( splitDirectories,
+    takeDirectory,
+    takeExtension,
+    takeFileName,
+    (</>),
+  )
 
 import Tilia.Cabal.Package
   ( ComponentSection (..),
@@ -68,8 +76,9 @@ import Tilia.Cabal.Project
     markerFile,
     projectConfigFiles,
   )
+import Tilia.Cpp.Directives (includedName, includes, nextTo)
 import Tilia.Ignore (withoutIgnored)
-import Tilia.Utils (pathUnder, quietly, tshow)
+import Tilia.Utils (once, pathUnder, quietly, readUtf8File, tshow)
 
 -- | What a run was asked to format.
 data Target
@@ -224,8 +233,8 @@ componentsOfTarget root target =
     <$> projectComponents root
 
 -- | Every file the targets select in the project, sorted and each once: the
--- files of the components they name and the files they name, less those
--- the project's @.tiliaignore@ files ignore.
+-- files of the components they name, the files those include, and the
+-- files they name, less those the project's @.tiliaignore@ files ignore.
 filesOfTargets ::
   -- | The project.
   ProjectRoot ->
@@ -238,8 +247,54 @@ filesOfTargets root targets = runExceptT $ do
     except (concat <$> traverse (`componentsSelectedBy` found) targets)
   named <- traverse (ExceptT . namedFile root) [file | File file <- targets]
   ofComponents <- lift (filesOfComponents root components)
-  kept <- lift (withoutIgnored (prPath root) named)
+  included <- lift (Map.keys <$> includersIn root ofComponents)
+  kept <- lift (withoutIgnored (prPath root) (named <> included))
   pure (Set.toAscList (Set.fromList (ofComponents <> kept)))
+
+-- | A way to look up the modules of the project that include a file, by
+-- canonical paths, which reads the modules once a file none of them is is
+-- looked up.
+newIncluderReader :: ProjectRoot -> IO (FilePath -> IO [FilePath])
+newIncluderReader root = do
+  components <- either (const []) id <$> projectComponents root
+  directories <- sourceDirectories components
+  includers <- once (includersIn root =<< filesOfComponents root components)
+  pure $ \file ->
+    if any
+      (`admits` takeFileName file)
+      (Map.lookup (takeDirectory file) directories)
+      then pure []
+      else Map.findWithDefault [] file <$> includers
+
+-- | Every Haskell file in the project that some of the modules include and
+-- that is none of them, with the modules that include it.
+--
+-- A file is looked for where cpp looks first, next to the module.
+includersIn ::
+  -- | The project.
+  ProjectRoot ->
+  -- | The modules, by canonical paths.
+  [FilePath] ->
+  IO (Map FilePath [FilePath])
+includersIn root modules = do
+  found <- traverse includedBy modules
+  pure $
+    Map.fromListWith
+      (flip (<>))
+      [ (file, [m])
+      | (m, files) <- zip modules found,
+        file <- files,
+        Set.notMember file declared,
+        isJust (pathUnder (prPath root) file)
+      ]
+  where
+    declared = Set.fromList modules
+    includedBy m =
+      readUtf8File m >>= \case
+        Nothing -> pure []
+        Just text ->
+          fmap fst . catMaybes
+            <$> traverse (nextTo m) (mapMaybe includedName (includes text))
 
 -- | Every component of the project.
 projectComponents :: ProjectRoot -> IO (Either ProjectProblem [Component])
@@ -321,14 +376,7 @@ spellTarget = \case
 -- the ones the project's @.tiliaignore@ files exclude.
 filesOfComponents :: ProjectRoot -> [Component] -> IO [FilePath]
 filesOfComponents root components = do
-  directories <-
-    Map.fromListWith (<>)
-      <$> sequence
-        [ (,wanted) <$> quietly d (canonicalizePath d)
-        | c <- components,
-          (written, wanted) <- Map.toList (componentSources c),
-          let d = joined (componentRoot c) written
-        ]
+  directories <- sourceDirectories components
   candidates <- concat <$> traverse present (Map.toList directories)
   sort <$> withoutIgnored (prPath root) candidates
   where
@@ -337,6 +385,18 @@ filesOfComponents root components = do
       filterM
         (quietly False . doesFileExist)
         [joined directory entry | entry <- entries, admits wanted entry]
+
+-- | The directories a set of components may hold files in, by canonical
+-- paths, with what each may hold.
+sourceDirectories :: [Component] -> IO (Map FilePath Wanted)
+sourceDirectories components =
+  Map.fromListWith (<>)
+    <$> sequence
+      [ (,wanted) <$> quietly d (canonicalizePath d)
+      | c <- components,
+        (written, wanted) <- Map.toList (componentSources c),
+        let d = joined (componentRoot c) written
+      ]
 
 -- | The @.cabal@ files the project is made of, or why there are none: which
 -- of its configuration files does not parse, or that they name none.
