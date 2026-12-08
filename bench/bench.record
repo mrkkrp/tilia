@@ -75,7 +75,7 @@ format       113129136     207054257  recursion-schemes-5.2.3/src/Data/Functor/F
 format       152375304     290245487  servant-server-0.20.3.0/src/Servant/Server/Internal.hs
 format       151722856     286989397  swagger2-2.9.1/src/Data/Swagger/Internal.hs
 format       589399240    1117574538  synthetic/comments
-format       153619304     360742953  synthetic/conditionals
+format       141466320     317280394  synthetic/conditionals
 format        95654472     196124031  synthetic/imports
 format        20935584      55315667  synthetic/long-line
 format       103805288     233063604  synthetic/nesting
