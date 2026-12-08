@@ -58,6 +58,7 @@ module Tilia.Fixity
     operatorSpelling,
     spellUnreadIn,
     spellDisagreement,
+    describeUnknown,
 
     -- * Module summaries
     ModuleSummary (..),
@@ -100,8 +101,8 @@ import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 import Tilia.Gathered (Gathered (..))
 import Tilia.Span (Span, covers)
 import Tilia.Span.Ghc (spanOf)
-import Tilia.Terminal.Palette (Color (Place), Coloration, paint)
-import Tilia.Utils (collected, spellList, tshow)
+import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
+import Tilia.Utils (spellList, tshow)
 
 ----------------------------------------------------------------------------
 -- Fixities
@@ -1167,6 +1168,41 @@ spellDisagreement coloration offers =
       spellFixity fixity
         <> " in "
         <> spellList (fmap (paint coloration Place) ms)
+
+-- | Say why the fixities of these operators could not be determined.
+describeUnknown ::
+  -- | Whether there is anybody there to see color.
+  Coloration ->
+  -- | The operators, as 'unknownOperators' gives them.
+  [((Maybe Text, OpName), Unknown)] ->
+  Text
+describeUnknown coloration =
+  T.intercalate ", and " . fmap saying . collected . fmap named
+  where
+    named ((qualifier, op), why) =
+      (why, paint coloration Operator (operatorSpelling qualifier op))
+    saying (why, ops) =
+      (if single then "the fixity of " else "the fixities of ")
+        <> spellList ops
+        <> " "
+        <> because
+      where
+        single = length ops == 1
+        because = case why of
+          NotRead missing ->
+            "may be declared in " <> spellUnreadIn coloration missing
+          Ambiguous offers ->
+            (if single then "is " else "are ")
+              <> spellDisagreement coloration offers
+
+-- | Collect the values filed under equal keys, keys in the order they first
+-- appear.
+collected :: Eq k => [(k, v)] -> [(k, [v])]
+collected = foldl put []
+  where
+    put seen (k, v) = case break ((== k) . fst) seen of
+      (before, (_, vs) : after) -> before <> [(k, vs <> [v])] <> after
+      _ -> seen <> [(k, [v])]
 
 ----------------------------------------------------------------------------
 -- Module summaries

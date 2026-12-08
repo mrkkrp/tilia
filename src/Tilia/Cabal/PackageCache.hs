@@ -36,7 +36,7 @@ import System.FilePath ((</>))
 import System.Info qualified
 
 import Tilia.Cabal.Project (projectConfigFiles)
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback)
 
 -- | Where @cabal@ keeps the package sources it downloads for the project in
 -- the directory given, one directory per repository it downloads from: where
@@ -54,10 +54,10 @@ packageCacheRoot projectDir = do
 -- | The fields of the user's configuration of @cabal@, none where it has
 -- none or it does not parse.
 userConfiguration :: IO [Field Position]
-userConfiguration = quietly [] $ do
+userConfiguration = withFallback [] $ do
   given <- lookupEnv "CABAL_CONFIG"
   cabalDir <- lookupEnv "CABAL_DIR"
-  xdg <- quietly Nothing (Just <$> getXdgDirectory XdgConfig "cabal")
+  xdg <- withFallback Nothing (Just <$> getXdgDirectory XdgConfig "cabal")
   appData <- getAppUserDataDirectory "cabal"
   let places = case (given, cabalDir) of
         (Just file, _) -> [file]
@@ -78,7 +78,7 @@ guessedPackageCacheRoot =
       pure (fromMaybe (NE.head places) (listToMaybe found))
   where
     holdsAnIndex dir =
-      quietly False $
+      withFallback False $
         doesFileExist (dir </> hackageDir </> indexArchiveFile)
 
 -- | Every directory @cabal@ could be keeping a package cache in, the
@@ -86,7 +86,7 @@ guessedPackageCacheRoot =
 cabalDirs :: IO (NonEmpty FilePath)
 cabalDirs = do
   appData <- getAppUserDataDirectory "cabal"
-  xdg <- quietly Nothing (Just <$> getXdgDirectory XdgCache "cabal")
+  xdg <- withFallback Nothing (Just <$> getXdgDirectory XdgCache "cabal")
   pure . fmap (</> packageCacheDir) $ case xdg of
     Just dir | not onWindows -> dir :| [appData]
     Just dir -> appData :| [dir]

@@ -44,7 +44,7 @@ import Tilia.Parser (ParseError (..))
 import Tilia.Pragma (Defaults)
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
 import Tilia.Span (spanStartColumn, spanStartLine)
-import Tilia.Span.Ghc (spanOfSrcSpan)
+import Tilia.Span.Ghc (spanOf)
 import Tilia.Terminal.Palette
   ( Color (Meta),
     Coloration (Plain),
@@ -680,7 +680,7 @@ checkPure coloration package source expected checked unchecked =
 parseProblem :: ParseError -> Text
 parseProblem problem = at <> peProblem problem
   where
-    at = case spanOfSrcSpan (peSpan problem) of
+    at = case spanOf (peSpan problem) of
       Nothing -> T.empty
       Just s ->
         T.pack (show (spanStartLine s))

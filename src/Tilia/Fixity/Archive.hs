@@ -36,7 +36,7 @@ import System.FilePath.Posix qualified as Posix
 import Tilia.Cabal.Package (packageSourceDirs)
 import Tilia.Cpp.Directives (withIncluded)
 import Tilia.Fixity.Cabal (entryPosixPath, ownCabalFile)
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback)
 
 -- | What a tarball holds that a module could be read out of.
 data Archive = Archive
@@ -53,7 +53,7 @@ instance NFData Archive
 
 -- | Read a tarball, keeping what a module could be read out of.
 readArchive :: FilePath -> IO (Maybe Archive)
-readArchive tarball = quietly Nothing $ do
+readArchive tarball = withFallback Nothing $ do
   bytes <- BL.readFile tarball
   Just
     <$> evaluate (force (sweep Nothing [] (Tar.read (GZip.decompress bytes))))

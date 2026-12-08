@@ -62,7 +62,7 @@ import Tilia.Cabal.Target
   )
 import Tilia.Pragma (Defaults)
 import Tilia.TestUtils (haskellFilesIn)
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback)
 
 ----------------------------------------------------------------------------
 -- Corpora
@@ -795,7 +795,7 @@ download (url, query) dest =
 unpackTo :: FilePath -> FilePath -> IO (Either Text ())
 unpackTo archive dest = do
   removePathForcibly staging
-  outcome <- quietly (Left "could not unpack") $ do
+  outcome <- withFallback (Left "could not unpack") $ do
     bytes <- BL.readFile archive
     Tar.foldEntries
       write

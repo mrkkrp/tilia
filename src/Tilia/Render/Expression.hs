@@ -481,7 +481,8 @@ fieldBind ctx label HsFieldBind{..}
           <> attach placement (hsExpr ctx hfbRHS)
   where
     placement
-      | sameLine (spanOf hfbLHS) (spanOf hfbRHS) = exprHangs ctx (unLoc hfbRHS)
+      | followsOnLine (spanOf hfbLHS) (spanOf hfbRHS) =
+          exprHangs ctx (unLoc hfbRHS)
       | otherwise = Normal
 
 -- | One field name written after a dot.
@@ -782,7 +783,7 @@ stmtBody ctx site mkBody = \case
     where
       bound = bodyIn mkBody (siteBracing site) f
       placement
-        | sameLine (spanOf p) (spanOf f) = bodyPlacement bound
+        | followsOnLine (spanOf p) (spanOf f) = bodyPlacement bound
         | otherwise = Normal
   LetStmt _ binds ->
     txt "let" <> space <> align (localBinds ctx (siteBracing site) binds)
@@ -1015,7 +1016,7 @@ ifThenElse ctx bodyOf AnnsIf{aiIf, aiThen, aiElse} condition thenBody elseBody =
             (keywordSpan <> spanOf body)
             (attach placement (printBody (bodyOf body)))
       where
-        keywordSpan = spanOfSrcSpan written
+        keywordSpan = spanOf written
         placement = bodyPlacement (bodyOf body)
 
 -- | A @let@ expression or command, with @in@ ending its line where it is
@@ -1047,7 +1048,7 @@ letIn ctx bodyOf nested (letToken, inToken) binds body =
       <> (if chained then break else space)
       <> align (printBody (bodyOf body))
   where
-    chained = nested && not (sameLine (spanOf inToken) (spanOf body))
+    chained = nested && not (followsOnLine (spanOf inToken) (spanOf body))
     separator = if chained then space else variant space (newline <> txt " ")
     written s d = if chained then fence s d else d
 
@@ -1088,12 +1089,12 @@ localBinds ctx bracing = \case
           <> attach placement (hsExpr ctx e)
       where
         placement
-          | sameLine (spanOf n) (spanOf e) = exprHangs ctx (unLoc e)
+          | followsOnLine (spanOf n) (spanOf e) = exprHangs ctx (unLoc e)
           | otherwise = Normal
     anchored ann d = case ann of
       EpAnn{anns = AnnList{al_anchor, al_brackets}}
         | not (isZeroWidthSpan (locA al_anchor)) ->
-            let held = spanOfSrcSpan (locA al_anchor)
+            let held = spanOf al_anchor
              in maybe id located (held <> bracketsSpan al_brackets) $
                   layoutFrom ctx held d
       _ -> d
@@ -1107,12 +1108,12 @@ equations = \case
 
 -- | Where a @do@ or @mdo@ was written.
 doKeywordSpan :: AnnList EpaLocation -> Maybe Span
-doKeywordSpan = spanOfSrcSpan . locA . al_rest
+doKeywordSpan = spanOf . al_rest
 
 -- | Where the @where@ keyword of a group of local bindings was.
 whereKeywordSpan :: HsLocalBinds GhcPs -> Maybe Span
 whereKeywordSpan =
-  spanOfSrcSpan . \case
+  spanOf . \case
     HsValBinds EpAnn{anns = AnnList{al_rest}} _ -> locA al_rest
     HsIPBinds EpAnn{anns = AnnList{al_rest}} _ -> locA al_rest
     EmptyLocalBinds _ -> noSrcSpan
@@ -1476,7 +1477,7 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
     placement = case endOfPats of
       Just spn
         | any (longGuard . unLoc) grhssGRHSs
-            || not (sameLine (Just spn) rhsSpan) ->
+            || not (followsOnLine (Just spn) rhsSpan) ->
             Normal
       _ -> blockPlacement (bodyIn mkBody bracing) grhssGRHSs
     longGuard grhs = case guardsOf grhs of
@@ -1586,7 +1587,7 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
       EqualsSign -> "="
       RightArrow -> "->"
     placement
-      | sameLine separatorSpan (spanOf body) =
+      | followsOnLine separatorSpan (spanOf body) =
           bodyPlacement bound
       | otherwise = Normal
     separatorSpan = either spanOf spanOf ga_sep

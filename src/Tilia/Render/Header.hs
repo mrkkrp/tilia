@@ -564,7 +564,7 @@ importDecl ctx ImportDecl{..} =
             Exactly -> mempty
             EverythingBut ->
               keywordAt (spanOf (fst (al_rest (anns listLoc)))) "hiding"
-          listSpan = spanOfSrcSpan (locA listLoc)
+          listSpan = spanOf listLoc
           parensSpan = bracketsSpan (al_brackets (anns listLoc)) <|> listSpan
        in layoutFrom ctx parensSpan $
             hidden

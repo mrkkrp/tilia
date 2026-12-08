@@ -25,7 +25,7 @@ import System.Directory (doesDirectoryExist, findExecutable)
 import System.FilePath ((</>))
 
 import Tilia.Process (readProgramOutput)
-import Tilia.Utils (blocksOf, fieldWords, looksLikeModule, quietly)
+import Tilia.Utils (blocksOf, withFallback)
 
 -- | An installed package.
 data InstalledPackage = InstalledPackage
@@ -69,7 +69,7 @@ data Installed = Installed
 -- whether the answer still holds.
 readInstalledPackages :: IO Installed
 readInstalledPackages =
-  quietly (Installed [] []) $
+  withFallback (Installed [] []) $
     readProgramOutput "ghc-pkg" ["dump", "--global", "--user"] >>= \case
       Nothing -> pure (Installed [] [])
       Just out -> do
@@ -84,7 +84,7 @@ readInstalledPackages =
 -- | What distinguishes one compiler environment from another.
 compilerIdentity :: IO Text
 compilerIdentity =
-  quietly "" (maybe "" T.pack <$> findExecutable "ghc-pkg")
+  withFallback "" (maybe "" T.pack <$> findExecutable "ghc-pkg")
 
 -- | The databases a set of records came out of.
 databasesIn :: [Map.Map Text Text] -> [FilePath]
@@ -146,6 +146,9 @@ moduleNames = go . fieldWords
       (m : rest) | looksLikeModule m -> m : go rest
       (_ : rest) -> go rest
       [] -> []
+    looksLikeModule m = case T.uncons m of
+      Just (c, _) -> c `elem` ['A' .. 'Z'] && not (T.any (== ':') m)
+      Nothing -> False
 
 -- | The modules an @exposed-modules@ field names that another package
 -- holds, each with its name there.
@@ -157,6 +160,10 @@ reexportedModules = go . fieldWords
         (m, T.takeWhileEnd (/= ':') original) : go rest
       (_ : rest) -> go rest
       [] -> []
+
+-- | The words of a field's value, which whitespace and commas separate.
+fieldWords :: Text -> [Text]
+fieldWords = filter (not . T.null) . concatMap (T.split (== ',')) . T.words
 
 -- | Split a record into its fields.
 parseFields :: Text -> Map.Map Text Text

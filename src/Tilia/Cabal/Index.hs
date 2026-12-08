@@ -40,7 +40,7 @@ import System.IO (Handle, IOMode (ReadMode), hFileSize, withBinaryFile)
 
 import Tilia.Cabal.PackageCache (indexArchiveFile)
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback)
 
 -- | A repository's index: the archive @cabal@ keeps it in, and where each
 -- file is in the archive.
@@ -57,9 +57,9 @@ data PackageIndex = PackageIndex
 -- The table of entries hackage-security keeps beside the archive saves
 -- reading the archive through; whatever was appended after it is read.
 readPackageIndex :: FilePath -> IO (Maybe PackageIndex)
-readPackageIndex repo = quietly Nothing $ do
+readPackageIndex repo = withFallback Nothing $ do
   table <-
-    quietly Nothing $
+    withFallback Nothing $
       fmap fst . Index.deserialise <$> BS.readFile (archive <> ".idx")
   entries <-
     withBinaryFile archive ReadMode $ \h -> extended (const (pure ())) h table
@@ -216,7 +216,7 @@ releasePath name version = T.unpack name <> "/" <> prettyShow version
 fileIn :: PackageIndex -> FilePath -> IO (Maybe BS.ByteString)
 fileIn index path = case Index.lookup (piEntries index) path of
   Just (TarFileEntry offset) ->
-    quietly Nothing . withBinaryFile (piArchive index) ReadMode $ \h -> do
+    withFallback Nothing . withBinaryFile (piArchive index) ReadMode $ \h -> do
       entry <- Index.hReadEntry h offset
       evaluate . force $ case Tar.entryContent entry of
         Tar.NormalFile bytes _ -> Just (BL.toStrict bytes)

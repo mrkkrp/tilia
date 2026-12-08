@@ -3,8 +3,8 @@ module Tilia.Span
   ( Span (..),
     mkSpan,
     isSingleLine,
-    sameLine,
-    meets,
+    followsOnLine,
+    intersects,
     covers,
     zeroWidth,
     startOf,
@@ -55,17 +55,17 @@ isSingleLine :: Span -> Bool
 isSingleLine s = spanStartLine s == spanEndLine s
 
 -- | Did the second thing begin on the line the first thing ended on?
-sameLine :: Maybe Span -> Maybe Span -> Bool
-sameLine (Just a) (Just b) = spanEndLine a == spanStartLine b
-sameLine _ _ = False
+followsOnLine :: Maybe Span -> Maybe Span -> Bool
+followsOnLine (Just a) (Just b) = spanEndLine a == spanStartLine b
+followsOnLine _ _ = False
 
 -- | Do the two cover any of the same input?
 --
 -- Touching counts: a span ending where the next begins shares that
 -- position, and the callers that ask this are asking whether the two are
 -- looking at one thing, not whether either strictly contains the other.
-meets :: Span -> Span -> Bool
-meets a b = startPoint a <= endPoint b && startPoint b <= endPoint a
+intersects :: Span -> Span -> Bool
+intersects a b = startPoint a <= endPoint b && startPoint b <= endPoint a
 
 -- | Does the first cover all of the second?
 covers :: Span -> Span -> Bool
@@ -77,15 +77,11 @@ zeroWidth s = startPoint s == endPoint s
 
 -- | A zero-width span at the start of the given one.
 startOf :: Span -> Span
-startOf s = at (spanStartLine s, spanStartColumn s)
+startOf s = mkSpan (startPoint s) (startPoint s)
 
 -- | A zero-width span at the end of the given one.
 endOf :: Span -> Span
-endOf s = at (spanEndLine s, spanEndColumn s)
-
--- | A zero-width span at the given position.
-at :: (Int, Int) -> Span
-at position = mkSpan position position
+endOf s = mkSpan (endPoint s) (endPoint s)
 
 -- | Where a span begins, as a position two of them may be compared by.
 startPoint :: Span -> (Int, Int)

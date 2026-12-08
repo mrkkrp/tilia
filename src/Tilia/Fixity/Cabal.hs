@@ -26,14 +26,14 @@ import Tilia.Cabal.Package
   ( declaredModuleNames,
     parsePackageDescription,
   )
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback)
 
 -- | The modules a package holds, read from the @.cabal@ file in its
 -- source tarball.
 --
 -- 'Nothing' if the tarball cannot be read or holds no @.cabal@ file.
 packageModules :: FilePath -> IO (Maybe [Text])
-packageModules tarball = quietly Nothing $ do
+packageModules tarball = withFallback Nothing $ do
   bytes <- BL.readFile tarball
   evaluate . force . fmap declaredModuleNames $
     cabalFileInArchive (Tar.read (GZip.decompress bytes))

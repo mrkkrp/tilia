@@ -11,7 +11,7 @@ where
 import Data.Text (Text)
 import Data.Text qualified as T
 
--- | The two ways a line can end.
+-- | Newline styles.
 data NewlineStyle
   = -- | @\\n@, as everything but Windows writes them.
     Lf
@@ -19,7 +19,7 @@ data NewlineStyle
     CrLf
   deriving (Eq, Show)
 
--- | Which of the two a text is written with, by the first ending in it.
+-- | Determine the newline style of given 'Text', by the first ending in it.
 getNewlineStyle :: Text -> NewlineStyle
 getNewlineStyle t = case T.breakOn "\n" t of
   (before, rest)

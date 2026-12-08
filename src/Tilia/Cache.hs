@@ -34,7 +34,7 @@ import System.Directory
 import System.FilePath (joinPath, takeDirectory, takeFileName, (</>))
 import System.IO (hClose, openBinaryTempFile)
 
-import Tilia.Utils (quietly, readUtf8File)
+import Tilia.Utils (readUtf8File, withFallback)
 
 -- | Whether a cache is kept together with a 'PlanToken'.
 data WithPlanToken = WithPlanToken | WithoutPlanToken
@@ -79,7 +79,7 @@ openCacheWithPlanToken use token =
 cacheRoot :: Choice "useCache" -> IO (Maybe FilePath)
 cacheRoot use
   | isFalse use = pure Nothing
-  | otherwise = quietly Nothing $ do
+  | otherwise = withFallback Nothing $ do
       root <- (</> cacheVersion) <$> getXdgDirectory XdgCache "tilia"
       createDirectoryIfMissing True root
       pure (Just root)
@@ -131,7 +131,7 @@ writeCacheFile ::
   IO ()
 writeCacheFile cache segments contents = case at cache segments of
   Nothing -> pure ()
-  Just file -> quietly () $ do
+  Just file -> withFallback () $ do
     let directory = takeDirectory file
     createDirectoryIfMissing True directory
     bracketOnError

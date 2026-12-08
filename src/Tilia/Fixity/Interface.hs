@@ -34,7 +34,7 @@ import Tilia.Fixity.HiFile
     decodeHiFile,
   )
 import Tilia.Process (readProgramOutput)
-import Tilia.Utils (blocksOf, quietly)
+import Tilia.Utils (blocksOf, withFallback)
 
 -- | What an interface says about the operators a module offers.
 data Interface = Interface
@@ -65,7 +65,7 @@ readInterface ::
   FilePath ->
   IO (Maybe Interface)
 readInterface modName path =
-  quietly Nothing $
+  withFallback Nothing $
     decodeHiFile <$> BS.readFile path >>= \case
       Right hi -> pure (either (const Nothing) Just (fromHiFile modName hi))
       Left _ -> (parseInterface modName =<<) <$> showIface path

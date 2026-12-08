@@ -91,6 +91,7 @@ import Tilia.Source.Lines
     linesOf,
     opaqueKeywords,
     opensGroup,
+    opensLineComment,
   )
 import Tilia.Span
   ( Span,
@@ -98,7 +99,7 @@ import Tilia.Span
     spanEndLine,
     spanStartLine,
   )
-import Tilia.Utils (opensLineComment, tshow)
+import Tilia.Utils (tshow)
 
 ----------------------------------------------------------------------------
 -- Reading a module

@@ -242,6 +242,7 @@ test-suite tests
     Tilia.FixitySpec
     Tilia.Gen
     Tilia.IgnoreSpec
+    Tilia.MemoSpec
     Tilia.NewlineSpec
     Tilia.PragmaSpec
     Tilia.ProcessSpec
@@ -251,8 +252,10 @@ test-suite tests
     Tilia.SettingsSpec
     Tilia.SpanSpec
     Tilia.Terminal.ProgressSpec
+    Tilia.TerminalSpec
     Tilia.TestConfig
     Tilia.TestUtils
+    Tilia.UtilsSpec
     Tilia.WithProjectPlan
 
   build-depends:

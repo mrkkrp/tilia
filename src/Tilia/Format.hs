@@ -81,10 +81,8 @@ import Tilia.Doc (printDoc)
 import Tilia.Equivalence (commentDifference, syntaxDifference)
 import Tilia.Fixity
   ( OpName,
-    Unknown (..),
-    operatorSpelling,
-    spellDisagreement,
-    spellUnreadIn,
+    Unknown,
+    describeUnknown,
     unknownOperators,
   )
 import Tilia.Fixity.Debug (FixityNotes, fixityNotes)
@@ -121,9 +119,9 @@ import Tilia.Settings
     settingsFile,
   )
 import Tilia.Source (Written (..), linesOf)
-import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
+import Tilia.Terminal.Palette (Color (Place), Coloration, paint)
 import Tilia.Terminal.Progress (ProgressCallbacks)
-import Tilia.Utils (collected, spellList, tshow)
+import Tilia.Utils (tshow)
 
 -- | Why a file could not be formatted.
 data FormatError
@@ -225,23 +223,7 @@ describeFormatError coloration = \case
     "will not format "
       <> file path
       <> ": "
-      <> T.intercalate ", and " (fmap saying (collected (fmap named unknown)))
-    where
-      named ((qualifier, op), why) =
-        (why, paint coloration Operator (operatorSpelling qualifier op))
-      saying (why, ops) =
-        (if single then "the fixity of " else "the fixities of ")
-          <> spellList ops
-          <> " "
-          <> because
-        where
-          single = length ops == 1
-          because = case why of
-            NotRead missing ->
-              "may be declared in " <> spellUnreadIn coloration missing
-            Ambiguous offers ->
-              (if single then "is " else "are ")
-                <> spellDisagreement coloration offers
+      <> describeUnknown coloration unknown
   Unreadable path why -> "cannot read " <> file path <> ": " <> why
   Unwritable path why -> "cannot write " <> file path <> ": " <> why
   NotEquivalent path why ->

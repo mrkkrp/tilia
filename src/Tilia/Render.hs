@@ -22,7 +22,6 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Hs (HsModule (..), XModulePs (..))
 import GHC.Hs.Extension (GhcPs)
-import GHC.Types.SrcLoc (getLoc)
 
 import Tilia.Comments
   ( Comment (..),
@@ -56,7 +55,7 @@ import Tilia.Render.Signature (sigDecl)
 import Tilia.Settings (Settings (..))
 import Tilia.Source (Lines, blankAt, comments, lineAt, sourceLines)
 import Tilia.Span
-import Tilia.Span.Ghc (spanOf, spanOfSrcSpan)
+import Tilia.Span.Ghc (spanOf)
 
 -- | Render a parsed module, comments and all.
 renderModule ::
@@ -210,7 +209,7 @@ heldOffModuleDoc hsMod haddocks pragmas cs
         lookup (startPoint s) [(startPoint (commentSpan h), h) | h <- haddocks]
       if bracketed c then Nothing else Just (spanEndLine s)
     moduleDoc = case hsmodExt hsMod of
-      XModulePs{hsmodHaddockModHeader = Just d} -> spanOfSrcSpan (getLoc d)
+      XModulePs{hsmodHaddockModHeader = Just d} -> spanOf d
       _ -> Nothing
     startOfModuleLine = spanStartLine <$> (spanOf =<< hsmodName hsMod)
 

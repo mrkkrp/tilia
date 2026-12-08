@@ -114,7 +114,7 @@ import Tilia.Pragma
     nameSwitch,
   )
 import Tilia.Process (readProgramOutput)
-import Tilia.Utils (pathUnder, quietly, readBytes, tshow)
+import Tilia.Utils (pathSegmentsUnder, readBytes, tshow, withFallback)
 
 -- | Why a file's extensions could not be settled.
 data PackageProblem
@@ -172,7 +172,7 @@ newPackageReader planned flags project = do
         pure $ case claiming file (concat (rights found)) of
           Just c -> Right (componentExtensions c)
           Nothing -> Left problem
-  pure $ \path -> quietly (Left NoPackageFile) $ do
+  pure $ \path -> withFallback (Left NoPackageFile) $ do
     file <- canonicalizePath path
     from <- startingDirectory file
     findCabalFile covering from >>= \case
@@ -222,7 +222,7 @@ claiming file components =
     covering c =
       [ (d, under)
       | d <- componentDirs c,
-        Just under@(_ : _) <- [pathUnder d file]
+        Just under@(_ : _) <- [pathSegmentsUnder d file]
       ]
 
 -- | Is a file, named relative to a source directory, one of the modules or
@@ -319,7 +319,7 @@ readPackageDescription ::
   FilePath ->
   IO (Either PackageProblem GenericPackageDescription)
 readPackageDescription cabalFile = do
-  modified <- quietly Nothing (Just <$> getModificationTime path)
+  modified <- withFallback Nothing (Just <$> getModificationTime path)
   Map.lookup path <$> readIORef descriptionsRead >>= \case
     Just (at, found) | Just at == modified -> pure found
     _ -> do
@@ -406,7 +406,7 @@ componentBranch ::
   ComponentSection ->
   IO ComponentBranch
 componentBranch root anywhere ComponentSection{..} = do
-  dirs <- traverse (quietlyCanonical . (root </>)) (sourceDirsOf sectionInfo)
+  dirs <- traverse (canonicalIfPresent . (root </>)) (sourceDirsOf sectionInfo)
   pure
     ComponentBranch
       { componentDirs = concat dirs,
@@ -423,8 +423,8 @@ componentBranch root anywhere ComponentSection{..} = do
       }
   where
     here = definedBy sectionInfo
-    quietlyCanonical d =
-      quietly [] $
+    canonicalIfPresent d =
+      withFallback [] $
         doesDirectoryExist d >>= \case
           True -> pure <$> canonicalizePath d
           False -> pure []

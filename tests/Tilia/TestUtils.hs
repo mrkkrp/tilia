@@ -7,6 +7,7 @@ module Tilia.TestUtils
   ( withEnvironment,
     withStreams,
     withFiles,
+    withBytes,
     withIndex,
     indexArchive,
     withOpsProject,
@@ -36,6 +37,7 @@ import Codec.Archive.Tar qualified as Tar
 import Codec.Archive.Tar.Entry qualified as Tar
 import Control.Exception (bracket)
 import Data.Bits (xor)
+import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as BL
 import Data.Char (ord)
 import Data.Choice (pattern Do)
@@ -97,7 +99,7 @@ import Tilia.Settings
     indentationColumns,
   )
 import Tilia.Source (comments)
-import Tilia.Utils (quietly, writeUtf8File)
+import Tilia.Utils (withFallback, writeUtf8File)
 
 -- | Run something with the given variables set, to empty values too, and the
 -- environment as it was afterwards however it turns out.
@@ -143,6 +145,15 @@ withFiles files act =
       createDirectoryIfMissing True (takeDirectory (root </> path))
       writeUtf8File (root </> path) text
     act root
+
+-- | Run something on a file holding exactly these bytes, in a new temporary
+-- directory of its own.
+withBytes :: BS.ByteString -> (FilePath -> IO a) -> IO a
+withBytes contents act =
+  withSystemTempDirectory "tilia" $ \directory -> do
+    let path = directory </> "A.hs"
+    BS.writeFile path contents
+    act path
 
 -- | Run something on a repository's directory holding an index of the files
 -- given, in the order given, with no table of its entries beside it.
@@ -297,7 +308,7 @@ haskellFilesIn path = do
   if not isDir
     then pure [path | any (`isSuffixOf` path) sourceExtensions]
     else do
-      entries <- sort <$> quietly [] (listDirectory path)
+      entries <- sort <$> withFallback [] (listDirectory path)
       concat <$> traverse (haskellFilesIn . (path </>)) entries
 
 -- | Every comment in a module.
