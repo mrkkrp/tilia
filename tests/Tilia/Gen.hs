@@ -30,19 +30,21 @@ instance Arbitrary AnySpan where
   arbitrary = AnySpan <$> genSpan
   shrink (AnySpan s) = AnySpan <$> shrinkSpan s
 
+-- | A span that does not end before it starts.
 genSpan :: Gen Span
 genSpan = do
   l0 <- choose (1, 20)
   n <- choose (0, 5)
   c0 <- choose (1, 40)
-  c1 <- choose (1, 80)
+  c1 <- choose (if n == 0 then c0 else 1, 80)
   pure (mkSpan (l0, c0) (l0 + n, c1))
 
+-- | A span over several lines cut down to its first line.
 shrinkSpan :: Span -> [Span]
 shrinkSpan s =
   [ mkSpan
       (spanStartLine s, spanStartColumn s)
-      (spanStartLine s, spanEndColumn s)
+      (spanStartLine s, max (spanStartColumn s) (spanEndColumn s))
   | spanStartLine s /= spanEndLine s
   ]
 

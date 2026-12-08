@@ -39,9 +39,8 @@ import Data.Text qualified as T
 
 import Tilia.Comments (continuesHaddock, holdsOff, isDivider, opensHaddock)
 import Tilia.Settings (Settings (..), indentationColumns)
-import Tilia.Source.Lines (endsInBackslash)
+import Tilia.Source.Lines (commentDepthAfter, endsInBackslash, opensLineComment)
 import Tilia.Span (Span)
-import Tilia.Utils (commentsOnly, opensLineComment)
 
 ----------------------------------------------------------------------------
 -- Documents
@@ -1350,7 +1349,7 @@ remarksCarriedOn = \case
       not (linePinned c)
         && lineIndent c > column
         && maybe False plain (commentOpening (lineBody c))
-        && isJust (commentsOnly 0 (lineBody c))
+        && isJust (commentDepthAfter 0 (lineBody c))
     plain =
       maybe True ((`notElem` ['|', '^', '*', '$']) . fst)
         . T.uncons

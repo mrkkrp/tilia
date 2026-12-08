@@ -24,7 +24,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Hs
 import GHC.LanguageExtensions.Type (Extension (Cpp))
-import GHC.Types.SrcLoc (GenLocated (..), getLoc, unLoc)
+import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 import Prelude hiding (break)
 
 import Tilia.Comments
@@ -75,7 +75,7 @@ haddockInline :: Ctx -> DocStyle -> LHsDoc GhcPs -> Doc
 haddockInline ctx style doc
   | isSelfClosing = body <> break
   | otherwise =
-      maybe id commentEndingTheLine (spanOfSrcSpan (getLoc doc)) body <> newline
+      maybe id commentEndingTheLine (spanOf doc) body <> newline
   where
     (body, isSelfClosing) = docBody ctx style doc
 
@@ -95,7 +95,7 @@ docBody ::
 docBody ctx style doc@(L l str)
   | all isSpace text,
     any (/= '\n') text,
-    Just c <- writtenHaddock ctx (spanOfSrcSpan l),
+    Just c <- writtenHaddock ctx (spanOf l),
     not (bracketed c || singleLine c) =
       ( writtenAt . sepBy newline . fmap (commentText margin) $
           asOrdinary (sourceLines (ctxSource ctx)) c,
@@ -103,7 +103,7 @@ docBody ctx style doc@(L l str)
       )
   | otherwise = case reusableText ctx style doc of
       Just c ->
-        ( maybe id located (spanOfSrcSpan l) (commentText margin c),
+        ( maybe id located (spanOf l) (commentText margin c),
           selfClosing c
         )
       _
@@ -116,7 +116,7 @@ docBody ctx style doc@(L l str)
     directive n =
       extensionOn ctx Cpp
         && directiveWrittenOnLine n (sourceLines (ctxSource ctx))
-    writtenAt = fence (spanOfSrcSpan l)
+    writtenAt = fence (spanOf l)
     emptyBlock = txt (blockOpener style) <> space <> txt "-}"
     rebuilt =
       sepBy newline (zipWith line' (True : repeat False) written')
@@ -126,7 +126,7 @@ docBody ctx style doc@(L l str)
       Nothing -> 0
       Just c ->
         length (takeWhile isBlankLine (reverse (NE.toList (commentBody c))))
-    writtenComment = writtenHaddock ctx (spanOfSrcSpan l)
+    writtenComment = writtenHaddock ctx (spanOf l)
     isBlankLine t =
       T.null (T.strip (fromMaybe t (T.stripPrefix "--" (T.strip t))))
     line' isFirst t
@@ -163,7 +163,7 @@ blockOpener = \case
 -- | Did the author write this Haddock as a block comment?
 writtenAsBlock :: Ctx -> LHsDoc GhcPs -> Bool
 writtenAsBlock ctx doc =
-  maybe False bracketed (writtenHaddock ctx (spanOfSrcSpan (getLoc doc)))
+  maybe False bracketed (writtenHaddock ctx (spanOf doc))
 
 -- | The anchor of a named documentation chunk.
 docSectionName :: String -> Text
@@ -177,7 +177,7 @@ docSectionName n = "-- $" <> T.pack n
 -- loses.
 reusableText :: Ctx -> DocStyle -> LHsDoc GhcPs -> Maybe Comment
 reusableText ctx style doc = do
-  c <- writtenHaddock ctx (spanOfSrcSpan (getLoc doc))
+  c <- writtenHaddock ctx (spanOf doc)
   if openedInStyle style (NE.head (commentBody c)) && not onlySpaces
     then Just c
     else Nothing
@@ -231,7 +231,7 @@ printsWholeLineDocs ctx under x = case docsIn x of
 -- | The spans of every Haddock in a module.
 haddockSpans :: Gathered -> [Span]
 haddockSpans found =
-  mapMaybe (spanOfSrcSpan . getLoc) (gatheredDocs found)
+  mapMaybe spanOf (gatheredDocs found)
     <> namedSections (gatheredEntries found)
 
 -- | Every Haddock in a fragment.
@@ -244,7 +244,7 @@ namedSections :: [LIE GhcPs] -> [Span]
 namedSections = mapMaybe anchorSpan
   where
     anchorSpan l = case unLoc l of
-      IEDocNamed{} -> spanOfSrcSpan (getHasLoc (getLoc l))
+      IEDocNamed{} -> spanOf l
       _ -> Nothing
 
 -- | Every doc string in a fragment, even one no 'LHsDoc' holds.

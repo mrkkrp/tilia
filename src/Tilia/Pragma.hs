@@ -40,7 +40,8 @@ import GHC.Parser.Header (toArgs)
 import GHC.Types.SrcLoc (mkRealSrcLoc, unLoc)
 
 import Tilia.Cpp.Macros (Macros)
-import Tilia.Utils (opensLineComment, tshow)
+import Tilia.Source.Lines (opensLineComment)
+import Tilia.Utils (tshow)
 
 -- | A compiler pragma, which is written as a block comment but is not one.
 --

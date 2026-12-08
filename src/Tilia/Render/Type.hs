@@ -814,4 +814,4 @@ typeArgument ctx = \case
 
 -- | Where an argument was.
 typeArgSpan :: LHsTypeArg GhcPs -> Maybe Span
-typeArgSpan = spanOfSrcSpan . lhsTypeArgSrcSpan
+typeArgSpan = spanOf . lhsTypeArgSrcSpan

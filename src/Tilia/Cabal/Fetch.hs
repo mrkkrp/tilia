@@ -60,7 +60,7 @@ import Tilia.Cabal.PackageCache (indexArchiveFile)
 import Tilia.Cabal.Plan
 import Tilia.Cache (openCache)
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
-import Tilia.Utils (inParallel, quietly, sha256OfFile)
+import Tilia.Utils (inParallel, sha256OfFile, withFallback)
 
 -- | Download the index of Hackage into a repository's directory of the
 -- package cache where it holds none, as @cabal update@ does, unpacked and
@@ -76,7 +76,7 @@ fetchIndex ::
   ProgressCallbacks ->
   IO ()
 fetchIndex repo progress =
-  whereAbsent . quietly () $ do
+  whereAbsent . withFallback () $ do
     createDirectoryIfMissing True repo
     withBinaryFile (repo </> "hackage-security-lock") ReadWriteMode $ \lock ->
       bracket_
@@ -175,7 +175,7 @@ fetchTarball p tarball =
   try get >>= \case
     Left (_ :: HttpException) -> pure False
     Right bytes ->
-      quietly False $
+      withFallback False $
         replacing tarball (`BL.hPut` bytes) $ \written -> do
           actual <- sha256OfFile written
           pure (all ((== actual) . T.toLower) (sourceHashOf p))

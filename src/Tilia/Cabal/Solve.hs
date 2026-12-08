@@ -88,7 +88,7 @@ import Tilia.Cache (openCache)
 import Tilia.Fixity.Cache (withCachedPlan)
 import Tilia.Fixity.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (ProgressCallbacks)
-import Tilia.Utils (inParallel, quietly, sha256Of, sha256OfFile, tshow)
+import Tilia.Utils (inParallel, sha256Of, sha256OfFile, tshow, withFallback)
 
 -- | Solve a plan for a project's packages that holds every package any
 -- branch of their components depends on.
@@ -142,11 +142,11 @@ planStamp ::
   [FilePath] ->
   IO Text
 planStamp installed repo fields cabalFiles = do
-  index <- quietly "none" $ do
+  index <- withFallback "none" $ do
     size <- getFileSize archive
     time <- getModificationTime archive
     pure (T.unwords [T.pack archive, tshow size, tshow time])
-  hashes <- traverse (quietly "" . sha256OfFile) cabalFiles
+  hashes <- traverse (withFallback "" . sha256OfFile) cabalFiles
   pure . sha256Of . T.unlines $
     [T.unwords [ipName p, ipVersion p, ipId p] | p <- installed]
       <> [index, tshow fields]
@@ -501,7 +501,7 @@ checkoutsIn ::
   -- | The project.
   FilePath ->
   IO [FilePath]
-checkoutsIn fields projectDir = quietly [] $ do
+checkoutsIn fields projectDir = withFallback [] $ do
   entries <- filter named . sort <$> listDirectory src
   concat <$> traverse (cabalFilesIn . (src </>)) entries
   where

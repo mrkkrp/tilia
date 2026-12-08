@@ -1,7 +1,7 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Ignore files written the way @.gitignore@ files are.
+-- | @.tiliaignore@ files.
 module Tilia.Ignore
   ( IgnoreFile,
     parseIgnoreFile,
@@ -11,6 +11,7 @@ module Tilia.Ignore
   )
 where
 
+import Control.Monad (guard)
 import Data.Char
   ( isAlpha,
     isAlphaNum,
@@ -24,17 +25,22 @@ import Data.Char
     isSymbol,
     isUpper,
   )
-import Data.List (inits, isPrefixOf, isSuffixOf, tails)
+import Data.List (inits, intercalate, isPrefixOf, isSuffixOf, tails)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe)
+import Data.Maybe (catMaybes, mapMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import System.Directory (canonicalizePath)
 import System.FilePath (joinPath, (</>))
 
-import Tilia.Utils (byteOrderMark, pathUnder, quietly, readUtf8File)
+import Tilia.Utils
+  ( byteOrderMark,
+    pathSegmentsUnder,
+    readUtf8File,
+    withFallback,
+  )
 
 -- | The patterns of one ignore file, in the order they are written.
 newtype IgnoreFile = IgnoreFile [Pattern]
@@ -97,16 +103,14 @@ parsePattern line0 = case trimmed line0 of
             '/' : rest -> rest
             _ -> stripped
       tokens <- tokenize relative
-      if null tokens
-        then Nothing
-        else
-          Just
-            Pattern
-              { patNegated = negated,
-                patDirectoryOnly = directoryOnly,
-                patAnchored = anchored,
-                patTokens = tokens
-              }
+      guard (not (null tokens))
+      pure
+        Pattern
+          { patNegated = negated,
+            patDirectoryOnly = directoryOnly,
+            patAnchored = anchored,
+            patTokens = tokens
+          }
 
 -- | A line without the spaces it ends in, except one escaped with @\\@.
 trimmed :: String -> String
@@ -180,10 +184,10 @@ posixClasses =
 
 -- | Whether a pattern matches a path, given relative to the directory of
 -- the ignore file the pattern is in, and whether that path is a directory.
-matches :: Pattern -> [String] -> Bool -> Bool
+matches :: Pattern -> [FilePath] -> Bool -> Bool
 matches p segments isDirectory
   | patDirectoryOnly p && not isDirectory = False
-  | patAnchored p = wildmatch (patTokens p) (joinSegments segments)
+  | patAnchored p = wildmatch (patTokens p) (intercalate "/" segments)
   | otherwise = case reverse segments of
       name : _ -> wildmatch (patTokens p) name
       [] -> False
@@ -217,37 +221,34 @@ wildmatch = \case
         "/" `isPrefixOf` skipped,
         "/" `isSuffixOf` skipped
       ]
-  Everything : _ -> \s -> "/" `isPrefixOf` s && length s > 1
+  Everything : _ -> \case
+    '/' : _ : _ -> True
+    _ -> False
   where
     splits s = zip (inits s) (tails s)
 
--- | A path's segments, joined with @/@.
-joinSegments :: [String] -> String
-joinSegments = \case
-  [] -> ""
-  s : ss -> s <> concatMap ('/' :) ss
-
--- | Whether a file is ignored, given its path as segments relative to the
--- project root and the ignore files found in the directories above it, each
--- by its directory's segments.
-isIgnored :: Map [String] IgnoreFile -> [String] -> Bool
+-- | Whether a file is ignored.
+isIgnored ::
+  -- | The ignore files found in the directories above it, each by its
+  -- directory's segments relative to the project root.
+  Map [FilePath] IgnoreFile ->
+  -- | The file, as segments relative to the project root.
+  [FilePath] ->
+  Bool
 isIgnored files path =
   any (\n -> excluded (take n path) True) [1 .. length path - 1]
     || excluded path False
   where
     excluded entry isDirectory =
-      case [ not (patNegated p)
-           | (n, IgnoreFile ps) <- applicable entry,
-             p <- ps,
-             matches p (drop n entry) isDirectory
-           ] of
-        [] -> False
-        verdicts -> last verdicts
-    applicable entry =
-      [ (n, file)
-      | n <- [0 .. length entry - 1],
-        Just file <- [Map.lookup (take n entry) files]
-      ]
+      last
+        ( False
+            : [ not (patNegated p)
+              | (directory, rest@(_ : _)) <- zip (inits entry) (tails entry),
+                Just (IgnoreFile ps) <- [Map.lookup directory files],
+                p <- ps,
+                matches p rest isDirectory
+              ]
+        )
 
 -- | Whether the @.tiliaignore@ files of a project ignore a file, which need
 -- not exist.
@@ -257,7 +258,7 @@ isIgnoredInProject ::
   -- | The file.
   FilePath ->
   IO Bool
-isIgnoredInProject root path = quietly False $ do
+isIgnoredInProject root path = withFallback False $ do
   file <- canonicalizePath path
   null <$> withoutIgnored root [file]
 
@@ -278,17 +279,23 @@ withoutIgnored root files = do
     ]
   where
     below =
-      Map.fromList [(file, b) | file <- files, Just b <- [pathUnder root file]]
+      Map.fromList
+        [(file, b) | file <- files, Just b <- [pathSegmentsUnder root file]]
 
 -- | The @.tiliaignore@ files in the project root and in every directory
 -- between it and the given files, each by its directory's segments relative
 -- to the root.
-ignoreFilesAbove :: FilePath -> [[FilePath]] -> IO (Map [FilePath] IgnoreFile)
+ignoreFilesAbove ::
+  -- | The project root.
+  FilePath ->
+  -- | The files, as segments relative to the project root.
+  [[FilePath]] ->
+  IO (Map [FilePath] IgnoreFile)
 ignoreFilesAbove root paths =
-  Map.fromList . concat <$> traverse read' (Set.toList directories)
+  Map.fromList . catMaybes <$> traverse read' (Set.toList directories)
   where
     directories =
       Set.fromList [take n path | path <- paths, n <- [0 .. length path - 1]]
     read' directory =
-      maybe [] (\text -> [(directory, parseIgnoreFile text)])
+      fmap ((directory,) . parseIgnoreFile)
         <$> readUtf8File (joinPath (root : directory) </> ".tiliaignore")

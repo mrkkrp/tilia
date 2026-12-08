@@ -31,7 +31,7 @@ import Tilia.Fixity
 import Tilia.Format (FormatError (..), formatErrorExitCode, refused)
 import Tilia.Parser (parseModule)
 import Tilia.Run
-import Tilia.Terminal (lineWidth, visibleLength, wrapTo)
+import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette
   ( Color (Bad),
     Coloration (..),
@@ -40,11 +40,12 @@ import Tilia.Terminal.Palette
   )
 import Tilia.TestUtils
   ( defaultParserConfig,
+    withBytes,
     withEnvironment,
     withFiles,
     withStreams,
   )
-import Tilia.Utils (inParallel)
+import Tilia.Utils (inParallel, readUtf8File')
 
 spec :: Spec
 spec = do
@@ -492,40 +493,6 @@ spec = do
           (withStreams terminal terminal getPalette)
           `shouldReturn` Palette Colors Colors
 
-  describe "breaking text to fit" $ do
-    it "keeps every line within the room given" $
-      fmap T.length (wrapTo 20 (T.replicate 40 "word "))
-        `shouldSatisfy` all (<= 20)
-
-    it "breaks at spaces and nowhere else" $
-      wrapTo 12 "one two three four" `shouldBe` ["one two", "three four"]
-
-    it "gives a word too long for the room a line of its own" $
-      wrapTo 8 "a supercalifragilistic b"
-        `shouldBe` ["a", "supercalifragilistic", "b"]
-
-    it "keeps a line break that was already there" $
-      wrapTo 40 "first thing\nsecond thing"
-        `shouldBe` ["first thing", "second thing"]
-
-    it "keeps a line indented as far as it is, and what it breaks into" $
-      wrapTo 12 "targets:\n  one two three"
-        `shouldBe` ["targets:", "  one two", "  three"]
-
-    it "has nothing to say about nothing" $
-      wrapTo 20 "" `shouldBe` []
-
-    it "measures what a reader will see, not what the text holds" $ do
-      visibleLength "abc" `shouldBe` 3
-      visibleLength "\ESC[31mabc\ESC[0m" `shouldBe` 3
-      visibleLength "\ESC[1m\ESC[36mab\ESC[0mc" `shouldBe` 3
-
-    it "breaks a colored line exactly where it breaks the bare one" $ do
-      let bare = "alpha beta gamma delta epsilon zeta eta theta"
-          lit = T.replace "gamma" "\ESC[36mgamma\ESC[0m" bare
-      fmap visibleLength (wrapTo 20 lit)
-        `shouldBe` fmap T.length (wrapTo 20 bare)
-
   describe "how wide anything gets" $ do
     let sprawling =
           [ ("some/quite/deeply/nested/directory/Module.hs", decline),
@@ -533,7 +500,7 @@ spec = do
           ]
     it "never prints a line wider than it allows itself" $
       fmap T.length (reportErr (inplaceReport (Palette Plain Plain) sprawling))
-        `shouldSatisfy` all (<= lineWidth)
+        `shouldSatisfy` all (<= outputWidth)
 
     it "does the same when the reason is enormous" $
       fmap
@@ -548,33 +515,11 @@ spec = do
                 ]
             )
         )
-        `shouldSatisfy` all (<= lineWidth)
+        `shouldSatisfy` all (<= outputWidth)
 
     it "wraps what it says when it gives up, too" $
       fmap T.length (noted Plain ("✗", Bad) (T.replicate 40 "and more words "))
-        `shouldSatisfy` all (<= lineWidth)
-
-  describe "reading a file" $ do
-    it "reads it as UTF-8" $
-      withBytes (T.encodeUtf8 "-- λ über ✓\n") $ \path ->
-        readAsUtf8 path `shouldReturn` Right "-- λ über ✓\n"
-
-    it "reads it as UTF-8 whatever the machine's locale is" $
-      withBytes (BS.pack [0xC3, 0xA9, 0x0A]) $ \path ->
-        readAsUtf8 path `shouldReturn` Right "é\n"
-
-    it "says so when it is not UTF-8 at all" $
-      withBytes (BS.pack [0x6D, 0xFF, 0xFE, 0x0A]) $ \path ->
-        readAsUtf8 path `shouldReturn` Left "it is not valid UTF-8"
-
-    it "says so when it is not there, without naming it again" $
-      withSystemTempDirectory "tilia-run" $ \directory ->
-        readAsUtf8 (directory </> "gone.hs")
-          `shouldReturn` Left "does not exist"
-
-    it "hands over the line endings it found, rather than the platform's" $
-      withBytes "module A where\r\n" $ \path ->
-        readAsUtf8 path `shouldReturn` Right "module A where\r\n"
+        `shouldSatisfy` all (<= outputWidth)
 
   describe "what would be written back" $ do
     it "is unchanged when the formatter gave back what was there" $
@@ -617,7 +562,7 @@ spec = do
 
     it "takes back exactly what it read, over a whole round trip" $
       withBytes (T.encodeUtf8 "-- ü\r\nmodule A where\r\n") $ \path -> do
-        Right asItIs <- readAsUtf8 path
+        Right asItIs <- readUtf8File' path
         _ <- writeBack (path, formattingOutcome asItIs "-- ü\nmodule B where\n")
         BS.readFile path
           `shouldReturn` T.encodeUtf8 "-- ü\r\nmodule B where\r\n"
@@ -685,14 +630,6 @@ otherFailure = Failed unclaimed
 -- | A file with the given contents, in a directory of its own.
 withSource :: Text -> (FilePath -> IO a) -> IO a
 withSource contents act = withFiles [("A.hs", contents)] (act . (</> "A.hs"))
-
--- | The same, for a file that has to hold exactly these bytes.
-withBytes :: BS.ByteString -> (FilePath -> IO a) -> IO a
-withBytes contents act =
-  withSystemTempDirectory "tilia-run" $ \directory -> do
-    let path = directory </> "A.hs"
-    BS.writeFile path contents
-    act path
 
 -- | What writing this outcome back would put in the file.
 written :: Outcome -> Maybe Text

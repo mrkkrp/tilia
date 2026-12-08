@@ -46,7 +46,7 @@ import Tilia.Fixity
     spellUnreadIn,
   )
 import Tilia.Parser (ParsedModule (..))
-import Tilia.Terminal (indent, wrappedUnder)
+import Tilia.Terminal (hangingIndent, indent)
 import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
 import Tilia.Utils (spellList, tshow)
 
@@ -205,7 +205,7 @@ aboutFile coloration notes =
       | otherwise = heading what : concatMap (entry . render) items
     heading what = indent 2 <> "· " <> what
 
-    entry = wrappedUnder 4 (indent 3 <> "· ")
+    entry = hangingIndent 4 (indent 3 <> "· ")
 
     fromImport i =
       named (noteModule i)

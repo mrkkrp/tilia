@@ -580,12 +580,12 @@ placeAt present written n body continuing = among []
       | otherwise = case break startsAfter (spine d) of
           (before, after)
             | (front, holder : back) <- splitAt (writtenLast before) before,
-              maybe False (>= n) (endOf holder) ->
+              maybe False (>= n) (lastLine holder) ->
                 mconcat (front <> [within ctx holder] <> back <> after)
             | (later, holder : rest) <- break holds after ->
                 mconcat (before <> later <> [within ctx holder] <> rest)
             | Just (printed, anchor, spacing) <- lastBounded before,
-              Just from <- endOf anchor,
+              Just from <- lastLine anchor,
               Just ls <- written ->
                 if any (`blankAt` ls) [from .. n - 1]
                   || not (all onlySpacing spacing)
@@ -621,7 +621,7 @@ placeAt present written n body continuing = among []
         else body
 
     writtenLast ds =
-      case [(from, i) | (i, Just from) <- zip [0 ..] (fmap startOf ds)] of
+      case [(from, i) | (i, Just from) <- zip [0 ..] (fmap firstLine ds)] of
         [] -> length ds
         starts -> snd (maximum starts)
 
@@ -631,7 +631,7 @@ placeAt present written n body continuing = among []
 
     startsAfter = \case
       DLocated s _ | spanStartColumn s == farRight -> spanStartLine s >= n
-      x -> maybe False (> n) (startOf x)
+      x -> maybe False (> n) (firstLine x)
 
     lastBounded ds = case break
       (maybe False (const True) . boundsOf)
@@ -645,8 +645,8 @@ placeAt present written n body continuing = among []
     leads = (== Just LeadingSeparator) . separatorSide
 
     unbounded = isNothing . boundsOf
-    startOf = fmap fst . boundsOf
-    endOf = fmap snd . boundsOf
+    firstLine = fmap fst . boundsOf
+    lastLine = fmap snd . boundsOf
 
 -- | Which alternative of which choice, from the outside in: the
 -- configurations a place in a document is printed in.

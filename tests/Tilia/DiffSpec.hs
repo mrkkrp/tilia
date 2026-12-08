@@ -92,7 +92,30 @@ spec = do
           "\n"
           ["--- x", "+++ y", "@@ -1,2 +0,0 @@", "-", "-"]
 
-    it "keeps changes far apart in hunks of their own" $
+    it "joins changes close enough to share the lines around them" $
+      diff Plain ("x", "y") far (T.replace "i" "I" (T.replace "b" "B" far))
+        `shouldBe` T.intercalate
+          "\n"
+          [ "--- x",
+            "+++ y",
+            "@@ -1,12 +1,12 @@",
+            " a",
+            "-b",
+            "+B",
+            " c",
+            " d",
+            " e",
+            " f",
+            " g",
+            " h",
+            "-i",
+            "+I",
+            " j",
+            " k",
+            " l"
+          ]
+
+    it "keeps changes with seven lines between them in hunks of their own" $
       length
         ( filter
             (T.isPrefixOf "@@")
@@ -101,11 +124,38 @@ spec = do
                     Plain
                     ("x", "y")
                     far
-                    (T.replace "k" "K" (T.replace "b" "B" far))
+                    (T.replace "j" "J" (T.replace "b" "B" far))
                 )
             )
         )
         `shouldBe` 2
+
+    it "numbers a later hunk by where it is on each side" $
+      diff
+        Plain
+        ("x", "y")
+        (far <> "m\nn\n")
+        (T.replace "l" "L" (T.replace "c" "new\nc" far) <> "m\nn\n")
+        `shouldBe` T.intercalate
+          "\n"
+          [ "--- x",
+            "+++ y",
+            "@@ -1,5 +1,6 @@",
+            " a",
+            " b",
+            "+new",
+            " c",
+            " d",
+            " e",
+            "@@ -9,6 +10,6 @@",
+            " i",
+            " j",
+            " k",
+            "-l",
+            "+L",
+            " m",
+            " n"
+          ]
   where
     far = T.unlines ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]
 

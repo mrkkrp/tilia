@@ -20,7 +20,7 @@ module Tilia.Fixity.Plan
 where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (MVar, getNumCapabilities)
+import Control.Concurrent (getNumCapabilities)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.DeepSeq (force)
 import Control.Exception (bracket_, evaluate)
@@ -101,12 +101,12 @@ import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.Utils
   ( byteOrderMark,
     inParallel,
-    pathUnder,
-    quietly,
+    pathSegmentsUnder,
     readUtf8File,
     sha256Of,
     sha256OfFile,
     tshow,
+    withFallback,
   )
 
 ----------------------------------------------------------------------------
@@ -215,9 +215,9 @@ newResolverWith routes cache everything tarballs packageReader plan = do
           || isJust (heldBy package modName reexported)
   importable <- localModules inPlan plan
   flights <- newFlights
-  answersRead <- newMemo
-  extensionsRead <- newMemo
-  archivesRead <- newMemo
+  answersRead <- newMemo flights
+  extensionsRead <- newMemo flights
+  archivesRead <- newMemo flights
   reading <- newQSem =<< getNumCapabilities
   interfaceOf <- interfaceMemo flights $ \(package, modName) ->
     case heldBy package modName interfaces of
@@ -232,7 +232,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
       reach visiting local target
         | key `Set.member` visiting = pure mempty
         | otherwise =
-            memoized flights answersRead mempty key $
+            memoized answersRead mempty key $
               resolveModule (Set.insert key visiting) found
         where
           -- The first package to hold a module is named, so that the
@@ -349,7 +349,6 @@ newResolverWith routes cache everything tarballs packageReader plan = do
         Right (key, tarball) ->
           fmap ($ modName)
             <$> memoized
-              flights
               extensionsRead
               Nothing
               key
@@ -358,7 +357,6 @@ newResolverWith routes cache everything tarballs packageReader plan = do
               )
       archiveOf tarball =
         memoized
-          flights
           archivesRead
           Nothing
           (T.pack tarball)
@@ -386,15 +384,15 @@ nextTo including name =
 -- in for that of @GHC.Prim@, which has no file.
 interfaceMemo ::
   -- | Who is working out what, across the resolver's tables.
-  MVar Flights ->
+  Flights ->
   -- | How to read the interface of a module, given as 'importedFrom' gives
   -- it.
   ((Maybe Text, Text) -> IO (Maybe Interface)) ->
   IO ((Maybe Text, Text) -> IO (Maybe Interface))
 interfaceMemo flights read' = do
-  interfacesRead <- newMemo
+  interfacesRead <- newMemo flights
   pure $ \target@(package, modName) ->
-    memoized flights interfacesRead Nothing (keyOf package modName) $
+    memoized interfacesRead Nothing (keyOf package modName) $
       case Map.lookup modName primopFixities of
         Just declared -> pure (Just (asInterface declared))
         Nothing -> read' target
@@ -429,13 +427,13 @@ heldBy package modName held = do
 newResolverFrom :: (Text -> IO (Maybe HiFile)) -> IO Resolver
 newResolverFrom given = do
   flights <- newFlights
-  answersRead <- newMemo
+  answersRead <- newMemo flights
   interfaceOf <- interfaceMemo flights $ \(_, modName) ->
     (either (const Nothing) Just . fromHiFile modName =<<) <$> given modName
   pure
     Resolver
       { askModule = \_ (_, modName) ->
-          memoized flights answersRead unreadable modName $
+          memoized answersRead unreadable modName $
             fromInterface interfaceOf (Nothing, modName)
       }
 
@@ -601,7 +599,7 @@ verified :: PlanPackage -> FilePath -> IO Bool
 verified p tarball = case sourceHashOf p of
   Nothing -> pure True
   Just expected ->
-    quietly False $ do
+    withFallback False $ do
       actual <- sha256OfFile tarball
       pure (actual == T.toLower expected)
 
@@ -776,7 +774,7 @@ localModules inPlan plan = do
                 [ (length rest, modules)
                 | Just file <- [importer],
                   (_, dirs, modules) <- components,
-                  Just rest <- fmap (`pathUnder` file) dirs
+                  Just rest <- fmap (`pathSegmentsUnder` file) dirs
                 ]
               holding =
                 [ modules
@@ -802,7 +800,7 @@ localModules inPlan plan = do
       LocalPackage dir -> [dir]
       CheckedOut dir -> [dir]
       _ -> []
-    forPackage dir = quietly mempty $ do
+    forPackage dir = withFallback mempty $ do
       cabalFilesIn dir >>= \case
         [] -> pure mempty
         (cabalFile : _) ->

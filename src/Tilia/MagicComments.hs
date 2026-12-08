@@ -24,9 +24,9 @@ import GHC.Hs (HsModule (..))
 import Tilia.Comments (Comment (..), CommentStyle (..), commentTrailing)
 import Tilia.Parser (ParsedModule (..), moduleHeaderSpan)
 import Tilia.Source (Source, comments, isDirective, lineTexts, sourceLines)
+import Tilia.Source.Lines (commentDepthAfter)
 import Tilia.Span
 import Tilia.Span.Ghc (spanOf)
-import Tilia.Utils (commentsOnly)
 
 -- | A comment that turns formatting off or back on.
 data MagicComment
@@ -86,7 +86,7 @@ turnedOffThroughout written
         | depth == 0,
           "#" `T.isPrefixOf` T.stripStart l ->
             go depth below
-        | otherwise -> maybe False (`go` below) (commentsOnly depth l)
+        | otherwise -> maybe False (`go` below) (commentDepthAfter depth l)
 
 -- | Why a magic comment is not honoured.
 data Misplacement

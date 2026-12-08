@@ -25,6 +25,8 @@ module Tilia.Source.Lines
     opensGroup,
     continuesGroup,
     opaqueKeywords,
+    opensLineComment,
+    commentDepthAfter,
   )
 where
 
@@ -36,6 +38,7 @@ import Data.IntSet qualified as IntSet
 import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
+import GHC.Lexeme (okSymChar)
 
 -- | The text of a module as its author wrote it.
 --
@@ -190,3 +193,29 @@ continuesGroup = ["elif", "elifdef", "elifndef", "else"]
 opaqueKeywords :: [Text]
 opaqueKeywords =
   ["define", "undef", "include", "line", "error", "warning", "pragma"]
+
+-- | Does a line comment begin here, rather than an operator made of dashes?
+opensLineComment :: Text -> Bool
+opensLineComment t = case T.stripPrefix "--" t of
+  Nothing -> False
+  Just rest ->
+    maybe True (not . okSymChar . fst) (T.uncons (T.dropWhile (== '-') rest))
+
+-- | How deep in block comments a line leaves a module, given how deep it
+-- begins, if the line holds nothing but comments and white space.
+commentDepthAfter ::
+  -- | How many block comments are open where the line begins.
+  Int ->
+  -- | The line.
+  Text ->
+  Maybe Int
+commentDepthAfter depth t = case T.uncons t of
+  Nothing -> Just depth
+  Just (c, rest)
+    | Just inner <- T.stripPrefix "{-" t -> commentDepthAfter (depth + 1) inner
+    | depth > 0,
+      Just after <- T.stripPrefix "-}" t ->
+        commentDepthAfter (depth - 1) after
+    | depth > 0 || isSpace c -> commentDepthAfter depth rest
+    | opensLineComment t -> Just depth
+    | otherwise -> Nothing

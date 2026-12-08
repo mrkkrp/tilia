@@ -343,8 +343,8 @@ attachOperator placement placing before here after op operand =
   case here of
     Just s
       | placement == Normal,
-        sameLine before here,
-        not (sameLine here after) ->
+        followsOnLine before here,
+        not (followsOnLine here after) ->
           located s mempty
             <> attach
               Normal

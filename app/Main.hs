@@ -66,16 +66,16 @@ import Tilia.Run
     stdinReport,
     writeBack,
   )
-import Tilia.Terminal (lineWidth)
+import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette (Color (Bad), Palette (..), getPalette)
 import Tilia.Terminal.Progress (withProgress)
-import Tilia.Utils (asUtf8, quietly)
+import Tilia.Utils (asUtf8, withFallback)
 
 -- | The program's entry point.
 main :: IO ()
 main = do
   traverse_ transliterateUnprintable [stdout, stderr]
-  opts <- customExecParser (prefs (columns lineWidth)) optsParserInfo
+  opts <- customExecParser (prefs (columns outputWidth)) optsParserInfo
   palette <- getPalette
   let cmd = optCommand opts
   outcomes <- case cmd of
@@ -202,7 +202,7 @@ printFixityNotes palette session =
 -- them.
 transliterateUnprintable :: Handle -> IO ()
 transliterateUnprintable h =
-  quietly () $
+  withFallback () $
     hGetEncoding h >>= \case
       Just encoding
         | name <- textEncodingName encoding,

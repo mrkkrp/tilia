@@ -55,10 +55,10 @@ import Tilia.Source.Lines
     lineAt,
     lineTextsFrom,
     offsetOf,
+    opensLineComment,
   )
 import Tilia.Span (Span (..), covers)
 import Tilia.Span.Ghc (spanOfReal)
-import Tilia.Utils (opensLineComment)
 
 -- | One comment.
 data Comment = Comment

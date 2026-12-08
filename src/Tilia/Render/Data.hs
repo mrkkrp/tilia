@@ -155,7 +155,7 @@ dataDecl
               [L _ ConDeclH98{con_args = RecCon{}}] -> True
               _ -> False
             compactAroundEquals =
-              sameLine
+              followsOnLine
                 (fmap endOf wholeHeadSpan)
                 (fmap startOf (spanOf firstCon))
 
@@ -193,7 +193,7 @@ dataDecl
                   (fromItsBar (barAfter previous <> spanOf c) (constructor c))
               where
                 fromItsBar
-                  | sameLine (spanOf previous) (barAfter previous) = fence
+                  | followsOnLine (spanOf previous) (barAfter previous) = fence
                   | otherwise = maybe id located
             constructor = at_ ctx (conDecl ctx)
       derivings =
@@ -411,7 +411,7 @@ conDecl ctx ConDeclH98{..} = case con_args of
         laidOut = layoutFrom ctx declSpan body
 
     contextSpan =
-      spanOfSrcSpan (getHasLoc (acdh_forall con_ext))
+      spanOf (acdh_forall con_ext)
         <> spansOf con_ex_tvs
         <> foldMap spanOf con_mb_cxt
         <> fmap startOf (spanOf con_name <> leftOperand)

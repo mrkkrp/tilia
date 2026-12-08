@@ -23,7 +23,7 @@ import Tilia.Fixity
   )
 import Tilia.Fixity.Debug (fixityNotes, renderFixityNotes)
 import Tilia.Parser (pmModule)
-import Tilia.Terminal (lineWidth, visibleLength)
+import Tilia.Terminal (outputWidth, visibleLength)
 import Tilia.Terminal.Palette (Coloration (Plain))
 import Tilia.TestUtils (inBothNamespaces, parsed)
 
@@ -174,7 +174,7 @@ spec = do
   describe "the shape of it" $ do
     it "keeps every line it prints inside the width" $ do
       told <- throughHspec
-      filter ((> lineWidth) . visibleLength) told `shouldBe` []
+      filter ((> outputWidth) . visibleLength) told `shouldBe` []
 
     it "sets a line it had to break further in than the entry it belongs to" $ do
       told <- throughHspec

@@ -13,7 +13,6 @@ module Tilia.Run
     -- * Execution
     runOver,
     outcomeOf,
-    readAsUtf8,
     formattingOutcome,
     writeBack,
 
@@ -44,7 +43,7 @@ import Tilia.Format
     refused,
   )
 import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
-import Tilia.Terminal (indent, marker, wrappedUnder)
+import Tilia.Terminal (hangingIndent, indent, marker)
 import Tilia.Terminal.Palette
   ( Color (Bad, Good, Middling, Place),
     Coloration,
@@ -52,11 +51,10 @@ import Tilia.Terminal.Palette
     paint,
   )
 import Tilia.Utils
-  ( asUtf8,
-    attempted,
+  ( attempted,
     byteOrderMark,
     inParallel,
-    readBytes,
+    readUtf8File',
     tshow,
     writeUtf8File,
   )
@@ -122,7 +120,7 @@ runOver session = inParallel one
   where
     one path = do
       outcome <-
-        readAsUtf8 path >>= \case
+        readUtf8File' path >>= \case
           Left why -> pure (Failed (Unreadable path why))
           Right before -> outcomeOf session path before
       pure (path, outcome)
@@ -145,13 +143,6 @@ outcomeOf session path before =
       Left e -> if refused e then Declined e else Failed e
       Right it -> formattingOutcome before (mark <> it)
     (mark, source) = byteOrderMark before
-
--- | Read a source file as UTF-8.
-readAsUtf8 :: FilePath -> IO (Either Text Text)
-readAsUtf8 path =
-  readBytes path >>= \case
-    Left why -> pure (Left why)
-    Right bytes -> pure (asUtf8 bytes)
 
 -- | Formatting outcome for a file.
 formattingOutcome ::
@@ -326,7 +317,7 @@ count coloration n extension =
 -- | One case among several, opened by a bullet and wrapped underneath it.
 bulleted :: Coloration -> FormatError -> [Text]
 bulleted coloration e =
-  wrappedUnder 3 (indent 2 <> "· ") (describeFormatError coloration e)
+  hangingIndent 3 (indent 2 <> "· ") (describeFormatError coloration e)
 
 -- | Something to say under a mark of its own, wrapped to fit beneath it.
 noted ::
@@ -338,4 +329,4 @@ noted ::
   Text ->
   [Text]
 noted coloration (mark, color) =
-  wrappedUnder 3 (indent 1 <> marker coloration color mark <> " ")
+  hangingIndent 3 (indent 1 <> marker coloration color mark <> " ")

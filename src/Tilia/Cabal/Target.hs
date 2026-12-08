@@ -69,7 +69,7 @@ import Tilia.Cabal.Project
     projectConfigFiles,
   )
 import Tilia.Ignore (withoutIgnored)
-import Tilia.Utils (pathUnder, quietly, tshow)
+import Tilia.Utils (pathSegmentsUnder, tshow, withFallback)
 
 -- | What a run was asked to format.
 data Target
@@ -281,7 +281,7 @@ namedFile root written =
     False -> pure (Left (NoSuchFile written))
     True -> do
       file <- canonicalizePath written
-      pure $ case pathUnder (prPath root) file of
+      pure $ case pathSegmentsUnder (prPath root) file of
         Nothing -> Left (NotInProject written (prPath root))
         Just _ -> Right file
 
@@ -324,7 +324,7 @@ filesOfComponents root components = do
   directories <-
     Map.fromListWith (<>)
       <$> sequence
-        [ (,wanted) <$> quietly d (canonicalizePath d)
+        [ (,wanted) <$> withFallback d (canonicalizePath d)
         | c <- components,
           (written, wanted) <- Map.toList (componentSources c),
           let d = joined (componentRoot c) written
@@ -333,9 +333,9 @@ filesOfComponents root components = do
   sort <$> withoutIgnored (prPath root) candidates
   where
     present (directory, wanted) = do
-      entries <- quietly [] (listDirectory directory)
+      entries <- withFallback [] (listDirectory directory)
       filterM
-        (quietly False . doesFileExist)
+        (withFallback False . doesFileExist)
         [joined directory entry | entry <- entries, admits wanted entry]
 
 -- | The @.cabal@ files the project is made of, or why there are none: which
@@ -403,7 +403,7 @@ packageToCabalFile root entry = do
   where
     asPackage path
       | ".cabal" `isSuffixOf` path = do
-          there <- quietly False (doesFileExist path)
+          there <- withFallback False (doesFileExist path)
           pure [path | there]
       | otherwise = cabalFilesIn path
 
@@ -422,7 +422,7 @@ packageGlobToCabalFiles here = \case
     | otherwise -> packageGlobToCabalFiles (here </> component) rest
   where
     entriesMatching matching rest = do
-      entries <- quietly [] (listDirectory here)
+      entries <- withFallback [] (listDirectory here)
       concat
         <$> traverse
           (\e -> packageGlobToCabalFiles (here </> e) rest)
@@ -444,7 +444,7 @@ componentsInCabalFile cabalFile =
     Right described -> do
       let root = takeDirectory cabalFile
           declared = declaredComponents root described
-      hasSetup <- quietly False (doesFileExist (root </> setupScript))
+      hasSetup <- withFallback False (doesFileExist (root </> setupScript))
       pure . Right $
         declared
           <> [ Component
