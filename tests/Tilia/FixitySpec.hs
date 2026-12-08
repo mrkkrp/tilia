@@ -1204,7 +1204,7 @@ exportsOfSource = moduleExports . pmModule . parsed
 
 -- | A scope knowing what every module it can read exports, and nothing
 -- about the ones it cannot.
-fullScope :: Text -> Scope
+fullScope :: Text -> FixityScope
 fullScope =
   resolveScope (Is #implicitPrelude) (knowingExports . snd)
     . pure
@@ -1212,7 +1212,7 @@ fullScope =
     . parsed
 
 -- | A scope over a module's branch leaves, each parsed on its own.
-scopeOverLeaves :: Text -> Scope
+scopeOverLeaves :: Text -> FixityScope
 scopeOverLeaves =
   resolveScope (Is #implicitPrelude) (knowingExports . snd) . leavesOf
 
@@ -1265,7 +1265,7 @@ preludeBringsMin = [("Prelude", [(InTerms, "min")])]
 
 -- | A scope over a module with these imports, in a world where the modules
 -- listed bring these names in, by namespace.
-scopeBringing :: [(Text, [(Namespace, Text)])] -> Text -> Scope
+scopeBringing :: [(Text, [(Namespace, Text)])] -> Text -> FixityScope
 scopeBringing said source =
   resolveScope
     (Is #implicitPrelude)
@@ -1289,7 +1289,7 @@ twoUnread =
 --
 -- A module absent from the list says nothing, which is what 'fullScope'
 -- assumes of every one of them.
-scopeKnowing :: [(Text, [Text])] -> Text -> Scope
+scopeKnowing :: [(Text, [Text])] -> Text -> FixityScope
 scopeKnowing said =
   resolveScope
     (Is #implicitPrelude)
@@ -1336,7 +1336,7 @@ listedMembersIn =
 --
 -- Members declares @<+>@ as well, a member of nothing, so that a list naming
 -- @T(..)@ can be seen to bring the one in and leave the other out.
-scopeWithMembers :: Text -> Scope
+scopeWithMembers :: Text -> FixityScope
 scopeWithMembers source =
   resolveScope
     (Is #implicitPrelude)
@@ -1365,7 +1365,7 @@ nonEmptyMembers =
   Map.singleton (OpName "NonEmpty") (Set.singleton (InTerms, OpName ":|"))
 
 -- | A scope over the two modules that spell @:>@ in different namespaces.
-scopeOfBoth :: Text -> Scope
+scopeOfBoth :: Text -> FixityScope
 scopeOfBoth source =
   resolveScope
     (Is #implicitPrelude)
@@ -1376,7 +1376,7 @@ scopeOfBoth source =
 --
 -- Opaque cannot be read for fixities and says nothing about what it
 -- exports, so what the import list brings in is all there is to go on.
-scopeSuspecting :: [(Text, [(Text, [Text])])] -> Text -> Scope
+scopeSuspecting :: [(Text, [(Text, [Text])])] -> Text -> FixityScope
 scopeSuspecting members source =
   resolveScope
     (Is #implicitPrelude)
@@ -1432,7 +1432,7 @@ disagreeingAboutPrelude =
     whichever = Just . inBothNamespaces . Map.fromList
 
 -- | That world's scope for a module, told whether it has the Prelude.
-scopeAboutPrelude :: Choice "implicitPrelude" -> Text -> Scope
+scopeAboutPrelude :: Choice "implicitPrelude" -> Text -> FixityScope
 scopeAboutPrelude implicitPrelude =
   resolveScope implicitPrelude (disagreeingAboutPrelude . snd)
     . pure

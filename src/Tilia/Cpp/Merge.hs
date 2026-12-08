@@ -72,7 +72,7 @@ import Tilia.Doc
     pattern Cat,
   )
 import Tilia.Doc.Combinators qualified as Doc
-import Tilia.Source (Lines, lineAt, offsetOf)
+import Tilia.Source.Lines (Lines, lineAt, offsetOf)
 import Tilia.Span (Span (..), covers, endOf, intersects, startOf)
 
 -- | A conditional other than the one asked about that answering a question

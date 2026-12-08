@@ -6,7 +6,7 @@
 -- for building.
 module Tilia.Cabal.Solve
   ( solvePlan,
-    solvedWith,
+    solvePlanWith,
     checkoutsIn,
     renderPlan,
     parsePlan,
@@ -81,12 +81,12 @@ import Tilia.Cabal.Package
     parsePackageDescription,
     readPackageDescription,
   )
-import Tilia.Cabal.PackageCache (hackageDir, indexArchiveFile, packageCacheRoot)
+import Tilia.Cabal.PackageCache (hackageRepository, indexArchiveFile)
 import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (cabalFilesIn, projectConfigFiles)
 import Tilia.Cache (openCache)
 import Tilia.Fixity.Cache (withCachedPlan)
-import Tilia.Fixity.PackageDb (InstalledPackage (..))
+import Tilia.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (ProgressCallbacks)
 import Tilia.Utils (inParallel, sha256Of, sha256OfFile, tshow, withFallback)
 
@@ -118,7 +118,7 @@ solvePlan ::
 solvePlan caching downloading projectDir cabalFiles progress = do
   cache <- openCache caching
   installed <- getInstalledPackages cache
-  repo <- (</> hackageDir) <$> packageCacheRoot projectDir
+  repo <- hackageRepository projectDir
   when (isTrue downloading) (fetchIndex repo progress)
   fields <- concat . rights . fmap snd <$> projectConfigFiles projectDir
   checkouts <- checkoutsIn fields projectDir
@@ -127,7 +127,7 @@ solvePlan caching downloading projectDir cabalFiles progress = do
     index <- readPackageIndex repo
     own <- described cabalFiles
     checkedOut <- described checkouts
-    solvedWith installed index fields own checkedOut
+    solvePlanWith installed index fields own checkedOut
 
 -- | A stamp for what a plan is solved from: the packages installed, the
 -- index, the project's configuration, and @.cabal@ files.
@@ -201,7 +201,7 @@ parsePlan = \case
         _ -> Nothing
 
 -- | 'solvePlan', given what it would find out from the machine.
-solvedWith ::
+solvePlanWith ::
   -- | Every package the compiler can see.
   [InstalledPackage] ->
   -- | @cabal@'s index of Hackage, where there is one.
@@ -213,14 +213,11 @@ solvedWith ::
   -- | The packages @cabal@ has checked out, each with its directory.
   [(FilePath, GenericPackageDescription)] ->
   IO BuildPlan
-solvedWith installed index fields own checkouts = do
+solvePlanWith installed index fields own checkouts = do
   picked <-
     widened
-      Set.empty
-      ( Map.withoutKeys
-          (bounded (concatMap (\(_, d) -> lifting d (everyDependency d)) own))
-          ownNames
-      )
+      ownNames
+      (bounded (concatMap (\(_, d) -> lifting d (everyDependency d)) own))
   pure
     BuildPlan
       { bpCompiler = maybe "" (("ghc-" <>) . T.pack . prettyShow) compiler,
@@ -251,7 +248,7 @@ solvedWith installed index fields own checkouts = do
               (bounded (concatMap snd picks))
           pure (concatMap fst picks <> more)
       where
-        fresh = Map.withoutKeys wanted (Set.union seen ownNames)
+        fresh = Map.withoutKeys wanted seen
     pick (name, range) =
       foldr
         (\candidate rest -> candidate >>= maybe rest (pure . Just))

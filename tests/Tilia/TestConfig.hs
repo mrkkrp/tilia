@@ -23,7 +23,7 @@ import GHC.Driver.Session qualified as GHC
 import GHC.LanguageExtensions.Type (Extension (ImportQualifiedPost))
 
 import Tilia.BootFixities (bootFixities)
-import Tilia.Cabal.Project (Marker (ProjectFile), ProjectRoot (..))
+import Tilia.Cabal.Project (ProjectMarker (ProjectFile), ProjectRoot (..))
 import Tilia.Fixity
   ( Direction (..),
     Established (..),

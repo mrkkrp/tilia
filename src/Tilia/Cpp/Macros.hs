@@ -1,10 +1,13 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Inferences regarding CPP macros that we can make based on the build
--- plan, a component's @cpp-options@ and the answers a configuration gives.
+-- | What can be inferred about CPP macros from the build, a component's
+-- @cpp-options@ and the answers a configuration gives, and the guards that
+-- ask about them, read.
 module Tilia.Cpp.Macros
   ( Macros (..),
+    versionMacros,
+    underscored,
     guardHolds,
     impliedBy,
     questionOf,
@@ -15,6 +18,7 @@ where
 
 import Control.Applicative ((<|>))
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
+import Data.Foldable (toList)
 import Data.List (dropWhileEnd, find)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -24,21 +28,22 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 
--- | What is known about macros, either from a build plan or implied by the
--- answers a configuration gives its conditionals.
+-- | What is known about macros: from the build, from a component's
+-- @cpp-options@, or implied by the answers a configuration gives its
+-- conditionals.
 data Macros = Macros
-  { -- | The versions from the build plan that @MIN_VERSION_@ macros compare
-    -- with, by macro name, for packages the plan holds at one version only,
-    -- and the compiler's version for @MIN_VERSION_GLASGOW_HASKELL@.
+  { -- | The versions that @MIN_VERSION_@ macros compare with, by macro
+    -- name, for packages the build holds at one version only, and the
+    -- compiler's version for @MIN_VERSION_GLASGOW_HASKELL@.
     macroExactVersions :: Map Text [Integer],
     -- | The numbers that @__GLASGOW_HASKELL__@ and its patch levels expand
-    -- to, from the build plan.
+    -- to, from the version of the compiler the build is for.
     macroExactNumbers :: Map Text Integer,
     -- | The macros known to be defined, by a component's @cpp-options@ or
     -- as implied by the answers that reach a configuration.
     macroDefined :: Set Text,
-    -- | The macros known not to be defined: from the build plan, those of
-    -- the compilers other than the one it is for, like @__MHS__@, from a
+    -- | The macros known not to be defined: from the build, those of the
+    -- compilers other than the one it is for, like @__MHS__@, from a
     -- component's @cpp-options@, those its package defines only where the
     -- build does not take them, and otherwise implied by the answers that
     -- reach a configuration.
@@ -83,6 +88,49 @@ instance Monoid Macros where
         macroLowerBounds = Map.empty,
         macroUpperBounds = Map.empty
       }
+
+-- | The version macros the compiler's version and each package's settle.
+versionMacros ::
+  -- | The compiler's version.
+  Maybe [Integer] ->
+  -- | Each package's version, by name.
+  Map Text [Integer] ->
+  Macros
+versionMacros given versions =
+  mempty
+    { macroExactVersions =
+        Map.fromList
+          ( [ ("MIN_VERSION_" <> underscored name, version)
+            | (name, version) <- Map.toList versions
+            ]
+              <> [("MIN_VERSION_GLASGOW_HASKELL", v) | v <- toList compiler]
+          ),
+      macroExactNumbers =
+        Map.fromList
+          [ entry
+          | (major : minor : patches) <- toList compiler,
+            entry <-
+              [ ("__GLASGOW_HASKELL__", major * 100 + minor),
+                ("__GLASGOW_HASKELL_PATCHLEVEL1__", nth 0 patches),
+                ("__GLASGOW_HASKELL_PATCHLEVEL2__", nth 1 patches)
+              ]
+          ],
+      macroUndefined =
+        if null compiler
+          then Set.empty
+          else Set.fromList ["__MHS__", "__HUGS__"]
+    }
+  where
+    compiler = case given of
+      Just parts@(_ : _ : _) -> Just (take 4 (parts <> repeat 0))
+      _ -> Nothing
+    nth i xs = if i < length xs then xs !! i else 0
+
+-- | A package's name as a module name spells it, which is with the hyphens
+-- turned into underscores. @cabal@ does this for the version macros and for
+-- the modules it generates alike.
+underscored :: Text -> Text
+underscored = T.map (\c -> if c == '-' then '_' else c)
 
 -- | Does a conditional's guard hold, where what is known settles it?
 -- 'Nothing' is no answer rather than a negative one.
@@ -167,31 +215,16 @@ trimmed = dropWhileEnd (== 0)
 
 -- | The expression of a guard, where we read it.
 expressionOf :: Text -> Maybe Expr
-expressionOf written = case T.span isNameChar (T.stripStart written) of
-  (keyword, rest)
-    | keyword `elem` ["if", "elif"] -> case orExpr =<< tokensOf rest of
-        Just (e, []) -> Just e
-        _ -> Nothing
-    | keyword `elem` ["ifdef", "elifdef"] -> Defined <$> nameOf rest
-    | keyword `elem` ["ifndef", "elifndef"] -> Not . Defined <$> nameOf rest
-    | otherwise -> Nothing
-  where
-    nameOf rest = case tokensOf rest of
-      Just [Name n] -> Just n
-      _ -> Nothing
+expressionOf written = case orExpr =<< guardTokens written of
+  Just (e, []) -> Just e
+  _ -> Nothing
 
 -- | What a guard asks: its tokens apart by single spaces, with every test
 -- of whether a macro is defined spelled alike, or else what is written.
 questionOf :: Text -> Either Text Text
 questionOf written =
-  maybe (Left written) (Right . T.unwords . fmap spelled) $
-    case T.span isNameChar (T.stripStart written) of
-      (keyword, rest)
-        | keyword `elem` ["ifdef", "elifdef"] ->
-            (Name "defined" :) <$> tokensOf rest
-        | keyword `elem` ["ifndef", "elifndef"] ->
-            ([Punct "!", Name "defined"] <>) <$> tokensOf rest
-        | otherwise -> alike <$> tokensOf rest
+  maybe (Left written) (Right . T.unwords . fmap spelled . alike) $
+    guardTokens written
   where
     alike = \case
       Name "defined" : Punct "(" : Name n : Punct ")" : ts ->
@@ -202,6 +235,21 @@ questionOf written =
       Name n -> n
       Number n -> T.pack (show n)
       Punct p -> p
+
+-- | A guard as the tokens of the expression of an @#if@, with @#ifdef X@ as
+-- @defined X@ and @#ifndef X@ as @! defined X@, where we read it.
+guardTokens :: Text -> Maybe [Token]
+guardTokens written = case T.span isNameChar (T.stripStart written) of
+  (keyword, rest)
+    | keyword `elem` ["if", "elif"] -> tokensOf rest
+    | keyword `elem` ["ifdef", "elifdef"] -> (Name "defined" :) <$> name rest
+    | keyword `elem` ["ifndef", "elifndef"] ->
+        ([Punct "!", Name "defined"] <>) <$> name rest
+    | otherwise -> Nothing
+  where
+    name rest = case tokensOf rest of
+      Just [n@(Name _)] -> Just [n]
+      _ -> Nothing
 
 -- | The expression of a guard.
 data Expr
@@ -267,11 +315,10 @@ tokensOf = go . T.stripStart
            in case T.uncons rest' of
                 Just (c', _) | isNameChar c' || c' == '.' -> Nothing
                 _ -> (Number (readDigits digits) :) <$> next rest'
-      | Just punct <- firstThat (`T.stripPrefix` t) punctuation =
-          (Punct (T.take (T.length t - T.length punct) t) :) <$> next punct
+      | Just p <- find (`T.isPrefixOf` t) punctuation =
+          (Punct p :) <$> next (T.drop (T.length p) t)
       | otherwise = Nothing
     next = go . T.stripStart
-    firstThat f = foldr (\x acc -> maybe acc Just (f x)) Nothing
     readDigits =
       T.foldl' (\n c -> n * 10 + toInteger (fromEnum c - fromEnum '0')) 0
 

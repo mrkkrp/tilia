@@ -73,7 +73,7 @@ import Tilia.Imports (normalizeImports, travellingComments)
 import Tilia.Parser (ParsedModule (..), moduleHeaderSpan, writtenInHeader)
 import Tilia.Pragma (Pragma (..), languageNames, pragmaFlags)
 import Tilia.Pragma.Ghc (InForce (..), inForceAfter)
-import Tilia.Source (comments, sourceLines)
+import Tilia.Source (Source (..))
 import Tilia.Span (Span (..), covers, startPoint)
 import Tilia.Span.Ghc (spanOf, spansOf)
 import Tilia.Utils (tshow)
@@ -638,7 +638,7 @@ commentDifference parsedBefore parsedAfter
 -- A Haddock written as @--@ lines that hold only spaces is printed as the
 -- comments the next pass reads, so it is read as them as well.
 commentsAsRead :: ParsedModule -> [Comment]
-commentsAsRead m = concatMap readIn (comments (pmSource m))
+commentsAsRead m = concatMap readIn (sourceComments (pmSource m))
   where
     readIn c
       | commentStyle c == DocComment,
@@ -656,7 +656,7 @@ commentsAsRead m = concatMap readIn (comments (pmSource m))
 -- in the order they are written.
 headerPragmas :: ParsedModule -> [Pragma]
 headerPragmas m =
-  mapMaybe commentPragma (takeWhile written (comments (pmSource m)))
+  mapMaybe commentPragma (takeWhile written (sourceComments (pmSource m)))
   where
     written = writtenInHeader (pmHeaderEnd m) . commentSpan
 
@@ -730,7 +730,7 @@ lastRearrangedLine parsed cs =
     travelling =
       travellingComments
         (sourceLines (pmSource parsed))
-        (comments (pmSource parsed))
+        (sourceComments (pmSource parsed))
         m
     carriedPast lastLine =
       maybe lastLine (spanEndLine . commentSpan . snd) . unsnoc $

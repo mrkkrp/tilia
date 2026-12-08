@@ -1,13 +1,10 @@
-{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Finding the project a file belongs to.
 module Tilia.Cabal.Project
   ( ProjectRoot (..),
-    Marker (..),
-    markerFile,
+    ProjectMarker (..),
     findProjectRoot,
-    startingDirectory,
     cabalFilesIn,
     projectConfigFiles,
   )
@@ -46,23 +43,17 @@ data ProjectRoot = ProjectRoot
   { -- | The directory.
     prPath :: FilePath,
     -- | What identified it.
-    prMarker :: Marker
+    prMarker :: ProjectMarker
   }
   deriving (Eq, Show)
 
 -- | What a project was recognised by.
-data Marker
+data ProjectMarker
   = -- | A @cabal.project@, which names the packages.
     ProjectFile
   | -- | A @.cabal@ file, by its name: a package with no project around it.
     PackageFile FilePath
   deriving (Eq, Show)
-
--- | The file a marker stands for, for reporting.
-markerFile :: Marker -> FilePath
-markerFile = \case
-  ProjectFile -> "cabal.project"
-  PackageFile named -> named
 
 -- | Walk upwards from a file or directory looking for a project.
 findProjectRoot :: FilePath -> IO (Maybe ProjectRoot)

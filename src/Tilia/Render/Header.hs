@@ -49,8 +49,8 @@ import Tilia.Render.Haddock
 import Tilia.Render.Literal (writtenString)
 import Tilia.Render.Name
 import Tilia.Render.Pragma (warningSquares, warningTxt)
-import Tilia.Source (Source, directivePresentOnLine, sourceLines)
-import Tilia.Source qualified as Source
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (directivePresentOnLine)
 import Tilia.Span
 import Tilia.Span.Ghc
 
@@ -272,10 +272,10 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
     imports =
       normalizeImports
         (fromBool (extensionOn ctx ImplicitPrelude))
-        (rcOwnModules (ctxRender ctx))
-        (foldr insert (rcImportBarriers (ctxRender ctx)) mcHeadings)
-        (rcDirectiveLines (ctxRender ctx))
-        (Source.comments (ctxSource ctx))
+        (rcOwnModules (ctxRenderConfig ctx))
+        (foldr insert (rcImportBarriers (ctxRenderConfig ctx)) mcHeadings)
+        (rcDirectiveLines (ctxRenderConfig ctx))
+        (sourceComments (ctxSource ctx))
         hsmodImports
     importLines pending later = \case
       [] -> mempty

@@ -4,7 +4,6 @@
 -- without a parse.
 module Tilia.Source.Lines
   ( -- * The lines
-    Written (..),
     Lines,
     linesOf,
     dropping,
@@ -12,10 +11,13 @@ module Tilia.Source.Lines
     lineTextsFrom,
     lineAt,
     blankAt,
-    blankAcross,
+
+    -- * Columns
     offsetOf,
     columnOf,
     contentColumn,
+
+    -- * The preprocessor
     directivePresentOnLine,
     directiveWrittenOnLine,
     directiveOnLine,
@@ -25,8 +27,11 @@ module Tilia.Source.Lines
     opensGroup,
     continuesGroup,
     opaqueKeywords,
+
+    -- * Comments
     opensLineComment,
     commentDepthAfter,
+    blockCommentEnd,
   )
 where
 
@@ -40,12 +45,8 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Lexeme (okSymChar)
 
--- | The text of a module as its author wrote it.
---
--- Distinguished from the text handed to the parser because the two are the
--- same only when the preprocessor is not involved.
-newtype Written = Written Text
-  deriving (Eq, Show)
+----------------------------------------------------------------------------
+-- The lines
 
 -- | The lines of a source, numbered from one as the compiler numbers them,
 -- but also the lines that a particular CPP configuration does not contain.
@@ -57,8 +58,8 @@ data Lines = Lines
   }
 
 -- | Read the lines of a module, every one of which it has.
-linesOf :: Written -> Lines
-linesOf (Written text) =
+linesOf :: Text -> Lines
+linesOf text =
   Lines
     { lnWritten = IntMap.fromDistinctAscList (zip [1 ..] (T.lines text)),
       lnDropped = IntSet.empty
@@ -98,9 +99,8 @@ lineAt n ls
 blankAt :: Int -> Lines -> Bool
 blankAt n = maybe False (T.all isSpace) . lineAt n
 
--- | Were all the lines from one to another, both included, empty?
-blankAcross :: (Int, Int) -> Lines -> Bool
-blankAcross (from, to) ls = all (`blankAt` ls) [from .. to]
+----------------------------------------------------------------------------
+-- Columns
 
 -- | How many characters of a line come before the compiler's column.
 --
@@ -129,6 +129,9 @@ afterChar :: Char -> Int -> Int
 afterChar ch c
   | ch == '\t' = ((c - 1) `div` 8 + 1) * 8 + 1
   | otherwise = c + 1
+
+----------------------------------------------------------------------------
+-- The preprocessor
 
 -- | Does this line hold a preprocessor directive?
 directivePresentOnLine ::
@@ -194,6 +197,9 @@ opaqueKeywords :: [Text]
 opaqueKeywords =
   ["define", "undef", "include", "line", "error", "warning", "pragma"]
 
+----------------------------------------------------------------------------
+-- Comments
+
 -- | Does a line comment begin here, rather than an operator made of dashes?
 opensLineComment :: Text -> Bool
 opensLineComment t = case T.stripPrefix "--" t of
@@ -209,13 +215,29 @@ commentDepthAfter ::
   -- | The line.
   Text ->
   Maybe Int
-commentDepthAfter depth t = case T.uncons t of
-  Nothing -> Just depth
-  Just (c, rest)
-    | Just inner <- T.stripPrefix "{-" t -> commentDepthAfter (depth + 1) inner
-    | depth > 0,
-      Just after <- T.stripPrefix "-}" t ->
-        commentDepthAfter (depth - 1) after
-    | depth > 0 || isSpace c -> commentDepthAfter depth rest
-    | opensLineComment t -> Just depth
-    | otherwise -> Nothing
+commentDepthAfter depth t = case blockCommentEnd depth t of
+  Left open -> Just open
+  Right after -> case T.uncons after of
+    Nothing -> Just 0
+    Just (c, rest)
+      | Just inner <- T.stripPrefix "{-" after -> commentDepthAfter 1 inner
+      | isSpace c -> commentDepthAfter 0 rest
+      | opensLineComment after -> Just 0
+      | otherwise -> Nothing
+
+-- | What follows the end of the block comment a text is this deep in, or
+-- how deep it still is where the text ends.
+blockCommentEnd ::
+  -- | How many block comments are open where the text begins.
+  Int ->
+  -- | The text.
+  Text ->
+  Either Int Text
+blockCommentEnd 0 t = Right t
+blockCommentEnd depth t
+  | T.null rest = Left depth
+  | Just after <- T.stripPrefix "{-" rest = blockCommentEnd (depth + 1) after
+  | Just after <- T.stripPrefix "-}" rest = blockCommentEnd (depth - 1) after
+  | otherwise = blockCommentEnd depth (T.drop 1 rest)
+  where
+    rest = T.dropWhile (\c -> c /= '{' && c /= '-') t

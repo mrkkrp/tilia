@@ -1,35 +1,17 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE LambdaCase #-}
 
 -- | The module as its author wrote it.
 module Tilia.Source
   ( -- * The source
-    SourceType (..),
-    Written (..),
-    Source,
+    Source (..),
     sourceOf,
-
-    -- * Its lines
-    Lines,
-    linesOf,
-    dropping,
-    lineTexts,
-    lineTextsFrom,
-    sourceLines,
-    lineAt,
-    blankAt,
-    blankAcross,
-    offsetOf,
-    directivePresentOnLine,
-    directiveWrittenOnLine,
-    directiveOnLine,
-    isDirective,
-    endsInBackslash,
-
-    -- * Its comments
-    comments,
-
-    -- * Its quasi-quotations
     quoteEndingFrom,
+
+    -- * Tokens
+    tokensOf,
+    isComment,
+    isQuasiQuote,
   )
 where
 
@@ -40,28 +22,22 @@ import GHC.Parser.Lexer qualified as GHC
 import GHC.Types.SrcLoc qualified as GHC
 
 import Tilia.Comments (Comment, commentsOf)
-import Tilia.Source.Lines
+import Tilia.Source.Lines (Lines)
 
--- | Whether a file is a module or a Backpack signature.
-data SourceType
-  = ModuleSource
-  | SignatureSource
-  deriving (Eq, Show)
+----------------------------------------------------------------------------
+-- The source
 
--- | A module's source in a form that facilitates querying.
+-- | What one configuration of a module says, read without its syntax tree:
+-- its lines, its comments, and where its quasi-quotations end.
 data Source = Source
   { -- | The lines, numbered from one as the compiler numbers them.
-    srcLines :: !Lines,
+    sourceLines :: !Lines,
     -- | Every comment in the module, in source order.
-    srcComments :: [Comment],
+    sourceComments :: [Comment],
     -- | The line each quasi-quotation written over several lines ends on,
     -- by the line it begins on.
-    srcQuotes :: IntMap Int
+    sourceQuotes :: IntMap Int
   }
-
--- | The lines of a source.
-sourceLines :: Source -> Lines
-sourceLines = srcLines
 
 -- | Read a module's source.
 sourceOf ::
@@ -71,25 +47,73 @@ sourceOf ::
   Lines ->
   -- | The lines a Haddock's text is read from.
   Lines ->
-  -- | Every comment token of the module, in source order, each where the
-  -- lexer found it.
-  [(GHC.RealSrcSpan, GHC.Token)] ->
-  -- | The line each quasi-quotation written over several lines ends on, by
-  -- the line it begins on.
-  IntMap Int ->
+  -- | The state a parse of it starts in.
+  GHC.PState ->
   Source
-sourceOf cpp ls haddocks cs qs =
+sourceOf cpp ls haddocks start =
   Source
-    { srcLines = ls,
-      srcComments = commentsOf cpp ls haddocks cs,
-      srcQuotes = qs
+    { sourceLines = ls,
+      sourceComments = commentsOf cpp ls haddocks comments,
+      sourceQuotes = quotes
     }
+  where
+    (comments, quotes) = lexed start
 
--- | Every comment in a module, in source order.
-comments :: Source -> [Comment]
-comments = srcComments
+-- | Lex every comment, in source order, and the line each quasi-quotation
+-- written over several lines ends on, by the line it begins on, from the
+-- state a parse starts in.
+lexed :: GHC.PState -> ([(GHC.RealSrcSpan, GHC.Token)], IntMap Int)
+lexed s =
+  case tokensOf s of
+    GHC.PFailed _ -> error "Tilia: a module that parses cannot fail to lex"
+    GHC.POk _ tokens ->
+      ( [ (l, t)
+        | GHC.L (GHC.RealSrcSpan l _) t <- tokens,
+          isComment t
+        ],
+        IntMap.fromList
+          [ (GHC.srcSpanStartLine l, GHC.srcSpanEndLine l)
+          | GHC.xtest GHC.QqBit (GHC.pExtsBitmap (GHC.options s)),
+            GHC.L (GHC.RealSrcSpan l _) t <- tokens,
+            isQuasiQuote t,
+            GHC.srcSpanStartLine l < GHC.srcSpanEndLine l
+          ]
+      )
 
 -- | The line a quasi-quotation that begins on this line ends on, if it ends
 -- on another.
 quoteEndingFrom :: Int -> Source -> Maybe Int
-quoteEndingFrom n = IntMap.lookup n . srcQuotes
+quoteEndingFrom n = IntMap.lookup n . sourceQuotes
+
+----------------------------------------------------------------------------
+-- Tokens
+
+-- | Lex a module from the state a parse starts in, with relaxed layout:
+-- with no parser to close a layout block at a token that cannot continue
+-- it, a brace that opens a block left of a block left open would not lex.
+tokensOf :: GHC.PState -> GHC.ParseResult [GHC.Located GHC.Token]
+tokensOf s =
+  GHC.lexTokenStream
+    options
+      { GHC.pExtsBitmap =
+          GHC.xset GHC.RelaxedLayoutBit (GHC.pExtsBitmap options)
+      }
+    (GHC.buffer s)
+    (GHC.psRealLoc (GHC.loc s))
+  where
+    options = GHC.options s
+
+-- | Is this token a comment?
+isComment :: GHC.Token -> Bool
+isComment = \case
+  GHC.ITlineComment _ _ -> True
+  GHC.ITblockComment _ _ -> True
+  GHC.ITdocComment _ _ -> True
+  _ -> False
+
+-- | Is this token a quasi-quotation?
+isQuasiQuote :: GHC.Token -> Bool
+isQuasiQuote = \case
+  GHC.ITquasiQuote _ -> True
+  GHC.ITqQuasiQuote _ -> True
+  _ -> False

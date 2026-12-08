@@ -54,7 +54,6 @@ import Tilia.Cabal.Package
     declaredModuleNames,
     describePackageProblem,
     isDeclaredModule,
-    joined,
     packageComponents,
     packageOf,
     readPackageDescription,
@@ -62,10 +61,9 @@ import Tilia.Cabal.Package
     sourceExtensions,
   )
 import Tilia.Cabal.Project
-  ( Marker (..),
+  ( ProjectMarker (..),
     ProjectRoot (..),
     cabalFilesIn,
-    markerFile,
     projectConfigFiles,
   )
 import Tilia.Ignore (withoutIgnored)
@@ -327,7 +325,7 @@ filesOfComponents root components = do
         [ (,wanted) <$> withFallback d (canonicalizePath d)
         | c <- components,
           (written, wanted) <- Map.toList (componentSources c),
-          let d = joined (componentRoot c) written
+          let d = componentRoot c </> written
         ]
   candidates <- concat <$> traverse present (Map.toList directories)
   sort <$> withoutIgnored (prPath root) candidates
@@ -336,7 +334,7 @@ filesOfComponents root components = do
       entries <- withFallback [] (listDirectory directory)
       filterM
         (withFallback False . doesFileExist)
-        [joined directory entry | entry <- entries, admits wanted entry]
+        [directory </> entry | entry <- entries, admits wanted entry]
 
 -- | The @.cabal@ files the project is made of, or why there are none: which
 -- of its configuration files does not parse, or that they name none.
@@ -355,12 +353,12 @@ packageFilesOf root = do
           (packageToCabalFile (prPath root))
           (concatMap packagesInProjectConfig parsed)
       pure $ case Set.toList (Set.fromList (marked <> concat found)) of
-        [] -> Left (NoPackages (prPath root </> markerFile (prMarker root)))
+        [] -> Left (NoPackages (prPath root </> markerFile))
         files -> Right files
   where
-    marked = case prMarker root of
-      PackageFile named -> [prPath root </> named]
-      ProjectFile -> []
+    (marked, markerFile) = case prMarker root of
+      PackageFile named -> ([prPath root </> named], named)
+      ProjectFile -> ([], "cabal.project")
 
 -- | The modules the project's own packages declare, whatever the conditions
 -- in their @.cabal@ files, each with the names of those that declare it.
@@ -466,10 +464,10 @@ sourcesIn :: FilePath -> ComponentSection -> Map FilePath Wanted
 sourcesIn d ComponentSection{..} =
   Map.fromListWith
     (<>)
-    ( [ (joined d sub, Wanted (Set.singleton name) Set.empty)
+    ( [ (d </> sub, Wanted (Set.singleton name) Set.empty)
       | (sub, name) <- sectionModules
       ]
-        <> [ (joined d sub, Wanted Set.empty (Set.singleton name))
+        <> [ (d </> sub, Wanted Set.empty (Set.singleton name))
            | (sub, name) <- sectionEntries
            ]
     )

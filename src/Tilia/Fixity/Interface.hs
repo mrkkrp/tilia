@@ -1,143 +1,443 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards #-}
 
--- | Reading a module's operators out of interface files.
+-- | Interfaces, read straight out of interface files for the three latest
+-- versions of GHC and off @ghc --show-iface@ for the rest, and the fixities
+-- of the primitive operations, whose module has no interface file.
 module Tilia.Fixity.Interface
-  ( Interface (..),
+  ( -- * Interfaces
+    Interface (..),
+    InterfaceExport (..),
+    InterfaceName (..),
     readInterface,
+
+    -- * Decoding
+    decodeInterface,
+
+    -- * What ghc --show-iface prints
     showIface,
-    parseInterface,
-    shownHiFile,
-    fromHiFile,
+    shownInterface,
+
+    -- * Primitive operations
+    primopFixities,
   )
 where
 
-import Control.DeepSeq (NFData)
+import Control.Monad (replicateM_, unless, when)
+import Data.Array (Array, bounds, inRange, listArray, (!))
 import Data.Bifunctor (first)
+import Data.Bits (shiftL, testBit, (.&.), (.|.))
+import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.Char (isUpper)
+import Data.ByteString.Unsafe qualified as BS
+import Data.Char (isUpper, ord)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe, mapMaybe)
-import Data.Set (Set)
-import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import GHC.Generics (Generic)
+import Data.Text.Encoding qualified as T
+import Data.Word (Word32, Word8)
 
 import Tilia.Fixity
-import Tilia.Fixity.HiFile
-  ( HiExport (..),
-    HiFile (..),
-    HiName (..),
-    decodeHiFile,
+  ( Direction (..),
+    Fixities,
+    Fixity (..),
+    Namespace (..),
+    OpName (..),
+    readPrecedence,
   )
+import Tilia.Fixity.KnownKeys.Ghc910 qualified as Ghc910
+import Tilia.Fixity.KnownKeys.Ghc912 qualified as Ghc912
+import Tilia.Fixity.KnownKeys.Ghc914 qualified as Ghc914
 import Tilia.Process (readProgramOutput)
-import Tilia.Utils (blocksOf, withFallback)
+import Tilia.Utils (blocksOf, tshow, withFallback)
 
--- | What an interface says about the operators a module offers.
+----------------------------------------------------------------------------
+-- Interfaces
+
+-- | What a module's interface says about the operators the module offers.
 data Interface = Interface
-  { -- | The fixities the module declares itself for the names it exports,
-    -- by the namespace each governs.
-    interfaceDeclares :: Fixities,
-    -- | The names it reexports, each with the source module and the
-    -- namespace it is exported in.
-    interfaceReexports :: [(Text, Namespace, OpName)],
-    -- | The members it exports with each name, which is what @T(..)@ in an
-    -- import list stands for.
-    interfaceMembers :: Map OpName (Set (Namespace, OpName)),
-    -- | What it certainly brings into scope, where an interface file says.
-    interfaceExports :: Maybe Certain
+  { -- | The module it is the interface of.
+    interfaceModule :: Text,
+    -- | What the module exports.
+    interfaceExports :: [InterfaceExport],
+    -- | The fixities the module declares.
+    interfaceFixities :: [(Namespace, OpName, Fixity)]
   }
-  deriving (Eq, Show, Generic)
+  deriving (Eq, Show)
 
-instance NFData Interface
+-- | One entry of an export list.
+data InterfaceExport
+  = -- | A name on its own.
+    Avail InterfaceName
+  | -- | A type or class, and the names that come with it, itself first
+    -- where it is exported too.
+    AvailTC InterfaceName [InterfaceName]
+  deriving (Eq, Show)
 
--- | Read a module's interface file.
---
--- The file is decoded directly where it can be, and read off 'showIface'
--- otherwise.
-readInterface ::
-  -- | The module the file is supposed to hold.
-  Text ->
-  -- | The file.
-  FilePath ->
-  IO (Maybe Interface)
-readInterface modName path =
+-- | A name an interface refers to.
+data InterfaceName
+  = -- | A name with the module that defines it and its namespace.
+    InterfaceName Text Namespace OpName
+  | -- | Built-in syntax, such as @:@, which GHC writes without the module
+    -- that defines it.
+    BuiltInSyntax Namespace OpName
+  | -- | A name no fixity depends on, such as a tuple's, which GHC writes as
+    -- a key outside the table for its series or prints bare.
+    Unneeded
+  deriving (Eq, Show)
+
+-- | Read an interface file, decoding it where it can be and reading it off
+-- 'showIface' otherwise.
+readInterface :: FilePath -> IO (Maybe Interface)
+readInterface path =
   withFallback Nothing $
-    decodeHiFile <$> BS.readFile path >>= \case
-      Right hi -> pure (either (const Nothing) Just (fromHiFile modName hi))
-      Left _ -> (parseInterface modName =<<) <$> showIface path
+    decodeInterface <$> BS.readFile path >>= \case
+      Right interface -> pure (Just interface)
+      Left _ -> (shownInterface =<<) <$> showIface path
 
--- | What a decoded interface file says, if it is this module's.
-fromHiFile :: Text -> HiFile -> Either Text Interface
-fromHiFile modName HiFile{..}
-  | hiModule /= modName = Left ("the interface of " <> hiModule)
-  | otherwise =
-      Right
-        Interface
-          { interfaceDeclares =
-              foldl'
-                (flip Map.delete)
-                fixities
-                [ (namespace, op)
-                | not (Map.null fixities),
-                  (_, namespace, op) <- reexports
-                ],
-            interfaceReexports = reexports,
-            interfaceMembers = members,
-            interfaceExports =
-              Just
-                Certain
-                  { certainNames = exportedHere,
-                    certainMembers = members
-                  }
-          }
+----------------------------------------------------------------------------
+-- Decoding
+
+-- | Decode an interface file, or say why it cannot be.
+decodeInterface :: ByteString -> Either Text Interface
+decodeInterface bytes = fst <$> runGet hiFile bytes 0
+
+-- | How the interface files of one GHC series are laid out.
+data Series = Series910 | Series912 | Series914
+  deriving (Eq)
+
+-- | An interface file, from its header as far as its fixities.
+hiFile :: Get Interface
+hiFile = do
+  magic <- word32be
+  unless
+    (magic == 0x1face64)
+    (failure ("not a 64-bit interface file: " <> tshow magic))
+  version <- string
+  series <- case take 3 version of
+    "910" -> pure Series910
+    "912" -> pure Series912
+    "914" -> pure Series914
+    _ -> failure ("unsupported interface version " <> T.pack version)
+  _way <- string
+  unless (series == Series914) fingerprint
+  _extFields <- pointer series
+  stringsAt <- pointer series
+  namesAt <- pointer series
+  unless (series == Series910) (() <$ pointer series)
+  strings <- lookingAt stringsAt dictionary
+  names <- lookingAt namesAt symbolTable
+  let tables = Tables strings names (keyedNames series)
+  payload series tables
+
+-- | What follows the tables, as far as the fixities.
+payload :: Series -> Tables -> Get Interface
+payload series tables = do
+  self <- moduleName tables
+  _sigOf <- maybeOf (moduleName tables)
+  _hscSource <- byte
+  exports <- case series of
+    Series914 -> do
+      fingerprint
+      skipLazy series
+      _public <- pointer series
+      exports <- withinLazy series (listOf (export tables))
+      skipLazy series
+      _ <- pointer series
+      pure exports
+    _ -> do
+      replicateM_ 6 fingerprint
+      _orphan <- byte
+      _famInsts <- byte
+      skipLazy series
+      skipLazy series
+      exports <- listOf (export tables)
+      fingerprint
+      _usedTH <- byte
+      pure exports
+  Interface self exports <$> listOf (fixity series tables)
+
+-- | One entry of an export list.
+export :: Tables -> Get InterfaceExport
+export tables =
+  byte >>= \case
+    0 -> Avail <$> name tables
+    _ -> AvailTC <$> name tables <*> listOf (name tables)
+
+-- | One declared fixity.
+fixity :: Series -> Tables -> Get (Namespace, OpName, Fixity)
+fixity series tables = do
+  (namespace, s) <- occName
+  op <- OpName <$> fastString (tablesStrings tables) s
+  when (series == Series910) sourceText
+  precedence <- sleb
+  direction <-
+    byte >>= \case
+      0 -> pure LeftAssoc
+      1 -> pure RightAssoc
+      _ -> pure NoAssoc
+  pure (namespace, op, Fixity direction precedence)
+
+-- | A reference to a name.
+name :: Tables -> Get InterfaceName
+name tables = do
+  i <- uleb
+  let w = fromIntegral i :: Word32
+  case w .&. 0xC0000000 of
+    0x00000000
+      | inRange (bounds (tablesNames tables)) i -> do
+          let (m, namespace, occ) = tablesNames tables ! i
+          InterfaceName
+            <$> fastString (tablesStrings tables) m
+            <*> pure namespace
+            <*> (OpName <$> fastString (tablesStrings tables) occ)
+      | otherwise -> failure "name index out of range"
+    0x80000000 -> pure (Map.findWithDefault Unneeded w (tablesKeyed tables))
+    _ -> failure "unknown name tag"
+
+-- | A module, as its name.
+moduleName :: Tables -> Get Text
+moduleName tables = do
+  unit
+  uleb >>= fastString (tablesStrings tables)
+
+-- | The strings and names a file refers to by index.
+data Tables = Tables
+  { -- | The strings, by index.
+    tablesStrings :: Array Int ByteString,
+    -- | The names, by index, as 'symbolTable' reads them.
+    tablesNames :: Array Int (Int, Namespace, Int),
+    -- | The names the series writes as keys.
+    tablesKeyed :: Map Word32 InterfaceName
+  }
+
+-- | The string table.
+dictionary :: Get (Array Int ByteString)
+dictionary = arrayOf (sleb >>= bytesOf)
+
+-- | The name table, each name as the index of its module's name, its
+-- namespace, and the index of its own.
+symbolTable :: Get (Array Int (Int, Namespace, Int))
+symbolTable = arrayOf entry
   where
-    exported = mapMaybe known (concatMap exportedNames hiExports)
-    exportedHere =
-      Set.fromList [(namespace, op) | (_, namespace, op) <- exported]
-    fixities =
+    entry = do
+      unit
+      m <- uleb
+      (namespace, occ) <- occName
+      pure (m, namespace, occ)
+
+-- | Look a string up by the index it is written as.
+fastString :: Array Int ByteString -> Int -> Get Text
+fastString strings i
+  | inRange (bounds strings) i = pure (T.decodeUtf8Lenient (strings ! i))
+  | otherwise = failure "string index out of range"
+
+-- | The names a series writes as keys.
+keyedNames :: Series -> Map Word32 InterfaceName
+keyedNames = \case
+  Series910 -> keyed Ghc910.knownKeys
+  Series912 -> keyed Ghc912.knownKeys
+  Series914 -> keyed Ghc914.knownKeys
+  where
+    keyed entries =
       Map.fromList
-        [ ((namespace, op), fixity)
-        | (namespace, op, fixity) <- hiFixities,
-          Set.member (namespace, op) exportedHere
+        [ ( 0x80000000
+              .|. (fromIntegral (ord tag) `shiftL` 22)
+              .|. fromIntegral index,
+            maybe
+              (BuiltInSyntax namespace)
+              (`InterfaceName` namespace)
+              printedWith
+              (OpName n)
+          )
+        | (tag, index, namespace, printedWith, n) <- entries
         ]
-    reexports =
-      [ (m, namespace, op)
-      | HiName m namespace op <- concatMap exportedNames hiExports,
-        m /= hiModule
-      ]
-    members =
-      Map.fromListWith
-        Set.union
-        [ (op, Set.fromList [(namespace, kid) | (_, namespace, kid) <- kids])
-        | AvailTC p ns <- hiExports,
-          Just parent@(_, _, op) <- [known p],
-          let kids = filter (/= parent) (mapMaybe known ns)
-        ]
-    exportedNames = \case
-      Avail n -> [n]
-      AvailTC _ ns -> ns
-    known = \case
-      HiName m namespace op -> Just (Just m, namespace, op)
-      BuiltInSyntax namespace op -> Just (Nothing, namespace, op)
-      Unneeded -> Nothing
+
+-- | A unit, which must be a real one: instantiated units come of Backpack.
+unit :: Get ()
+unit =
+  byte >>= \case
+    0 -> () <$ uleb
+    2 -> pure ()
+    _ -> failure "an instantiated unit"
+
+-- | An 'OccName', as its namespace and the index of its string.
+occName :: Get (Namespace, Int)
+occName = do
+  namespace <-
+    byte >>= \case
+      0 -> pure InTerms
+      1 -> pure InTerms
+      2 -> pure InTypes
+      3 -> pure InTypes
+      4 -> InTerms <$ uleb
+      b -> failure ("unknown namespace " <> tshow b)
+  s <- uleb
+  pure (namespace, s)
+
+-- | A pointer, as the absolute position it points to.
+pointer :: Series -> Get Int
+pointer = \case
+  Series910 -> fromIntegral <$> word32be
+  _ -> do
+    here <- position
+    offset <- word32be
+    pure (here + fromIntegral offset)
+
+-- | Pass over something written with @lazyPut@.
+skipLazy :: Series -> Get ()
+skipLazy series = pointer series >>= seek
+
+-- | Read something written with @lazyPut@ and carry on after it.
+withinLazy :: Series -> Get a -> Get a
+withinLazy series get = do
+  end <- pointer series
+  a <- get
+  seek end
+  pure a
+
+-- | A 'Fingerprint', which is two numbers.
+fingerprint :: Get ()
+fingerprint = () <$ uleb <* uleb
+
+-- | A 'SourceText', which is a string where there is one.
+sourceText :: Get ()
+sourceText =
+  byte >>= \case
+    0 -> pure ()
+    _ -> () <$ uleb
+
+-- | A 'String', which is a list of characters.
+string :: Get String
+string = listOf (toEnum <$> uleb)
+
+-- | A 'Maybe'.
+maybeOf :: Get a -> Get (Maybe a)
+maybeOf get =
+  byte >>= \case
+    0 -> pure Nothing
+    _ -> Just <$> get
+
+-- | A list, which is its length followed by its elements.
+listOf :: Get a -> Get [a]
+listOf get = do
+  n <- sleb
+  mapM (const get) [1 .. n]
+
+-- | A list read into an array, indexed from zero.
+arrayOf :: Get a -> Get (Array Int a)
+arrayOf get = do
+  n <- sleb
+  listArray (0, n - 1) <$> mapM (const get) [1 .. n]
+{-# INLINE arrayOf #-}
+
+-- | Reading from a position in a byte string.
+newtype Get a = Get{runGet :: ByteString -> Int -> Either Text (a, Int)}
+
+instance Functor Get where
+  fmap f (Get g) = Get $ \bs i -> case g bs i of
+    Left e -> Left e
+    Right (a, j) -> Right (f a, j)
+
+instance Applicative Get where
+  pure a = Get $ \_ i -> Right (a, i)
+  Get f <*> Get g = Get $ \bs i -> case f bs i of
+    Left e -> Left e
+    Right (h, j) -> case g bs j of
+      Left e -> Left e
+      Right (a, k) -> Right (h a, k)
+
+instance Monad Get where
+  Get g >>= f = Get $ \bs i -> case g bs i of
+    Left e -> Left e
+    Right (a, j) -> runGet (f a) bs j
+
+-- | Stop reading, and say why.
+failure :: Text -> Get a
+failure e = Get $ \_ _ -> Left e
+
+-- | Where reading has got to.
+position :: Get Int
+position = Get $ \_ i -> Right (i, i)
+
+-- | Carry on reading from a position.
+seek :: Int -> Get ()
+seek j = Get $ \bs _ ->
+  if j < 0 || j > BS.length bs
+    then Left "pointer out of range"
+    else Right ((), j)
+
+-- | Run something at a position and come back.
+lookingAt :: Int -> Get a -> Get a
+lookingAt j get = do
+  here <- position
+  seek j
+  a <- get
+  seek here
+  pure a
+
+-- | One byte.
+byte :: Get Word8
+byte = Get $ \bs i ->
+  if i < BS.length bs
+    then Right (BS.unsafeIndex bs i, i + 1)
+    else Left "unexpected end of file"
+
+-- | So many bytes, as they are.
+bytesOf :: Int -> Get ByteString
+bytesOf n = Get $ \bs i ->
+  if n >= 0 && i + n <= BS.length bs
+    then Right (BS.unsafeTake n (BS.unsafeDrop i bs), i + n)
+    else Left "unexpected end of file"
+
+-- | A 32-bit word, most significant byte first.
+word32be :: Get Word32
+word32be = do
+  a <- byte
+  b <- byte
+  c <- byte
+  d <- byte
+  pure
+    ( fromIntegral a `shiftL` 24
+        .|. fromIntegral b `shiftL` 16
+        .|. fromIntegral c `shiftL` 8
+        .|. fromIntegral d
+    )
+
+-- | An unsigned LEB128 number.
+uleb :: Get Int
+uleb = go 0 0
+  where
+    go shift acc = do
+      b <- byte
+      let acc' = acc .|. (fromIntegral (b .&. 0x7f) `shiftL` shift)
+      if testBit b 7 then go (shift + 7) acc' else pure acc'
+
+-- | A signed LEB128 number.
+sleb :: Get Int
+sleb = go 0 0
+  where
+    go shift acc = do
+      b <- byte
+      let acc' = acc .|. (fromIntegral (b .&. 0x7f) `shiftL` shift)
+          shift' = shift + 7
+      if testBit b 7
+        then go shift' acc'
+        else pure (if testBit b 6 then acc' - (1 `shiftL` shift') else acc')
+
+----------------------------------------------------------------------------
+-- What ghc --show-iface prints
 
 -- | What @ghc --show-iface@ prints for an interface file, with each name
 -- annotated with its namespace.
 showIface :: FilePath -> IO (Maybe Text)
 showIface path = readProgramOutput "ghc" ["--show-iface", path, "-dppr-debug"]
 
--- | Read what 'showIface' printed, if it is this module's interface.
-parseInterface :: Text -> Text -> Maybe Interface
-parseInterface modName out =
-  either (const Nothing) Just . fromHiFile modName =<< shownHiFile out
-
 -- | What 'showIface' printed, as decoding the file would give it.
-shownHiFile :: Text -> Maybe HiFile
-shownHiFile out = do
+shownInterface :: Text -> Maybe Interface
+shownInterface out = do
   self <-
     listToMaybe
       [ m
@@ -147,17 +447,17 @@ shownHiFile out = do
       ]
   exports <- traverse exportEntries (sectionsNamed "exports:")
   pure
-    HiFile
-      { hiModule = self,
-        hiExports = concat exports,
-        hiFixities =
+    Interface
+      { interfaceModule = self,
+        interfaceExports = concat exports,
+        interfaceFixities =
           mapMaybe
             fixityEntry
             (concatMap (T.splitOn ",") (sectionsNamed "fixities"))
       }
   where
-    sectionsNamed name =
-      [body | (heading, body) <- sections out, heading == name]
+    sectionsNamed wanted =
+      [body | (heading, body) <- sections out, heading == wanted]
 
 -- | Split the output into sections.
 sections :: Text -> [(Text, Text)]
@@ -186,7 +486,7 @@ fixityEntry entry = case T.words entry of
 --
 -- An entry with members in braces is a type or class, exported itself
 -- unless a bar before the braces, as in @T|{...}@, says it is not.
-exportEntries :: Text -> Maybe [HiExport]
+exportEntries :: Text -> Maybe [InterfaceExport]
 exportEntries text = case T.uncons (separated text) of
   Nothing -> Just []
   Just _ -> do
@@ -213,22 +513,22 @@ exportEntries text = case T.uncons (separated text) of
 -- braces and flags after them. A name printed bare, with no namespace, is
 -- built-in syntax, such as @[]@ or @(,)@, whose members follow in braces
 -- the way a field's selector does.
-shownName :: Text -> Maybe (HiName, Text)
+shownName :: Text -> Maybe (InterfaceName, Text)
 shownName t = case T.uncons rest of
   Just ('{', inside)
     | (note, after) <- T.break (\c -> c == '{' || c == '}') inside,
       Just remaining <- T.stripPrefix "}" after -> do
         namespace <- namespaceOf note
         (m, op) <- moduleOf written
-        pure (HiName m namespace (OpName op), remaining)
+        pure (InterfaceName m namespace (OpName op), remaining)
     | T.take 1 written `elem` ["(", "["] -> Just (Unneeded, rest)
     | otherwise -> do
         (selector, after) <- shownName inside
         flagged <- T.stripPrefix "}" after
         case selector of
-          HiName m _ _ ->
+          InterfaceName m _ _ ->
             pure
-              ( HiName m InTerms (OpName written),
+              ( InterfaceName m InTerms (OpName written),
                 T.dropWhile (\c -> c /= ' ' && c /= '}') flagged
               )
           _ -> Nothing
@@ -265,3 +565,17 @@ moduleOf = go []
                 Just (before, after)
           _ -> Nothing
         else Nothing
+
+----------------------------------------------------------------------------
+-- Primitive operations
+
+-- | The fixities of the primitive operations, by the name each series gives
+-- the module GHC keeps them in, which has no interface file to read them
+-- from.
+primopFixities :: Map Text Fixities
+primopFixities =
+  Map.fromListWith
+    Map.union
+    [ (m, Map.fromList [((InTerms, OpName op), f) | (op, f) <- declared])
+    | (m, declared) <- [Ghc910.primops, Ghc912.primops, Ghc914.primops]
+    ]

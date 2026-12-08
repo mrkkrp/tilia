@@ -9,27 +9,17 @@ import Codec.Archive.Tar.Entry qualified as Tar
 import Codec.Compression.GZip qualified as GZip
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as BL
-import Data.Set (Set)
-import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
-import Distribution.PackageDescription (GenericPackageDescription)
-import GHC.LanguageExtensions.Type (Extension (..))
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
-import Tilia.Cabal.Package
-  ( declaredModuleNames,
-    describePackageProblem,
-    moduleExtensions,
-    packageSourceDirs,
-    parsePackageDescription,
-  )
+import Tilia.Cabal.Package (declaredModuleNames)
 import Tilia.Fixity.Archive (Archive (..), InArchive (..), moduleIn)
 import Tilia.Fixity.Cabal
-import Tilia.Pragma (effectiveExtensions)
+import Tilia.TestUtils (cabalHeader, described)
 
 spec :: Spec
 spec = do
@@ -60,7 +50,7 @@ spec = do
         ( archiveOf
             [ ("hspec-2.11.17/Setup.lhs", "main = undefined\n"),
               ( "hspec-2.11.17/hspec.cabal",
-                header
+                cabalHeader
                   <> "library\n\
                      \  exposed-modules: Test.Hspec, Test.Hspec.Runner\n"
               )
@@ -78,120 +68,12 @@ spec = do
     it "leaves its package unread when it is cut short in its cabal file" $ do
       let names = ["M" <> T.pack (show n) | n <- [1 .. 5000 :: Int]]
           cabal =
-            header <> "library\n  exposed-modules: " <> T.intercalate ", " names
+            cabalHeader
+              <> "library\n  exposed-modules: "
+              <> T.intercalate ", " names
           whole = GZip.compress (Tar.write [entryFor "big-1.0/big.cabal" cabal])
       withTarball (BL.take (BL.length whole `div` 2) whole) $ \path ->
         packageModules path `shouldReturn` Nothing
-
-  describe "plain fields" $ do
-    it "reads a one-line field" $
-      exposed "library\n  exposed-modules: A.B, C.D\n"
-        `shouldMatchList` ["A.B", "C.D"]
-
-    it "reads a field spread over indented lines" $
-      exposed "library\n  exposed-modules:\n    A.B\n    C.D\n    E\n"
-        `shouldMatchList` ["A.B", "C.D", "E"]
-
-    it "reads a mixture of commas and lines" $
-      exposed "library\n  exposed-modules: A.B,\n    C.D\n"
-        `shouldMatchList` ["A.B", "C.D"]
-
-    it "is not confused by the field name's case" $
-      exposed "library\n  Exposed-Modules: A.B\n" `shouldMatchList` ["A.B"]
-
-    it "finds nothing when there is no such field" $
-      exposed "library\n  build-depends: base\n" `shouldBe` []
-
-  describe "what must not be picked up" $ do
-    it "takes other-modules too, which a re-export may lead into" $
-      exposed "library\n  exposed-modules: A\n  other-modules: B\n"
-        `shouldMatchList` ["A", "B"]
-
-    it "ignores reexported-modules" $
-      exposed "library\n  exposed-modules: A\n  reexported-modules: B\n"
-        `shouldMatchList` ["A"]
-
-    it "stops at the next field" $
-      exposed "library\n  exposed-modules:\n    A\n  build-depends: base\n"
-        `shouldMatchList` ["A"]
-
-  describe "conditionals" $ do
-    it "takes a branch nested inside an if" $
-      exposed
-        "flag fancy\n\
-        \library\n\
-        \  exposed-modules: A\n\
-        \  if flag(fancy)\n\
-        \    exposed-modules: B\n"
-        `shouldMatchList` ["A", "B"]
-
-    it "takes both branches of an if/else" $
-      exposed
-        "library\n\
-        \  if os(windows)\n\
-        \    exposed-modules: W\n\
-        \  else\n\
-        \    exposed-modules: U\n"
-        `shouldMatchList` ["W", "U"]
-
-    it "takes a branch nested two deep" $
-      exposed
-        "flag a\n\
-        \flag b\n\
-        \library\n\
-        \  if flag(a)\n\
-        \    if flag(b)\n\
-        \      exposed-modules: Deep\n"
-        `shouldMatchList` ["Deep"]
-
-    it "takes every library stanza, including named ones" $
-      exposed
-        "library\n\
-        \  exposed-modules: Main.Lib\n\
-        \\n\
-        \library internal\n\
-        \  exposed-modules: Internal.Lib\n"
-        `shouldMatchList` ["Main.Lib", "Internal.Lib"]
-
-  describe "comments" $ do
-    it "does not let one at the margin cut a module list short" $
-      exposed "library\n  exposed-modules:\n    A\n--    B\n    C\n"
-        `shouldMatchList` ["A", "C"]
-
-    it "does not count a module somebody commented out" $
-      exposed "library\n  exposed-modules:\n    A\n    -- B\n    C\n"
-        `shouldMatchList` ["A", "C"]
-
-    it "keeps reading source directories past one" $
-      sourceDirs
-        "library\n\
-        \  hs-source-dirs: src\n\
-        \-- a comment\n\
-        \test-suite t\n\
-        \  type: exitcode-stdio-1.0\n\
-        \  main-is: T.hs\n\
-        \  hs-source-dirs: tests\n"
-        `shouldBe` ["src", "tests", "."]
-
-  describe "where a component with no hs-source-dirs lives" $ do
-    it "offers the package directory even when other components name one" $
-      sourceDirs
-        "library\n\
-        \  build-depends: base\n\
-        \test-suite t\n\
-        \  type: exitcode-stdio-1.0\n\
-        \  main-is: T.hs\n\
-        \  hs-source-dirs: tests\n"
-        `shouldBe` ["tests", "."]
-
-    it "offers it last, so a named directory is tried first" $
-      last (sourceDirs "library\n  hs-source-dirs: src\n") `shouldBe` "."
-
-    it "offers it once when it is named as well" $
-      sourceDirs "library\n  hs-source-dirs: .\n" `shouldBe` ["."]
-
-    it "offers it when nothing names anything" $
-      sourceDirs "library\n  build-depends: base\n" `shouldBe` ["."]
 
   describe "a module's file in an archive" $ do
     it "is found under a source directory" $
@@ -246,122 +128,6 @@ spec = do
         ]
         `shouldBe` Just "#define OS Posix\nmodule Parser.OS where\n"
 
-  describe "what the package puts in force" $ do
-    it "reads an extension the .cabal turns on" $
-      extensions "library\n  default-extensions: LambdaCase\n"
-        `shouldSatisfy` Set.member LambdaCase
-
-    it "reads several, however they are written" $ do
-      let found =
-            extensions
-              "library\n  default-extensions:\n    LambdaCase\n    MultiWayIf, BlockArguments\n"
-      found `shouldSatisfy` Set.member LambdaCase
-      found `shouldSatisfy` Set.member MultiWayIf
-      found `shouldSatisfy` Set.member BlockArguments
-
-    it "reads the extensions field older packages use" $
-      extensions "library\n  extensions: BangPatterns\n"
-        `shouldSatisfy` Set.member BangPatterns
-
-    it "lets default-extensions take back what that field turns on" $
-      extensions
-        "library\n\
-        \  extensions: LambdaCase\n\
-        \  default-extensions: NoLambdaCase\n"
-        `shouldSatisfy` Set.notMember LambdaCase
-
-    it "takes one back that the .cabal turns off" $
-      extensions
-        "library\n  default-extensions: ImplicitPrelude, NoImplicitPrelude\n"
-        `shouldSatisfy` Set.notMember ImplicitPrelude
-
-    it "starts from what the language edition puts in force" $ do
-      extensions "library\n  default-language: GHC2021\n"
-        `shouldSatisfy` Set.member TypeOperators
-      extensions "library\n  default-language: Haskell2010\n"
-        `shouldSatisfy` Set.notMember TypeOperators
-
-    it "starts from Haskell98 where it names no edition, as cabal builds it" $ do
-      extensions "library\n  build-depends: base\n"
-        `shouldSatisfy` Set.member NondecreasingIndentation
-      extensions "library\n  build-depends: base\n"
-        `shouldSatisfy` Set.notMember ImportQualifiedPost
-
-    it "takes what every edition in the file puts in force" $
-      extensions
-        "library\n\
-        \  default-language: Haskell2010\n\
-        \test-suite spec\n\
-        \  type: exitcode-stdio-1.0\n\
-        \  main-is: T.hs\n\
-        \  default-language: GHC2021\n"
-        `shouldSatisfy` Set.member TypeOperators
-
-    it "still has the earlier edition's own extensions" $
-      extensions
-        "library\n\
-        \  default-language: Haskell2010\n\
-        \test-suite spec\n\
-        \  type: exitcode-stdio-1.0\n\
-        \  main-is: T.hs\n\
-        \  default-language: GHC2021\n"
-        `shouldSatisfy` Set.member ImplicitPrelude
-
-    it "passes over a name no compiler knows" $
-      extensions "library\n  default-extensions: LambdaCase, NotAnExtension\n"
-        `shouldSatisfy` Set.member LambdaCase
-
-    it "takes only the components that list the module" $ do
-      let found =
-            extensions
-              "library\n\
-              \  exposed-modules: M\n\
-              \  default-extensions: LambdaCase\n\
-              \  if impl(ghc >= 9)\n\
-              \    default-extensions: MultiWayIf\n\
-              \test-suite t\n\
-              \  type: exitcode-stdio-1.0\n\
-              \  main-is: T.hs\n\
-              \  default-extensions: NoImplicitPrelude\n"
-      found `shouldSatisfy` Set.member LambdaCase
-      found `shouldSatisfy` Set.member MultiWayIf
-      found `shouldSatisfy` Set.member ImplicitPrelude
-
-    it "takes every component's where none lists the module" $ do
-      let found =
-            extensions
-              "library\n\
-              \  default-extensions: LambdaCase\n\
-              \test-suite t\n\
-              \  type: exitcode-stdio-1.0\n\
-              \  main-is: T.hs\n\
-              \  default-extensions: MultiWayIf\n"
-      found `shouldSatisfy` Set.member LambdaCase
-      found `shouldSatisfy` Set.member MultiWayIf
-
-  describe "the union is deliberate" $
-    it "does not need to know which branch a build would take" $ do
-      let both =
-            exposed
-              "library\n\
-              \  if impl(ghc >= 9.6)\n\
-              \    exposed-modules: New\n\
-              \  else\n\
-              \    exposed-modules: Old\n"
-      both `shouldMatchList` ["New", "Old"]
-
--- | The modules a @.cabal@ of this shape holds.
-exposed :: Text -> [Text]
-exposed = declaredModuleNames . described
-
--- | The directories a @.cabal@ of this shape offers modules under.
-sourceDirs :: Text -> [FilePath]
-sourceDirs = packageSourceDirs . described
-
--- | What a @.cabal@ of this shape puts in force.
-extensions :: Text -> Set Extension
-extensions = (`effectiveExtensions` "") . (`moduleExtensions` "M") . described
-
 -- | The text an archive of these files gives for a module, where its
 -- @.cabal@ file names this source directory.
 textOf :: FilePath -> Text -> [(FilePath, BS.ByteString)] -> Maybe Text
@@ -372,16 +138,6 @@ textOf dir modName files =
   where
     cabal =
       described ("library\n  hs-source-dirs: " <> T.pack dir <> "\n")
-
--- | What a @.cabal@ file holding the fields given describes.
-described :: Text -> GenericPackageDescription
-described fields =
-  either (error . T.unpack . describePackageProblem) id $
-    parsePackageDescription "t.cabal" (T.encodeUtf8 (header <> fields))
-
--- | The fields a @.cabal@ file needs before its components.
-header :: Text
-header = "cabal-version: 2.4\nname: t\nversion: 0\n"
 
 -- | A tar entry at the given path, holding the given text.
 entryFor :: FilePath -> Text -> Tar.Entry

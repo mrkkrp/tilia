@@ -30,6 +30,7 @@ import Prelude hiding (break)
 
 import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
+import Tilia.Parser (SourceType (..))
 import Tilia.Render.Block
 import Tilia.Render.Class
 import Tilia.Render.Context
@@ -41,7 +42,8 @@ import Tilia.Render.Name
 import Tilia.Render.Pragma
 import Tilia.Render.Signature
 import Tilia.Render.Type
-import Tilia.Source (SourceType (..), blankAt, lineAt, sourceLines)
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (blankAt, lineAt)
 import Tilia.Span
 import Tilia.Span.Ghc
 

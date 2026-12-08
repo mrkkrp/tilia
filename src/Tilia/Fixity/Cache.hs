@@ -25,7 +25,7 @@ import Tilia.Fixity (Established, ModuleSummary)
 import Tilia.Fixity.Cache.Format.Databases
 import Tilia.Fixity.Cache.Format.Exports
 import Tilia.Fixity.Cache.Format.Summaries
-import Tilia.Fixity.PackageDb (Installed (..))
+import Tilia.PackageDb (Installed (..))
 import Tilia.Utils (sha256Of, withFallback)
 
 -- | Work out the modules a package holds, with caching.

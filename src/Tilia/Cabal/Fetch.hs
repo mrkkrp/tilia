@@ -7,6 +7,7 @@
 -- into the package cache, where @cabal@ finds them as well.
 module Tilia.Cabal.Fetch
   ( fetchIndex,
+    unpackIndex,
     fetchUninstalled,
     fetchUninstalledWith,
     fetchTarball,
@@ -14,7 +15,8 @@ module Tilia.Cabal.Fetch
   )
 where
 
-import Control.Exception (bracketOnError, bracket_, try)
+import Codec.Compression.Zlib.Internal qualified as Zlib
+import Control.Exception (bracket_, throwIO, try)
 import Control.Monad (unless, void)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BS8
@@ -42,25 +44,22 @@ import Network.HTTP.Req
 import System.Directory
   ( createDirectoryIfMissing,
     doesFileExist,
-    removeFile,
-    renameFile,
   )
-import System.FilePath (takeDirectory, takeFileName, (</>))
+import System.FilePath (takeFileName, (</>))
 import System.IO
   ( Handle,
-    IOMode (ReadWriteMode),
-    hClose,
-    openBinaryTempFileWithDefaultPermissions,
+    IOMode (ReadMode, ReadWriteMode),
+    hFileSize,
     withBinaryFile,
   )
 import Text.Read (readMaybe)
 
-import Tilia.Cabal.Index (indexTable, unpackIndex)
-import Tilia.Cabal.PackageCache (indexArchiveFile)
+import Tilia.Cabal.Index (indexTable)
+import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
 import Tilia.Cabal.Plan
 import Tilia.Cache (openCache)
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
-import Tilia.Utils (inParallel, sha256OfFile, withFallback)
+import Tilia.Utils (inParallel, sha256OfFile, withFallback, writeByRename)
 
 -- | Download the index of Hackage into a repository's directory of the
 -- package cache where it holds none, as @cabal update@ does, unpacked and
@@ -89,13 +88,13 @@ fetchIndex repo progress =
       (try download :: IO (Either HttpException Bool)) >>= \case
         Right True ->
           void $
-            replacing
+            writeByRename
               archive
               (\h -> unpackIndex compressed h progress)
               ( \unpacked -> do
                   table <- indexTable unpacked progress
-                  replacing
-                    (archive <> ".idx")
+                  writeByRename
+                    (repo </> indexTableFile)
                     (`BS.hPut` table)
                     (const (pure True))
               )
@@ -112,7 +111,7 @@ fetchIndex repo progress =
           mempty
           ( \response -> do
               progressInit progress IndexBytesDownloaded (sizeOf response)
-              replacing
+              writeByRename
                 compressed
                 (`copied` HTTP.responseBody response)
                 (const (pure True))
@@ -127,6 +126,35 @@ fetchIndex repo progress =
         progressUpdate progress (BS.length chunk) (T.pack gzipped)
         copied h body
 
+-- | Unpack the gzipped archive of an index into a handle, saying how far it
+-- has got in the archive.
+unpackIndex ::
+  -- | The gzipped archive.
+  FilePath ->
+  -- | Where the archive goes unpacked.
+  Handle ->
+  -- | Callbacks to report progress.
+  ProgressCallbacks ->
+  IO ()
+unpackIndex compressed h progress =
+  withBinaryFile compressed ReadMode $ \from -> do
+    size <- hFileSize from
+    progressInit progress IndexBytesUnpacked (Just (fromIntegral size))
+    let go = \case
+          Zlib.DecompressInputRequired supply -> do
+            chunk <- BS.hGetSome from 65536
+            unless (BS.null chunk) $
+              progressUpdate
+                progress
+                (BS.length chunk)
+                (T.pack (takeFileName compressed))
+            go =<< supply chunk
+          Zlib.DecompressOutputAvailable out next ->
+            BS.hPut h out >> (go =<< next)
+          Zlib.DecompressStreamEnd _ -> pure ()
+          Zlib.DecompressStreamError e -> throwIO e
+    go (Zlib.decompressIO Zlib.gzipFormat Zlib.defaultDecompressParams)
+
 -- | Fetch the sources of a plan's packages that are neither installed nor
 -- already present.
 fetchUninstalled ::
@@ -139,7 +167,7 @@ fetchUninstalled ::
   -- | Callbacks to report progress.
   ProgressCallbacks ->
   IO ()
-fetchUninstalled = fetchUninstalledWith (\p -> void . fetchTarball p)
+fetchUninstalled = fetchUninstalledWith fetchTarball
 
 -- | 'fetchUninstalled', given how to fetch a package's tarball to where it
 -- goes.
@@ -170,13 +198,13 @@ fetchUninstalledWith fetch caching projectDir plan progress = do
 
 -- | Download a release's tarball from Hackage to where the package cache
 -- keeps it, where it hashes to what the plan expects.
-fetchTarball :: PlanPackage -> FilePath -> IO Bool
+fetchTarball :: PlanPackage -> FilePath -> IO ()
 fetchTarball p tarball =
   try get >>= \case
-    Left (_ :: HttpException) -> pure False
+    Left (_ :: HttpException) -> pure ()
     Right bytes ->
-      withFallback False $
-        replacing tarball (`BL.hPut` bytes) $ \written -> do
+      withFallback () . void $
+        writeByRename tarball (`BL.hPut` bytes) $ \written -> do
           actual <- sha256OfFile written
           pure (all ((== actual) . T.toLower) (sourceHashOf p))
   where
@@ -192,32 +220,3 @@ tarballUrl release = hackage /: "package" /: release /: (release <> ".tar.gz")
 -- | Where Hackage is.
 hackage :: Url 'Https
 hackage = https "hackage.haskell.org"
-
--- | Write a file by way of a temporary one beside it, moved into place
--- where it passes the check given, saying whether it was.
-replacing ::
-  -- | The file.
-  FilePath ->
-  -- | Write it.
-  (Handle -> IO ()) ->
-  -- | Whether what was written is good, given the path it is at.
-  (FilePath -> IO Bool) ->
-  IO Bool
-replacing path write check = do
-  createDirectoryIfMissing True directory
-  bracketOnError
-    ( openBinaryTempFileWithDefaultPermissions
-        directory
-        (takeFileName path <> ".part")
-    )
-    (\(temporary, h) -> hClose h >> removeFile temporary)
-    ( \(temporary, h) -> do
-        write h
-        hClose h
-        good <- check temporary
-        if good
-          then True <$ renameFile temporary path
-          else False <$ removeFile temporary
-    )
-  where
-    directory = takeDirectory path

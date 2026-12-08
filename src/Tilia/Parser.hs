@@ -1,10 +1,14 @@
 {-# LANGUAGE CPP #-}
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | Turning source text into a syntax tree and a comment stream.
 module Tilia.Parser
   ( ParsedModule (..),
+    SourceType (..),
     writtenInHeader,
     moduleHeaderSpan,
     parseModule,
@@ -19,7 +23,7 @@ module Tilia.Parser
   )
 where
 
-import Data.Choice (fromBool)
+import Data.Choice (Choice, fromBool, isTrue, pattern Don't)
 import Data.Foldable (toList)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
@@ -54,32 +58,26 @@ import Tilia.Pragma
     safeImportsOn,
   )
 import Tilia.Source
-  ( Lines,
-    Source,
-    SourceType (..),
-    Written (..),
-    lineTexts,
-    linesOf,
+  ( Source,
+    isComment,
+    isQuasiQuote,
     sourceOf,
+    tokensOf,
   )
+import Tilia.Source.Lines (Lines, linesOf)
 import Tilia.Span (Span (..), startPoint)
 import Tilia.Span.Ghc (spanOf)
 
--- | A parsed module, together with the comments found in it.
+-- | What parsing one configuration of a module yields.
 data ParsedModule = ParsedModule
   { -- | The syntax tree, exactly as GHC produced it.
     pmModule :: HsModule GhcPs,
+    -- | Whether GHC read this as a module or as a Backpack signature.
+    pmSourceType :: SourceType,
     -- | The module as its author wrote it.
     pmSource :: Source,
     -- | The nodes of the syntax tree that formatting queries.
     pmGathered :: Gathered,
-    -- | Whether GHC read this as a module or as a Backpack signature.
-    pmSourceType :: SourceType,
-    -- | The lines above the module that the parser never sees.
-    --
-    -- The lexer skips a @#!@ line, which puts it in no annotation and no
-    -- node, so nothing downstream could put it back.
-    pmPrologue :: [Text],
     -- | Where the file header stops: at the @module@ line, or where a
     -- module without one begins, if it has anything but a header.
     --
@@ -94,6 +92,12 @@ data ParsedModule = ParsedModule
     -- @-Winvalid-haddock@ says.
     pmLooseHaddocks :: Set (Int, Int)
   }
+
+-- | Whether a file is a module or a Backpack signature.
+data SourceType
+  = ModuleSource
+  | SignatureSource
+  deriving (Eq, Show)
 
 -- | Was something that begins here written in the header, before what
 -- 'pmHeaderEnd' marks?
@@ -121,9 +125,8 @@ parseModule ::
   -- | The source.
   Text ->
   Either ParseError ParsedModule
-parseModule config path source = parseConfiguration config path ls ls source
-  where
-    ls = linesOf (Written source)
+parseModule config path source =
+  parseConfiguration config path (linesOf source) (Don't #macrosExpanded) source
 
 -- | Parse one configuration of a module.
 parseConfiguration ::
@@ -135,12 +138,13 @@ parseConfiguration ::
   -- | The lines of the module as written, except for the lines that do not
   -- belong to this configuration.
   Lines ->
-  -- | The lines a Haddock's text is read from.
-  Lines ->
+  -- | Were the configuration's macros expanded, so that a Haddock's text is
+  -- cut from the configuration rather than from the lines as written?
+  Choice "macrosExpanded" ->
   -- | The configuration of it to parse.
   Text ->
   Either ParseError ParsedModule
-parseConfiguration config path written haddocks source =
+parseConfiguration config path written macrosExpanded source =
   case GHC.unP entryPoint start of
     GHC.PFailed pstate -> Left (whyNot pstate)
     GHC.POk pstate (GHC.L _ hsModule)
@@ -150,11 +154,9 @@ parseConfiguration config path written haddocks source =
           Right
             ParsedModule
               { pmModule = hsModule,
-                pmSource =
-                  uncurry (sourceOf readByCpp written haddocks) (lexed start),
+                pmSource = sourceOf readByCpp written haddocks start,
                 pmGathered = gathered hsModule,
                 pmSourceType = sourceType,
-                pmPrologue = prologueOf (lineTexts written),
                 pmHeaderEnd = headerEndOf hsModule,
                 pmExtensions = extensions,
                 pmLooseHaddocks = looseHaddocks pstate
@@ -163,6 +165,7 @@ parseConfiguration config path written haddocks source =
     extensions = effectiveExtensions (pcDefaults config) source
     readByCpp = fromBool (Set.member Cpp extensions)
     start = stateFor config extensions path source
+    haddocks = if isTrue macrosExpanded then linesOf source else written
 
     sourceType = sourceTypeOf path
 
@@ -273,57 +276,6 @@ codeLines config source =
       GHC.ITsemi -> False
       t -> not (isComment t || isQuasiQuote t)
 
--- | Lex every comment, in source order, and the line each quasi-quotation
--- written over several lines ends on, by the line it begins on, from the
--- state a parse starts in.
-lexed :: GHC.PState -> ([(GHC.RealSrcSpan, GHC.Token)], IntMap Int)
-lexed s =
-  case tokensOf s of
-    GHC.PFailed _ -> error "Tilia: a module that parses cannot fail to lex"
-    GHC.POk _ tokens ->
-      ( [ (l, t)
-        | GHC.L (GHC.RealSrcSpan l _) t <- tokens,
-          isComment t
-        ],
-        IntMap.fromList
-          [ (GHC.srcSpanStartLine l, GHC.srcSpanEndLine l)
-          | GHC.xtest GHC.QqBit (GHC.pExtsBitmap (GHC.options s)),
-            GHC.L (GHC.RealSrcSpan l _) t <- tokens,
-            isQuasiQuote t,
-            GHC.srcSpanStartLine l < GHC.srcSpanEndLine l
-          ]
-      )
-
--- | Lex a module from the state a parse starts in, with relaxed layout:
--- with no parser to close a layout block at a token that cannot continue
--- it, a brace that opens a block left of a block left open would not lex.
-tokensOf :: GHC.PState -> GHC.ParseResult [GHC.Located GHC.Token]
-tokensOf s =
-  GHC.lexTokenStream
-    options
-      { GHC.pExtsBitmap =
-          GHC.xset GHC.RelaxedLayoutBit (GHC.pExtsBitmap options)
-      }
-    (GHC.buffer s)
-    (GHC.psRealLoc (GHC.loc s))
-  where
-    options = GHC.options s
-
--- | Is this token a comment?
-isComment :: GHC.Token -> Bool
-isComment = \case
-  GHC.ITlineComment _ _ -> True
-  GHC.ITblockComment _ _ -> True
-  GHC.ITdocComment _ _ -> True
-  _ -> False
-
--- | Is this token a quasi-quotation?
-isQuasiQuote :: GHC.Token -> Bool
-isQuasiQuote = \case
-  GHC.ITquasiQuote _ -> True
-  GHC.ITqQuasiQuote _ -> True
-  _ -> False
-
 -- | The state to start reading a module in.
 --
 -- Safe imports only make @safe@ a keyword, which it is anyway where
@@ -415,14 +367,6 @@ looseHaddocks pstate =
       PsWarnHaddockInvalidPos -> True
       PsWarnHaddockIgnoreMulti -> True
       _ -> False
-
--- | The @#!@ lines a file begins with, and the empty line after them.
-prologueOf :: [Text] -> [Text]
-prologueOf ls = case span isShebang ls of
-  ([], _) -> []
-  (shebangs, rest) -> shebangs <> filter T.null (take 1 rest)
-  where
-    isShebang = T.isPrefixOf "#!"
 
 -- | The start of the first thing that is not part of the header.
 headerEndOf :: HsModule GhcPs -> Maybe Span

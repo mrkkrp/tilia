@@ -9,7 +9,7 @@ where
 import Data.Data (Proxy (..), gmapQr, typeOf, typeRep, typeRepTyCon)
 import Data.Generics.Aliases (GenericQ, extQ)
 import GHC.Hs
-import GHC.Types.SrcLoc (GenLocated)
+import GHC.Types.SrcLoc (GenLocated, unLoc)
 
 -- | Every node of each kind, in the order a walk from the top, left to
 -- right, meets them.
@@ -20,8 +20,8 @@ data Gathered = Gathered
     gatheredTypes :: [HsType GhcPs],
     -- | Haddocks.
     gatheredDocs :: [LHsDoc GhcPs],
-    -- | The entries of import and export lists.
-    gatheredEntries :: [LIE GhcPs],
+    -- | The references to named chunks, @-- $name@, in the export list.
+    gatheredNamedChunks :: [LIE GhcPs],
     -- | The equations of functions, the alternatives of cases, and the
     -- bodies of lambdas.
     gatheredMatches :: [Match GhcPs (LHsExpr GhcPs)]
@@ -51,7 +51,11 @@ gathered hsModule = walk hsModule (Gathered [] [] [] [] [])
     keepLocated =
       const id
         `extQ` (\x g -> g{gatheredDocs = x : gatheredDocs g})
-        `extQ` (\x g -> g{gatheredEntries = x : gatheredEntries g})
+        `extQ` namedChunk
+    namedChunk :: LIE GhcPs -> Gathered -> Gathered
+    namedChunk x g = case unLoc x of
+      IEDocNamed{} -> g{gatheredNamedChunks = x : gatheredNamedChunks g}
+      _ -> g
     keep :: GenericQ (Gathered -> Gathered)
     keep =
       const id

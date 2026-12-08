@@ -1,5 +1,7 @@
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | Formatting a module with the C preprocessor involved.
 --
@@ -35,6 +37,7 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, catchE, except, runExceptT, throwE)
 import Control.Monad.Trans.State.Strict (State, evalState, gets, modify')
 import Data.Array (bounds, inRange, listArray, (!))
+import Data.Choice (pattern Don't)
 import Data.Foldable (traverse_)
 import Data.Generics.Schemes (listify)
 import Data.IntMap.Strict (IntMap)
@@ -100,7 +103,6 @@ import Tilia.Parser
     importLayout,
     parseConfiguration,
     parseModule,
-    pmExtensions,
     pmGathered,
     pmModule,
     pmSource,
@@ -108,10 +110,9 @@ import Tilia.Parser
   )
 import Tilia.Render (RenderConfig (..), renderConfiguration)
 import Tilia.Render.Haddock (haddockSpans)
-import Tilia.Source
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines
   ( Lines,
-    Written (..),
-    comments,
     directivePresentOnLine,
     dropping,
     endsInBackslash,
@@ -163,7 +164,7 @@ formatWithCpp parser render path source = do
           formatterPath = path,
           formatterMacroLines = macros
         }
-    macros = macroLines source
+    macros = macroLines defined source
     known =
       render
         { rcDirectiveLines = maybe [] (sort . concatMap gsOwnLines) groups,
@@ -235,7 +236,10 @@ everyBranch parser path source =
       nonEmpty
         [ parsed
         | Right texts <-
-            [branchLeaves (withoutOpaque (macroLines source)) source],
+            [ branchLeaves
+                (withoutOpaque (macroLines (definedMacros source) source))
+                source
+            ],
           Right parsed <- fmap (parseModule parser path) texts
         ]
 
@@ -808,15 +812,12 @@ formatSingleConfig formatter reached text =
     (formatterParser formatter)
     (formatterPath formatter)
     (reachedLines reached)
-    (reachedLines reached)
+    (Don't #macrosExpanded)
     text of
     Left e -> Left (ConfigurationNotParsed (reachedAnswers reached) e)
     Right parsed ->
-      let render =
-            (formatterRender formatter)
-              { rcExtensions = pmExtensions parsed
-              }
-          (document, loose) = renderConfiguration render parsed
+      let (document, loose) =
+            renderConfiguration (formatterRender formatter) parsed
        in Right
             ( apartAtDirectives
                 (`directivePresentOnLine` reachedLines reached)
@@ -824,7 +825,7 @@ formatSingleConfig formatter reached text =
               summarizeComments
                 (fmap startPoint (haddockSpans (pmGathered parsed)))
                 loose
-                (comments (pmSource parsed))
+                (sourceComments (pmSource parsed))
             )
 
 -- | Leave an empty line between two items of a run with a directive
@@ -869,7 +870,7 @@ noAnswers :: Text -> Reached
 noAnswers source =
   Reached
     { reachedAnswers = [],
-      reachedLines = linesOf (Written source)
+      reachedLines = linesOf source
     }
 
 -- | Answer one group's question with the branch at the given index.

@@ -32,10 +32,14 @@ import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Plan
 import Tilia.Cpp (blankCpp)
 import Tilia.Fixity
-import Tilia.Fixity.Interface (Interface (..), readInterface)
-import Tilia.Fixity.PackageDb
+import Tilia.Fixity.Interface (readInterface)
+import Tilia.Fixity.InterfaceSummary
+  ( InterfaceSummary (..),
+    summarizeInterface,
+  )
 import Tilia.Fixity.Plan
 import Tilia.Gathered (gathered)
+import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.TestUtils (defaultParserConfig, haskellFilesIn, routedResolver)
 import Tilia.WithProjectPlan
@@ -170,7 +174,7 @@ withPlan plan = do
 -- says the answer has not moved underneath the table.
 contradicts :: (Text, FilePath) -> IO [String]
 contradicts (modName, interfaceFile) =
-  readInterface modName interfaceFile >>= \case
+  (summarizeInterface modName =<<) <$> readInterface interfaceFile >>= \case
     Nothing -> pure []
     Just interface ->
       pure
@@ -182,7 +186,7 @@ contradicts (modName, interfaceFile) =
             <> " per the compiler, "
             <> show ours
             <> " in the table"
-        | (op, declared) <- Map.toList (interfaceDeclares interface),
+        | (op, declared) <- Map.toList (summaryDeclares interface),
           Just ours <- [Map.lookup op table],
           ours /= declared
         ]
@@ -198,7 +202,7 @@ undeclared ::
   (Text, FilePath) ->
   IO [String]
 undeclared fromSource (modName, interfaceFile) =
-  readInterface modName interfaceFile >>= \case
+  (summarizeInterface modName =<<) <$> readInterface interfaceFile >>= \case
     Nothing -> pure []
     Just interface ->
       fromSource modName >>= \case
@@ -213,7 +217,7 @@ undeclared fromSource (modName, interfaceFile) =
                 <> " per the compiler, "
                 <> show (Map.lookup op fixities)
                 <> " from source"
-            | (op, declared) <- Map.toList (interfaceDeclares interface),
+            | (op, declared) <- Map.toList (summaryDeclares interface),
               writable declared,
               Map.lookup op fixities /= Just declared
             ]

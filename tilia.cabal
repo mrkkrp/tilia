@@ -104,12 +104,11 @@ library
     Tilia.Fixity.Cache.Format.Exports
     Tilia.Fixity.Cache.Format.Summaries
     Tilia.Fixity.Debug
-    Tilia.Fixity.HiFile
     Tilia.Fixity.Interface
+    Tilia.Fixity.InterfaceSummary
     Tilia.Fixity.KnownKeys.Ghc910
     Tilia.Fixity.KnownKeys.Ghc912
     Tilia.Fixity.KnownKeys.Ghc914
-    Tilia.Fixity.PackageDb
     Tilia.Fixity.Plan
     Tilia.Format
     Tilia.Gathered
@@ -118,6 +117,7 @@ library
     Tilia.MagicComments
     Tilia.Memo
     Tilia.Newline
+    Tilia.PackageDb
     Tilia.Parser
     Tilia.Pragma
     Tilia.Pragma.Ghc
@@ -210,6 +210,7 @@ test-suite tests
     Tilia.BootFixities
     Tilia.Cabal.FetchSpec
     Tilia.Cabal.IndexSpec
+    Tilia.Cabal.PackageCacheSpec
     Tilia.Cabal.PackageSpec
     Tilia.Cabal.ProjectSpec
     Tilia.Cabal.SolveSpec
@@ -235,21 +236,22 @@ test-suite tests
     Tilia.Fixity.CacheSpec
     Tilia.Fixity.DebugSpec
     Tilia.Fixity.DependenciesSpec
-    Tilia.Fixity.HiFileSpec
     Tilia.Fixity.InterfaceSpec
-    Tilia.Fixity.PackageDbSpec
+    Tilia.Fixity.InterfaceSummarySpec
     Tilia.Fixity.PlanSpec
     Tilia.FixitySpec
     Tilia.Gen
     Tilia.IgnoreSpec
     Tilia.MemoSpec
     Tilia.NewlineSpec
+    Tilia.PackageDbSpec
     Tilia.PragmaSpec
     Tilia.ProcessSpec
     Tilia.Render.OperatorSpec
     Tilia.RenderSpec
     Tilia.RunSpec
     Tilia.SettingsSpec
+    Tilia.Source.LinesSpec
     Tilia.SpanSpec
     Tilia.Terminal.ProgressSpec
     Tilia.TerminalSpec
@@ -300,6 +302,7 @@ benchmark bench
     Tilia.TestUtils
 
   build-depends:
+    Cabal-syntax >=3.18 && <3.19,
     containers >=0.5 && <0.9,
     deepseq >=1.4 && <1.6,
     filepath >=1.4 && <1.6,

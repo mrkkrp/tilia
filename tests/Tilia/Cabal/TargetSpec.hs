@@ -14,7 +14,11 @@ import System.Directory (getModificationTime, setModificationTime)
 import System.FilePath (isPathSeparator, makeRelative, takeFileName, (</>))
 import Test.Hspec
 
-import Tilia.Cabal.Project (Marker (..), ProjectRoot (..), findProjectRoot)
+import Tilia.Cabal.Project
+  ( ProjectMarker (..),
+    ProjectRoot (..),
+    findProjectRoot,
+  )
 import Tilia.Cabal.Target
 import Tilia.TestUtils (withFiles)
 import Tilia.Utils (writeUtf8File)

@@ -15,6 +15,7 @@ where
 
 import Control.Monad (filterM, unless)
 import Data.Choice (pattern Do)
+import Data.Foldable (traverse_)
 import Data.Maybe (listToMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -35,7 +36,7 @@ import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (findProjectRoot)
 import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target (describeProjectProblem, packageFilesOf)
-import Tilia.Fixity.PackageDb
+import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
     readInstalledPackages,
@@ -87,7 +88,8 @@ fetchMissingSources plan = do
   unless (null absent) $ do
     putStrLn
       ("fetching the source of " <> show (length absent) <> " package(s)")
-    refused <- filterM (fmap not . uncurry fetchTarball) absent
+    traverse_ (uncurry fetchTarball) absent
+    refused <- filterM (fmap not . doesFileExist . snd) absent
     unless (null refused) $
       putStrLn
         ("no source on Hackage for " <> unwords (fmap (named . fst) refused))

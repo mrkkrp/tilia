@@ -38,7 +38,7 @@ module Tilia.Fixity
     Certain (..),
     ModuleChain (..),
     spellModuleChain,
-    Scope (..),
+    FixityScope (..),
     Reach (..),
     reachIn,
     resolveScope,
@@ -658,7 +658,7 @@ spellModuleChain coloration (ModuleChain modules) =
   T.intercalate " → " (fmap (paint coloration Place) (toList modules))
 
 -- | Every fixity a module can see, and how.
-data Scope = Scope
+data FixityScope = FixityScope
   { -- | What is in scope for an operator written among types.
     scopeInTypes :: Reach,
     -- | What is in scope for one written among terms.
@@ -691,7 +691,7 @@ data Reach = Reach
 
 -- | The half of a scope an operator written in this namespace is settled
 -- against.
-reachIn :: Namespace -> Scope -> Reach
+reachIn :: Namespace -> FixityScope -> Reach
 reachIn = \case
   InTypes -> scopeInTypes
   InTerms -> scopeInTerms
@@ -705,9 +705,9 @@ resolveScope ::
   ((Maybe Text, Text) -> Established) ->
   -- | The module's configurations, parsed.
   NonEmpty (HsModule GhcPs) ->
-  Scope
+  FixityScope
 resolveScope implicitPrelude known configurations =
-  Scope
+  FixityScope
     { scopeInTypes = reachAmong InTypes,
       scopeInTerms = reachAmong InTerms,
       scopeUnsettled =
@@ -859,7 +859,7 @@ data Resolution
 -- | The fixity of an operator as this module sees it.
 lookupFixity ::
   -- | The scope.
-  Scope ->
+  FixityScope ->
   -- | The namespace the operator is written in.
   Namespace ->
   -- | The qualifier written at the use site, if any.
@@ -885,7 +885,7 @@ lookupFixity scope namespace qualifier op =
 -- of its name may be in scope, as GHC prefers the type.
 fixityInScope ::
   -- | The scope.
-  Scope ->
+  FixityScope ->
   -- | The namespace the operator is written in.
   Namespace ->
   -- | The qualifier written at the use site, if any.
@@ -940,7 +940,7 @@ typeOperatorNamespace n
 -- | The unread imports that could have declared this operator.
 unreadThatMightDeclare ::
   -- | The scope.
-  Scope ->
+  FixityScope ->
   -- | The namespace the operator is written in.
   Namespace ->
   -- | The qualifier written at the use site, if any.
@@ -1103,7 +1103,7 @@ capturedUses found =
 -- Empty is the only acceptable answer: an operator whose fixity is not
 -- known cannot be laid out, only guessed at.
 unknownOperators ::
-  Scope -> NonEmpty Gathered -> [((Maybe Text, OpName), Unknown)]
+  FixityScope -> NonEmpty Gathered -> [((Maybe Text, OpName), Unknown)]
 unknownOperators scope found =
   Map.toList (Map.fromList (mapMaybe unsettled (concatMap operatorsUsed found)))
   where
@@ -1116,7 +1116,7 @@ unknownOperators scope found =
 -- the namespace that answers for it.
 disagreement ::
   -- | The scope.
-  Scope ->
+  FixityScope ->
   -- | The namespace the operator is written in.
   Namespace ->
   -- | The qualifier written at the use site, if any.

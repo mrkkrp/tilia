@@ -24,13 +24,13 @@ import Tilia.Fixity
   ( Certain (..),
     Established (..),
     Fixity (..),
+    FixityScope (..),
     Import (..),
     ModuleChain (..),
     Namespace (..),
     OpName (..),
     Provenance (..),
     Resolution (..),
-    Scope (..),
     disagreement,
     fixityInScope,
     importedFrom,
@@ -105,7 +105,7 @@ fixityNotes ::
   -- answers it for what 'importedFrom' says of an import.
   ((Maybe Text, Text) -> IO Established) ->
   -- | The scope the module was formatted under.
-  Scope ->
+  FixityScope ->
   -- | The module's configurations.
   NonEmpty ParsedModule ->
   IO FixityNotes

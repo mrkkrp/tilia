@@ -24,11 +24,11 @@ import Tilia.Bench.Cases (Benchmark (..), Stage (..))
 import Tilia.Bench.Fixity (dependencies, resolved)
 import Tilia.Cabal.Index (indexTable, readPackageIndex)
 import Tilia.Cabal.Package (readPackageDescription)
-import Tilia.Cabal.PackageCache (hackageDir, indexArchiveFile, packageCacheDir)
+import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile, repositoryIn)
 import Tilia.Cabal.Plan (BuildPlan)
-import Tilia.Cabal.Solve (renderPlan, solvePlan, solvedWith)
+import Tilia.Cabal.Solve (renderPlan, solvePlan, solvePlanWith)
 import Tilia.Corpus (Corpus (..), Source (..), corpusCache, hackagePackages)
-import Tilia.Fixity.PackageDb (InstalledPackage (..))
+import Tilia.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils (indexArchive)
 import Tilia.Utils (readUtf8File, writeUtf8File)
@@ -85,7 +85,7 @@ solveBenchmarks dir = do
       readPackageDescription (cabalFile dir) >>= \case
         Left _ -> fail "The project's description does not parse."
         Right d ->
-          solvedWith installed index [] [(dir </> "project", d)] []
+          solvePlanWith installed index [] [(dir </> "project", d)] []
     installed =
       [ InstalledPackage n v (n <> "-" <> v) [] [] [] []
       | (n, v) <- ("ghc", "9.10.3") : dependencies
@@ -108,7 +108,8 @@ setUp dir = do
       =<< findExecutable "ghc-pkg"
   createDirectoryIfMissing True (repoIn dir)
   BL.writeFile archive (indexArchive files)
-  BS.writeFile (archive <> ".idx") =<< indexTable archive noProgressReporting
+  BS.writeFile (repoIn dir </> indexTableFile)
+    =<< indexTable archive noProgressReporting
   createDirectoryIfMissing True (takeDirectory (cabalFile dir))
   writeUtf8File (cabalFile dir) project
   pure tool
@@ -120,7 +121,7 @@ setUp dir = do
 
 -- | The directory of the repository of the index under the directory given.
 repoIn :: FilePath -> FilePath
-repoIn dir = dir </> "cabal" </> packageCacheDir </> hackageDir
+repoIn dir = repositoryIn (dir </> "cabal")
 
 -- | The project's @.cabal@ file under the directory given.
 cabalFile :: FilePath -> FilePath

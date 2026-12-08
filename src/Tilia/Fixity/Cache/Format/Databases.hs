@@ -12,7 +12,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import Tilia.Fixity.Cache.Format (renderLines)
-import Tilia.Fixity.PackageDb (Installed (..), InstalledPackage (..))
+import Tilia.PackageDb (Installed (..), InstalledPackage (..))
 
 -- | Render what the compiler can see, each of its package databases with
 -- its stamp.

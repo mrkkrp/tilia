@@ -23,8 +23,8 @@ import GHC.Hs (HsModule (..))
 
 import Tilia.Comments (Comment (..), CommentStyle (..), commentTrailing)
 import Tilia.Parser (ParsedModule (..), moduleHeaderSpan)
-import Tilia.Source (Source, comments, isDirective, lineTexts, sourceLines)
-import Tilia.Source.Lines (commentDepthAfter)
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (commentDepthAfter, isDirective, lineTexts)
 import Tilia.Span
 import Tilia.Span.Ghc (spanOf)
 
@@ -56,7 +56,7 @@ magicCommentWritten written = case T.strip <$> inside (T.strip written) of
 -- | The lines each @{- TILIA_OFF -}@ leaves as written, from its own line
 -- to that of the next @{- TILIA_ON -}@, or to the last line of the module.
 preservedLines :: Source -> [(Int, Int)]
-preservedLines source = go (mapMaybe marked (comments source))
+preservedLines source = go (mapMaybe marked (sourceComments source))
   where
     marked c = (,spanStartLine (commentSpan c)) <$> magicCommentOf c
     lastLine = length (lineTexts (sourceLines source))
@@ -117,7 +117,7 @@ misplacedMagicComment written configurations
         hsMod = pmModule parsed
         outside =
           [ (n, NotBetweenDeclarations)
-          | c <- comments source,
+          | c <- sourceComments source,
             isJust (magicCommentOf c),
             let n = spanStartLine (commentSpan c),
             commentTrailing c

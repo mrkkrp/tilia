@@ -18,7 +18,7 @@ module Tilia.Cache
   )
 where
 
-import Control.Exception (bracketOnError)
+import Control.Monad (void)
 import Data.ByteString qualified as BS
 import Data.Choice (Choice, isFalse)
 import Data.Text (Text)
@@ -28,13 +28,10 @@ import System.Directory
   ( XdgDirectory (XdgCache),
     createDirectoryIfMissing,
     getXdgDirectory,
-    removeFile,
-    renameFile,
   )
-import System.FilePath (joinPath, takeDirectory, takeFileName, (</>))
-import System.IO (hClose, openBinaryTempFile)
+import System.FilePath (joinPath, (</>))
 
-import Tilia.Utils (readUtf8File, withFallback)
+import Tilia.Utils (readUtf8File, withFallback, writeByRename)
 
 -- | Whether a cache is kept together with a 'PlanToken'.
 data WithPlanToken = WithPlanToken | WithoutPlanToken
@@ -131,17 +128,9 @@ writeCacheFile ::
   IO ()
 writeCacheFile cache segments contents = case at cache segments of
   Nothing -> pure ()
-  Just file -> withFallback () $ do
-    let directory = takeDirectory file
-    createDirectoryIfMissing True directory
-    bracketOnError
-      (openBinaryTempFile directory (takeFileName file <> ".tmp"))
-      (\(temporary, h) -> hClose h >> removeFile temporary)
-      ( \(temporary, h) -> do
-          BS.hPut h (T.encodeUtf8 contents)
-          hClose h
-          renameFile temporary file
-      )
+  Just file ->
+    withFallback () . void $
+      writeByRename file (`BS.hPut` T.encodeUtf8 contents) (const (pure True))
 
 -- | Where the cache keeps the file the path segments name, or 'Nothing' if
 -- it is kept nowhere.

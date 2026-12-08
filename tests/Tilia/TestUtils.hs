@@ -9,6 +9,9 @@ module Tilia.TestUtils
     withFiles,
     withBytes,
     withIndex,
+    described,
+    cabalHeader,
+    recording,
     indexArchive,
     withOpsProject,
     installedPlanned,
@@ -24,6 +27,8 @@ module Tilia.TestUtils
     haskellFilesIn,
     unreadOnly,
     inBothNamespaces,
+    shownHeader,
+    inM,
     fingerprint,
     routedResolver,
 
@@ -43,6 +48,7 @@ import Data.Char (ord)
 import Data.Choice (pattern Do)
 import Data.Either (isRight)
 import Data.Foldable (for_, traverse_)
+import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (isSuffixOf, sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict (Map)
@@ -51,6 +57,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Data.Word (Word64)
+import Distribution.PackageDescription (GenericPackageDescription)
 import GHC.Driver.Session qualified as GHC
 import GHC.IO.Encoding (getLocaleEncoding, setLocaleEncoding)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
@@ -67,7 +74,12 @@ import System.IO (Handle, hClose, mkTextEncoding, stderr, stdout)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, runIO)
 
-import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
+import Tilia.Cabal.Package
+  ( describePackageProblem,
+    newPackageReader,
+    parsePackageDescription,
+    sourceExtensions,
+  )
 import Tilia.Cabal.PackageCache (indexArchiveFile)
 import Tilia.Cabal.Plan
   ( BuildPlan,
@@ -78,13 +90,20 @@ import Tilia.Cabal.Plan
   )
 import Tilia.Comments (Comment)
 import Tilia.Cpp.Directives (CppError, answeredLeaves, answeredLinearLeaves)
-import Tilia.Fixity (Fixities, Fixity, ModuleChain (..), Namespace (..), OpName)
-import Tilia.Fixity.PackageDb
+import Tilia.Fixity
+  ( Fixities,
+    Fixity,
+    ModuleChain (..),
+    Namespace (..),
+    OpName (..),
+  )
+import Tilia.Fixity.Interface (InterfaceName (..))
+import Tilia.Fixity.Plan (Resolver, Route, newResolverVia)
+import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
     readInstalledPackages,
   )
-import Tilia.Fixity.Plan (Resolver, Route, newResolverVia)
 import Tilia.Parser
   ( ParsedModule (..),
     ParserConfig (..),
@@ -98,7 +117,8 @@ import Tilia.Settings
     defaultSettings,
     indentationColumns,
   )
-import Tilia.Source (comments)
+import Tilia.Source (Source (..))
+import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit)
 import Tilia.Utils (withFallback, writeUtf8File)
 
 -- | Run something with the given variables set, to empty values too, and the
@@ -155,6 +175,18 @@ withBytes contents act =
     BS.writeFile path contents
     act path
 
+-- | What a @.cabal@ file holding the fields given describes, for a package
+-- @t@ at version 0.
+described :: Text -> GenericPackageDescription
+described fields =
+  either (error . T.unpack . describePackageProblem) id $
+    parsePackageDescription "t.cabal" (T.encodeUtf8 (cabalHeader <> fields))
+
+-- | The fields a @.cabal@ file needs before its components, for a package
+-- @t@ at version 0.
+cabalHeader :: Text
+cabalHeader = "cabal-version: 2.4\nname: t\nversion: 0\n"
+
 -- | Run something on a repository's directory holding an index of the files
 -- given, in the order given, with no table of its entries beside it.
 withIndex :: [(FilePath, Text)] -> (FilePath -> IO a) -> IO a
@@ -162,6 +194,20 @@ withIndex files act =
   withSystemTempDirectory "tilia-index" $ \repo -> do
     BL.writeFile (repo </> indexArchiveFile) (indexArchive files)
     act repo
+
+-- | Callbacks that remember what they are told, and what they have been told
+-- so far.
+recording ::
+  IO (ProgressCallbacks, IO [Either (WorkUnit, Maybe Int) (Int, Text)])
+recording = do
+  said <- newIORef []
+  pure
+    ( ProgressCallbacks
+        { progressInit = \unit total -> modifyIORef said (Left (unit, total) :),
+          progressUpdate = \n what -> modifyIORef said (Right (n, what) :)
+        },
+      reverse <$> readIORef said
+    )
 
 -- | An uncompressed archive of the files given, in the order given, as an
 -- index is kept.
@@ -313,7 +359,7 @@ haskellFilesIn path = do
 
 -- | Every comment in a module.
 commentsIn :: Text -> [Comment]
-commentsIn = comments . pmSource . parsed
+commentsIn = sourceComments . pmSource . parsed
 
 -- | The one import blamed for an operator, unread on its own account and so
 -- with nothing below it.
@@ -328,6 +374,15 @@ inBothNamespaces declared =
     | (op, fixity) <- Map.toList declared,
       namespace <- [InTypes, InTerms]
     ]
+
+-- | The line @ghc --show-iface@ begins its account of a module's interface
+-- with.
+shownHeader :: Text -> Text
+shownHeader modName = "interface " <> modName <> " 9067\n"
+
+-- | A name the module @M@ declares.
+inM :: Namespace -> Text -> InterfaceName
+inM namespace = InterfaceName "M" namespace . OpName
 
 -- | FNV-1a, a hash of a string that is the same on every machine and every
 -- run.
