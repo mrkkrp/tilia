@@ -77,6 +77,7 @@ library
     Tilia.Cabal.Plan
     Tilia.Cabal.Project
     Tilia.Cabal.Solve
+    Tilia.Cabal.Tarball
     Tilia.Cabal.Target
     Tilia.Cache
     Tilia.Comments
@@ -96,29 +97,27 @@ library
     Tilia.Editor
     Tilia.Equivalence
     Tilia.Fixity
-    Tilia.Fixity.Archive
-    Tilia.Fixity.Cabal
     Tilia.Fixity.Cache
     Tilia.Fixity.Cache.Format
     Tilia.Fixity.Cache.Format.Databases
     Tilia.Fixity.Cache.Format.Exports
     Tilia.Fixity.Cache.Format.Summaries
     Tilia.Fixity.Debug
-    Tilia.Fixity.Interface
-    Tilia.Fixity.InterfaceSummary
-    Tilia.Fixity.KnownKeys.Ghc910
-    Tilia.Fixity.KnownKeys.Ghc912
-    Tilia.Fixity.KnownKeys.Ghc914
     Tilia.Fixity.Plan
     Tilia.Format
-    Tilia.Gathered
     Tilia.Ignore
     Tilia.Imports
+    Tilia.Interface
+    Tilia.Interface.KnownKeys.Ghc910
+    Tilia.Interface.KnownKeys.Ghc912
+    Tilia.Interface.KnownKeys.Ghc914
+    Tilia.Interface.Summary
     Tilia.MagicComments
     Tilia.Memo
     Tilia.Newline
     Tilia.PackageDb
     Tilia.Parser
+    Tilia.Parser.AstNodes
     Tilia.Pragma
     Tilia.Pragma.Ghc
     Tilia.Process
@@ -214,6 +213,7 @@ test-suite tests
     Tilia.Cabal.PackageSpec
     Tilia.Cabal.ProjectSpec
     Tilia.Cabal.SolveSpec
+    Tilia.Cabal.TarballSpec
     Tilia.Cabal.TargetSpec
     Tilia.CacheSpec
     Tilia.ColumnLimitSpec
@@ -232,16 +232,15 @@ test-suite tests
     Tilia.Doc.PropertiesSpec
     Tilia.EditorSpec
     Tilia.EquivalenceSpec
-    Tilia.Fixity.CabalSpec
     Tilia.Fixity.CacheSpec
     Tilia.Fixity.DebugSpec
     Tilia.Fixity.DependenciesSpec
-    Tilia.Fixity.InterfaceSpec
-    Tilia.Fixity.InterfaceSummarySpec
     Tilia.Fixity.PlanSpec
     Tilia.FixitySpec
     Tilia.Gen
     Tilia.IgnoreSpec
+    Tilia.Interface.SummarySpec
+    Tilia.InterfaceSpec
     Tilia.MemoSpec
     Tilia.NewlineSpec
     Tilia.PackageDbSpec

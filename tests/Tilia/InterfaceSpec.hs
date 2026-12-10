@@ -12,7 +12,7 @@
 -- key the table passed over, and a fixed eighth of the rest, are checked
 -- against @ghc@, which costs a process per module and was most of the
 -- suite's run time.
-module Tilia.Fixity.InterfaceSpec (spec) where
+module Tilia.InterfaceSpec (spec) where
 
 import Control.Applicative ((<|>))
 import Control.Exception (evaluate)
@@ -35,8 +35,8 @@ import Tilia.Fixity
     Namespace (..),
     OpName (..),
   )
-import Tilia.Fixity.Interface
-import Tilia.Fixity.InterfaceSummary
+import Tilia.Interface
+import Tilia.Interface.Summary
   ( InterfaceSummary (..),
     summarizeInterface,
   )

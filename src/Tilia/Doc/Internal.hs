@@ -37,7 +37,13 @@ import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 
-import Tilia.Comments (continuesHaddock, holdsOff, isDivider, opensHaddock)
+import Tilia.Comments
+  ( continuesHaddock,
+    isDivider,
+    opensHaddock,
+    opensLineHaddock,
+    triggered,
+  )
 import Tilia.Settings (Settings (..), indentationColumns)
 import Tilia.Source.Lines (commentDepthAfter, endsInBackslash, opensLineComment)
 import Tilia.Span (Span)
@@ -469,7 +475,7 @@ data Line = Line
     -- | Whether a Haddock written as @--@ lines runs to its end, so that
     -- the lexer reads a line under it that 'continuesHaddock' as more of it.
     lineHaddock :: !Bool,
-    -- | Whether a comment that 'holdsOffHaddock' ends it, other than a
+    -- | Whether a comment that 'plainLineComment' ends it, other than a
     -- remark held back for its end.
     lineComment :: !Bool
   }
@@ -494,6 +500,7 @@ lineText l
   | T.null (lineBody l) = ""
   | otherwise = T.replicate (lineIndent l) " " <> lineBody l
 
+-- | Output with nothing in it.
 emptyOut :: Out
 emptyOut =
   Out
@@ -581,7 +588,7 @@ go env = \case
         placed
           . putText (envIndent env) t
           . noting (envNote env)
-          . heldOffComment t
+          . apartFromComment t
   DSpace -> putSpace
   DBreak -> case envLayout env of
     Broken -> endLine
@@ -654,11 +661,13 @@ go env = \case
           Frangible
             | not (envHeldFlat env),
               not (envHolding env),
-              fracturesFrom
-                (settingsColumnLimit (envSettings env))
-                out
-                (envIndent env)
-                d ->
+              isJust
+                ( fracture
+                    (settingsColumnLimit (envSettings env))
+                    (columnAt env out)
+                    (started out && not (endsWithSpace out))
+                    d
+                ) ->
                 Broken
           _ | l /= Broken, opensUp d -> Broken
           _ -> l
@@ -684,9 +693,9 @@ go env = \case
           . putSpace
           . crowding True
           . endedByComment c d
-          . heldOffHaddock c d
+          . apartFromHaddock c d
       HeldBack spill -> \out ->
-        let begun = heldOffHaddock c d out
+        let begun = apartFromHaddock c d out
             held =
               foldl
                 ( \o (s, t) ->
@@ -704,7 +713,8 @@ go env = \case
               | outEnding out == Opened && null (outHeldBack out) = putSpace out
               | gap = emptyLine (endLine out)
               | otherwise = endLine out
-         in endLine (go env d (endedByComment c d (heldOffHaddock c d begun)))
+         in endLine
+              (go env d (endedByComment c d (apartFromHaddock c d begun)))
   DCppChoice cs branches fallback -> \out ->
     let afterElse = foldMap conditionalElse (listToMaybe cs)
         afterEndif = foldMap conditionalEndif (listToMaybe cs)
@@ -752,7 +762,7 @@ go env = \case
 -- | Leave an empty line where a comment is about to begin a line right
 -- under the end of a Haddock written as @--@ lines, which the lexer would
 -- read it as more of.
-heldOffHaddock ::
+apartFromHaddock ::
   -- | Where the comment was written.
   Span ->
   -- | The comment.
@@ -760,7 +770,7 @@ heldOffHaddock ::
   -- | The output so far.
   Out ->
   Out
-heldOffHaddock c d out
+apartFromHaddock c d out
   | not (hasContent out),
     outComment out /= Just c,
     l : _ <- outLines out,
@@ -769,7 +779,7 @@ heldOffHaddock c d out
       completing TrimWhitespace out
   | otherwise = out
 
--- | Note that a comment that 'holdsOffHaddock' ends the line being built,
+-- | Note that a comment that 'plainLineComment' ends the line being built,
 -- where nothing but an opener is on it yet.
 endedByComment ::
   -- | Where the comment was written.
@@ -782,25 +792,25 @@ endedByComment ::
 endedByComment c d out
   | not (hasContent out) || outEnding out == Opened,
     outComment out /= Just c,
-    maybe False holdsOffHaddock (firstText d) =
+    maybe False plainLineComment (firstText d) =
       out{outLine = (outLine out){lineComment = True}}
   | otherwise = out
 
 -- | Does this text begin a comment written as @--@ lines, other than a
--- divider or a Haddock, which a Haddock under it is held off?
-holdsOffHaddock :: Text -> Bool
-holdsOffHaddock t =
+-- divider or a Haddock, which a Haddock under it is kept apart from?
+plainLineComment :: Text -> Bool
+plainLineComment t =
   "--" `T.isPrefixOf` t && not (isDivider t) && not (opensHaddock t)
 
 -- | Leave an empty line where a Haddock is about to begin a line right
 -- under one that a comment ends.
-heldOffComment ::
+apartFromComment ::
   -- | The text about to be written.
   Text ->
   -- | The output so far.
   Out ->
   Out
-heldOffComment t out
+apartFromComment t out
   | not (hasContent out),
     l : _ <- outLines out,
     lineComment l,
@@ -880,24 +890,6 @@ columnAt env out
 current :: Out -> Int
 current out = if started out then outBegun out else -1
 
--- | Does a frangible document break where it is about to be printed?
-fracturesFrom ::
-  -- | The column limit.
-  Int ->
-  -- | The output so far.
-  Out ->
-  -- | The indentation in force.
-  Int ->
-  -- | The document.
-  Doc ->
-  Bool
-fracturesFrom limit out indent =
-  isJust
-    . fracture
-      limit
-      (if started out then outColumn out else indent)
-      (started out && not (endsWithSpace out))
-
 -- | Where the first line of a frangible document laid out broken stops, if
 -- it breaks from this column: if it runs past the column limit flat and
 -- stops sooner broken.
@@ -912,7 +904,7 @@ fracture ::
   Doc ->
   Maybe (Int, Bool, Bool)
 fracture limit column spaceFirst d
-  | flat limit > limit, flat end > end = Just broken
+  | flat limit > limit, end <= limit || flat end > end = Just broken
   | otherwise = Nothing
   where
     flat bound =
@@ -1001,7 +993,12 @@ columnReached limit bound = walk
 
 -- | Record whether the line holds nothing but a note, given whether what is
 -- about to be written to it is one.
-noting :: Bool -> Out -> Out
+noting ::
+  -- | Is what is about to be written a note?
+  Bool ->
+  -- | The output so far.
+  Out ->
+  Out
 noting note out
   | note' == lineNote l = out
   | otherwise = out{outLine = l{lineNote = note'}}
@@ -1031,7 +1028,7 @@ directive ends t =
       (_, rest) -> rest
 
 -- | Append a fragment, starting the line at the indentation if this is the
--- first thing on it, and noting a Haddock it opens that 'holdsOff'.
+-- first thing on it, and noting a Haddock it opens that 'opensLineHaddock'.
 putText ::
   -- | The indentation in force.
   Int ->
@@ -1055,7 +1052,7 @@ putText indent t out0
         }
   where
     out
-      | holdsOff t =
+      | opensLineHaddock t =
           out0
             { outEnding = Written,
               outLine = (outLine out0){lineHaddock = True}
@@ -1063,7 +1060,16 @@ putText indent t out0
       | otherwise = out0{outEnding = Written}
 
 -- | Hold a fragment back until the line ends.
-putHeldBack :: Int -> Spill -> Text -> Out -> Out
+putHeldBack ::
+  -- | The indentation in force.
+  Int ->
+  -- | Where it goes if it spills under the line.
+  Spill ->
+  -- | The fragment.
+  Text ->
+  -- | The output so far.
+  Out ->
+  Out
 putHeldBack indent spill t out
   | started out || not (null (outHeldBack out)) =
       out{outHeldBack = outHeldBack out <> [(spill, t)], outEnding = Written}
@@ -1158,7 +1164,7 @@ completing trailing out =
       newLine
         { lineIndent = if spill == SpillAtMargin then 0 else column,
           lineBody = adjustTrailingWhitespace trailing t,
-          lineComment = spill /= SpillUnderPrevious && holdsOffHaddock t
+          lineComment = spill /= SpillUnderPrevious && plainLineComment t
         }
     columnFor previous = \case
       SpillAtIndentation -> lineIndent finished + commaLed body
@@ -1313,7 +1319,12 @@ hasContent :: Out -> Bool
 hasContent out = started out || not (null (outHeldBack out))
 
 -- | Handle the given line according to the 'TrailingWhitespace' style.
-adjustTrailingWhitespace :: TrailingWhitespace -> Text -> Text
+adjustTrailingWhitespace ::
+  -- | What to do with the whitespace.
+  TrailingWhitespace ->
+  -- | The line.
+  Text ->
+  Text
 adjustTrailingWhitespace = \case
   TrimWhitespace -> T.stripEnd
   KeepWhitespace -> id
@@ -1350,10 +1361,7 @@ remarksCarriedOn = \case
         && lineIndent c > column
         && maybe False plain (commentOpening (lineBody c))
         && isJust (commentDepthAfter 0 (lineBody c))
-    plain =
-      maybe True ((`notElem` ['|', '^', '*', '$']) . fst)
-        . T.uncons
-        . T.stripStart
+    plain = not . triggered . T.stripStart
 
 -- | What follows the opening of a comment that text begins with, rather
 -- than an operator made of dashes or a pragma, if it begins with one.

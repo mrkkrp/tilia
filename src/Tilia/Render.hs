@@ -38,10 +38,10 @@ import Tilia.Comments
 import Tilia.Comments.Attach (attachComments)
 import Tilia.Doc.Combinators hiding (break)
 import Tilia.Fixity (capturedUses)
-import Tilia.Gathered (Gathered)
 import Tilia.Imports (travellingComments)
 import Tilia.MagicComments (preservedLines)
 import Tilia.Parser (ParsedModule (..))
+import Tilia.Parser.AstNodes (AstNodes)
 import Tilia.Render.Context
 import Tilia.Render.Declaration (decls)
 import Tilia.Render.Expression (hsExpr, untypedSplice)
@@ -89,7 +89,7 @@ renderConfiguration render parsed =
     (haddocks, loose') =
       splitHaddocks
         (sourceLines (pmSource parsed))
-        (pmGathered parsed)
+        (pmAstNodes parsed)
         (sourceComments (pmSource parsed))
     prologueLines = prologueOf (lineTexts (sourceLines (pmSource parsed)))
     (stackHeader, rest) = takeStackHeader prologueLines loose'
@@ -108,7 +108,7 @@ renderConfiguration render parsed =
           ctxSourceType = pmSourceType parsed,
           ctxExtensions = pmExtensions parsed,
           ctxSource = pmSource parsed,
-          ctxCaptured = capturedUses (pmGathered parsed),
+          ctxCaptured = capturedUses (pmAstNodes parsed),
           ctxHaddocks = indexOn haddocks,
           ctxKnot = knot
         }
@@ -339,7 +339,7 @@ splitHaddocks ::
   -- | The module's lines.
   Lines ->
   -- | What the tree holds.
-  Gathered ->
+  AstNodes ->
   -- | Every comment in the module.
   [Comment] ->
   -- | The ones the tree carries, and the ones it does not.

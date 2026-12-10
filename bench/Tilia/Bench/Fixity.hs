@@ -38,6 +38,7 @@ import Text.Printf (printf)
 import Tilia.Bench.Cases (Benchmark (..), Stage (..))
 import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.Plan
+import Tilia.Cabal.Tarball (packageModules)
 import Tilia.Cache
   ( Cache,
     PlanToken (..),
@@ -45,10 +46,9 @@ import Tilia.Cache
     openCacheWithPlanToken,
   )
 import Tilia.Corpus (Corpus (..), Source (..), corpusCache, hackagePackages)
-import Tilia.Fixity.Cabal (packageModules)
-import Tilia.Fixity.Interface (decodeInterface)
-import Tilia.Fixity.InterfaceSummary (summarizeInterface)
 import Tilia.Fixity.Plan
+import Tilia.Interface (decodeInterface)
+import Tilia.Interface.Summary (summarizeInterface)
 import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),

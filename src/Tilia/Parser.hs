@@ -50,7 +50,7 @@ import GHC.Unit.Module.Warnings (emptyWarningCategorySet)
 import GHC.Utils.Error qualified as GHC
 import GHC.Utils.Outputable qualified as GHC
 
-import Tilia.Gathered (Gathered (..), gathered)
+import Tilia.Parser.AstNodes (AstNodes (..), collectAstNodes)
 import Tilia.Pragma
   ( Defaults,
     effectiveExtensions,
@@ -77,7 +77,7 @@ data ParsedModule = ParsedModule
     -- | The module as its author wrote it.
     pmSource :: Source,
     -- | The nodes of the syntax tree that formatting queries.
-    pmGathered :: Gathered,
+    pmAstNodes :: AstNodes,
     -- | Where the file header stops: at the @module@ line, or where a
     -- module without one begins, if it has anything but a header.
     --
@@ -155,7 +155,7 @@ parseConfiguration config path written macrosExpanded source =
             ParsedModule
               { pmModule = hsModule,
                 pmSource = sourceOf readByCpp written haddocks start,
-                pmGathered = gathered hsModule,
+                pmAstNodes = collectAstNodes hsModule,
                 pmSourceType = sourceType,
                 pmHeaderEnd = headerEndOf hsModule,
                 pmExtensions = extensions,

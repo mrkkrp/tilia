@@ -32,15 +32,15 @@ import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Plan
 import Tilia.Cpp (blankCpp)
 import Tilia.Fixity
-import Tilia.Fixity.Interface (readInterface)
-import Tilia.Fixity.InterfaceSummary
+import Tilia.Fixity.Plan
+import Tilia.Interface (readInterface)
+import Tilia.Interface.Summary
   ( InterfaceSummary (..),
     summarizeInterface,
   )
-import Tilia.Fixity.Plan
-import Tilia.Gathered (gathered)
 import Tilia.PackageDb
 import Tilia.Parser
+import Tilia.Parser.AstNodes (collectAstNodes)
 import Tilia.TestUtils (defaultParserConfig, haskellFilesIn, routedResolver)
 import Tilia.WithProjectPlan
   ( Dependency (..),
@@ -326,5 +326,5 @@ unsettledIn resolver (path, hsModule) = do
         <> " "
         <> show why
     | ((qualifier, op), why) <-
-        unknownOperators scope (pure (gathered hsModule))
+        unknownOperators scope (pure (collectAstNodes hsModule))
     ]

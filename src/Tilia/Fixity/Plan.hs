@@ -58,7 +58,7 @@ import Tilia.Cabal.Package
     PackageReader,
     conditionValues,
     declaredModules,
-    moduleExtensions,
+    moduleDefaults,
     modulesOf,
     newPackageReader,
     packageComponents,
@@ -69,38 +69,35 @@ import Tilia.Cabal.Package
   )
 import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (cabalFilesIn)
+import Tilia.Cabal.Tarball
+  ( ModuleText (..),
+    Tarball (..),
+    moduleExtensions,
+    moduleIn,
+    moduleText,
+    packageModules,
+    pathOfModule,
+    readTarball,
+  )
 import Tilia.Cache
 import Tilia.Cpp.Directives
   ( branchLeaves,
     coveringLeaves,
     includes,
-    withIncluded,
     withoutRuledOut,
   )
 import Tilia.Cpp.Expansion (cppExpansion)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.Archive
-  ( Archive (..),
-    InArchive (..),
-    haskellIn,
-    moduleEndings,
-    moduleIn,
-    pathOfModule,
-    readArchive,
-    writtenForHsc,
-  )
-import Tilia.Fixity.Cabal (packageModules)
 import Tilia.Fixity.Cache
-import Tilia.Fixity.Interface (Interface, primopFixities, readInterface)
-import Tilia.Fixity.InterfaceSummary
+import Tilia.Interface (Interface, primopFixities, readInterface)
+import Tilia.Interface.Summary
 import Tilia.Memo (Flights, memoized, newFlights, newMemo)
 import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.Utils
-  ( byteOrderMark,
-    inParallel,
+  ( inParallel,
     pathSegmentsUnder,
     readUtf8File,
     sha256Of,
@@ -217,7 +214,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
   flights <- newFlights
   answersRead <- newMemo flights
   extensionsRead <- newMemo flights
-  archivesRead <- newMemo flights
+  tarballsRead <- newMemo flights
   reading <- newQSem =<< getNumCapabilities
   interfaceOf <- interfaceMemo flights $ \(package, modName) ->
     case heldBy package modName interfaces of
@@ -249,17 +246,13 @@ newResolverWith routes cache everything tarballs packageReader plan = do
             Home _ path -> T.pack path
             Elsewhere package modName -> keyOf package modName
       resolveModule visiting = \case
-        Home modName path
-          | writtenForHsc path -> pure mempty
-          | otherwise ->
-              readUtf8File path >>= \case
-                Nothing -> pure unreadable
-                Just source -> do
-                  (text, unread) <-
-                    withIncluded
-                      nextTo
-                      path
-                      (haskellIn path (snd (byteOrderMark source)))
+        Home modName path ->
+          readUtf8File path >>= \case
+            Nothing -> pure unreadable
+            Just source ->
+              moduleText nextTo path source >>= \case
+                ForHsc -> pure mempty
+                Haskell text unread ->
                   fromSummaries
                     (reach visiting (importable (Just path)))
                     modName
@@ -281,7 +274,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
 
             taking = \case
               FromInterface -> viaInterface
-              FromSource -> viaArchive
+              FromSource -> viaTarball
 
             -- A route that read some of the module is kept in case no later
             -- one reads all of it.
@@ -302,12 +295,12 @@ newResolverWith routes cache everything tarballs packageReader plan = do
                 throughCache key $
                   Just <$> fromInterface interfaceOf (package, modName)
 
-            viaArchive = case heldBy package modName index of
+            viaTarball = case heldBy package modName index of
               Nothing -> pure Nothing
               Just (owner, held@(key, tarball)) ->
                 throughCache key $
                   fromSource
-                    moduleInArchive
+                    moduleInTarball
                     (summariesOf (Right held))
                     (reach visiting (fromDependency owner))
                     tarball
@@ -352,17 +345,17 @@ newResolverWith routes cache everything tarballs packageReader plan = do
               extensionsRead
               Nothing
               key
-              ( fmap moduleExtensions . (archiveCabal =<<)
-                  <$> archiveOf tarball
+              ( fmap moduleDefaults . (tarballCabal =<<)
+                  <$> tarballOf tarball
               )
-      archiveOf tarball =
+      tarballOf tarball =
         memoized
-          archivesRead
+          tarballsRead
           Nothing
           (T.pack tarball)
-          (readArchive tarball)
-      moduleInArchive tarball modName =
-        (moduleIn modName =<<) <$> archiveOf tarball
+          (readTarball tarball)
+      moduleInTarball tarball modName =
+        (moduleIn modName =<<) <$> tarballOf tarball
   pure Resolver{askModule = reach Set.empty . importable}
 
 -- | The file a name stands for next to the file given, by its canonical
@@ -605,7 +598,7 @@ verified p tarball = case sourceHashOf p of
 -- | Read what a module exports out of a tarball, following re-exports.
 fromSource ::
   -- | What a tarball holds for a module.
-  (FilePath -> Text -> IO (Maybe InArchive)) ->
+  (FilePath -> Text -> IO (Maybe ModuleText)) ->
   -- | What each configuration of a module says, given its name, whether
   -- it includes a file that was not read, and its text.
   ( Text ->
@@ -621,15 +614,15 @@ fromSource ::
   FilePath ->
   -- | The module to read.
   Text ->
-  -- | What reading it established, or 'Nothing' if there is no archive to
+  -- | What reading it established, or 'Nothing' if there is no tarball to
   -- read it from.
   IO (Maybe Established)
-fromSource moduleInArchive summariesOf reach tarball modName =
+fromSource moduleInTarball summariesOf reach tarball modName =
   doesFileExist tarball >>= \case
     False -> pure Nothing
     True ->
       fmap Just $
-        moduleInArchive tarball modName >>= \case
+        moduleInTarball tarball modName >>= \case
           Nothing -> pure unreadable
           Just ForHsc -> pure mempty
           Just (Haskell source unread) ->
@@ -857,7 +850,9 @@ localModules inPlan plan = do
         )
     locate root (m, unwritten) = do
       found <-
-        filterM doesFileExist [root </> unwritten <> e | e <- moduleEndings]
+        filterM
+          doesFileExist
+          [root </> unwritten <> e | e <- moduleExtensions]
       pure [(m, Home m path) | path <- take 1 found]
 
 -- | What a module exports, out of what it declares and what its imports

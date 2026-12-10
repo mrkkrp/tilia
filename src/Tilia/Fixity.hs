@@ -98,7 +98,7 @@ import GHC.Types.PkgQual (RawPkgQual (..))
 import GHC.Types.SourceText (StringLiteral (..))
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 
-import Tilia.Gathered (Gathered (..))
+import Tilia.Parser.AstNodes (AstNodes (..))
 import Tilia.Span (Span, covers)
 import Tilia.Span.Ghc (spanOf)
 import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
@@ -988,7 +988,7 @@ data Unknown
 -- not known is guessed rather than declined. Everywhere else—a section, the
 -- left-hand side of a definition, an @infix@ declaration—the operator
 -- stands on its own and nothing is regrouped around it.
-operatorsUsed :: Gathered -> [(Namespace, (Maybe Text, OpName))]
+operatorsUsed :: AstNodes -> [(Namespace, (Maybe Text, OpName))]
 operatorsUsed found =
   fmap (named InTerms) inExpressions
     <> [named (typeOperatorNamespace n) n | n <- inTypes]
@@ -996,12 +996,12 @@ operatorsUsed found =
     captured = capturedUses found
     inExpressions =
       [ n
-      | OpApp _ _ op _ <- gatheredExpressions found,
+      | OpApp _ _ op _ <- astExpressions found,
         HsVar _ (L _ n) <- [unLoc op],
         maybe True (`Map.notMember` captured) (spanOf op)
       ]
     inTypes =
-      [n | HsOpTy _ _ _ (L _ n) _ <- gatheredTypes found]
+      [n | HsOpTy _ _ _ (L _ n) _ <- astTypes found]
     named namespace n =
       (namespace, (qualifierOf n, opName n))
 
@@ -1014,7 +1014,7 @@ operatorsUsed found =
 -- a @let@, the statements after a bind. Bindings that are in scope more
 -- widely than that, as in @mdo@, are passed over, and so is a use that
 -- bindings with different fixities could each capture.
-capturedUses :: Gathered -> Map Span Fixity
+capturedUses :: AstNodes -> Map Span Fixity
 capturedUses found =
   Map.fromList
     [ (s, fixity)
@@ -1030,7 +1030,7 @@ capturedUses found =
   where
     uses =
       [ (s, opName n)
-      | OpApp _ _ op _ <- gatheredExpressions found,
+      | OpApp _ _ op _ <- astExpressions found,
         HsVar _ (L _ n@(Unqual _)) <- [unLoc op],
         Just s <- [spanOf op]
       ]
@@ -1039,8 +1039,8 @@ capturedUses found =
         (<>)
         [ (name, [(f, region)])
         | (name, f, regions) <-
-            concatMap fromMatch (gatheredMatches found)
-              <> concatMap fromExpression (gatheredExpressions found),
+            concatMap fromMatch (astMatches found)
+              <> concatMap fromExpression (astExpressions found),
           Set.member name used,
           Just region <- regions
         ]
@@ -1103,7 +1103,7 @@ capturedUses found =
 -- Empty is the only acceptable answer: an operator whose fixity is not
 -- known cannot be laid out, only guessed at.
 unknownOperators ::
-  FixityScope -> NonEmpty Gathered -> [((Maybe Text, OpName), Unknown)]
+  FixityScope -> NonEmpty AstNodes -> [((Maybe Text, OpName), Unknown)]
 unknownOperators scope found =
   Map.toList (Map.fromList (mapMaybe unsettled (concatMap operatorsUsed found)))
   where

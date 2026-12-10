@@ -24,12 +24,12 @@ import Tilia.Editor
     formatBuffer,
   )
 import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..), OpName (..))
-import Tilia.Fixity.Interface
+import Tilia.Format (FormatError, formatErrorExitCode)
+import Tilia.Interface
   ( Interface (..),
     InterfaceExport (..),
     InterfaceName (..),
   )
-import Tilia.Format (FormatError, formatErrorExitCode)
 import Tilia.Run (Outcome (..))
 import Tilia.TestUtils (withOpsProject)
 import Tilia.Utils (writeUtf8File)

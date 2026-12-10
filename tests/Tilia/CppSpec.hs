@@ -30,7 +30,7 @@ import Tilia.Cpp.Directives
     macroLines,
     withIncluded,
   )
-import Tilia.Doc (Doc, regionsIn)
+import Tilia.Doc (Doc, foldRegions)
 import Tilia.Equivalence (syntaxDifference)
 import Tilia.Format (AstCheck (..), rewritten)
 import Tilia.Parser (parseModule, pmModule)
@@ -1277,7 +1277,9 @@ documentOf source = case parseModule defaultParserConfig "<cpp>" source of
 -- The outermost wins where a span appears twice, which is the one
 -- 'Tilia.Comments.Attach.attachComments' gives a comment to.
 regions :: Doc -> Map Span Doc
-regions = Map.fromListWith (\_ outer -> outer) . regionsIn
+regions =
+  Map.fromListWith (\_ outer -> outer)
+    . foldRegions (\s d inside -> (s, d) : inside)
 
 ----------------------------------------------------------------------------
 -- The macros a module defines

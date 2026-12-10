@@ -37,7 +37,7 @@ import Tilia.Comments
   )
 import Tilia.Comments.Attach (Margin (..), commentText, joinedLine)
 import Tilia.Doc.Combinators
-import Tilia.Gathered (Gathered (..))
+import Tilia.Parser.AstNodes (AstNodes (..))
 import Tilia.Render.Context
 import Tilia.Source (Source (..))
 import Tilia.Source.Lines (directiveWrittenOnLine)
@@ -230,10 +230,10 @@ printsWholeLineDocs ctx under x = case docsIn x of
       Nothing -> not (null (docLines (writtenAsBlock ctx doc) (unLoc doc)))
 
 -- | The spans of every Haddock in a module.
-haddockSpans :: Gathered -> [Span]
+haddockSpans :: AstNodes -> [Span]
 haddockSpans found =
-  mapMaybe spanOf (gatheredDocs found)
-    <> mapMaybe spanOf (gatheredNamedChunks found)
+  mapMaybe spanOf (astDocs found)
+    <> mapMaybe spanOf (astNamedChunks found)
 
 -- | Every Haddock in a fragment.
 docsIn :: Data a => a -> [LHsDoc GhcPs]

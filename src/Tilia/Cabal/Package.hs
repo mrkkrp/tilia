@@ -34,7 +34,7 @@ module Tilia.Cabal.Package
     -- * In force
     PackageReader,
     newPackageReader,
-    moduleExtensions,
+    moduleDefaults,
   )
 where
 
@@ -683,13 +683,13 @@ sectionsInForce valueOf described =
 -- | What the components of a package that list a module put in force, or
 -- every component where none lists it, all together: every edition they
 -- name and every extension they turn on or off, in order.
-moduleExtensions ::
+moduleDefaults ::
   -- | The package.
   GenericPackageDescription ->
   -- | The module.
   Text ->
   Defaults
-moduleExtensions described = \modName ->
+moduleDefaults described = \modName ->
   maybe whole (byListing Map.!) (Map.lookup modName listing)
   where
     components = [branches | (_, _, branches) <- packageComponents described]

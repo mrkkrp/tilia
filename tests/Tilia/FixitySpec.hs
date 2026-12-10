@@ -371,7 +371,7 @@ spec = do
     it "lets a file be formatted when no unread module could have declared it" $
       unknownOperators
         (scopeKnowing [("Opaque", ["<+>"])] usesUnknown)
-        (pure (pmGathered (parsed usesUnknown)))
+        (pure (pmAstNodes (parsed usesUnknown)))
         `shouldBe` []
 
     it "passes over every one for a name the module defines itself" $
@@ -421,7 +421,7 @@ spec = do
     it "lets a file be formatted that uses what it defines itself" $
       unknownOperators
         (fullScope definesItsOwn)
-        (pure (pmGathered (parsed definesItsOwn)))
+        (pure (pmAstNodes (parsed definesItsOwn)))
         `shouldBe` []
 
     it "passes over every one for a name an import it could read brings in" $
@@ -556,7 +556,7 @@ spec = do
                   m -> knowingExports m
               )
               (pure (pmModule (parsed source)))
-       in unknownOperators scope (pure (pmGathered (parsed source)))
+       in unknownOperators scope (pure (pmAstNodes (parsed source)))
             `shouldBe` []
 
   describe "a use a local binding captures" $ do
@@ -1318,7 +1318,7 @@ capturedIn decls =
   [ ((spanStartLine s - 1, spanStartColumn s), fixity)
   | (s, fixity) <-
       Map.toList
-        (capturedUses (pmGathered (parsed ("module M where\n" <> decls))))
+        (capturedUses (pmAstNodes (parsed ("module M where\n" <> decls))))
   ]
 
 -- | The members of each name a module declares, by namespace, in a
@@ -1403,7 +1403,7 @@ unsettledIn src =
             (knowingExports . snd)
             (pure (pmModule p))
         )
-        (pure (pmGathered p))
+        (pure (pmAstNodes p))
 
 -- | A module that takes its Prelude from elsewhere and hides an operator
 -- from it, in order to take that operator from a module which spells it the
@@ -1452,7 +1452,7 @@ unsettledAboutPrelude implicitPrelude src =
             (disagreeingAboutPrelude . snd)
             (pure (pmModule p))
         )
-        (pure (pmGathered p))
+        (pure (pmAstNodes p))
 
 scopeOf ::
   Text ->

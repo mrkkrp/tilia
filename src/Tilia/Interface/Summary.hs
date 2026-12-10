@@ -2,7 +2,7 @@
 {-# LANGUAGE RecordWildCards #-}
 
 -- | What fixity resolution takes from a module's interface.
-module Tilia.Fixity.InterfaceSummary
+module Tilia.Interface.Summary
   ( InterfaceSummary (..),
     summarizeInterface,
   )
@@ -16,7 +16,7 @@ import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Tilia.Fixity (Certain (..), Fixities, Namespace, OpName)
-import Tilia.Fixity.Interface
+import Tilia.Interface
   ( Interface (..),
     InterfaceExport (..),
     InterfaceName (..),

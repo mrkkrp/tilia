@@ -4,7 +4,10 @@
 -- normalizations applied on the way.
 module Tilia.CommentsSpec (spec) where
 
+import Data.Bifunctor (bimap)
+import Data.IntMap.Strict qualified as IntMap
 import Data.List.NonEmpty qualified as NE
+import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Test.Hspec
@@ -15,6 +18,7 @@ import Tilia.Doc
 import Tilia.Doc.Combinators
 import Tilia.Parser
 import Tilia.Pragma (Pragma (..))
+import Tilia.Source.Lines (linesOf)
 import Tilia.Span
 import Tilia.TestUtils (commentsIn, indentedBy, parsed, withEachSettings)
 
@@ -118,6 +122,13 @@ spec = do
         `shouldBe` [["{-| Foo", "  bar", "-}"]]
     it "does not widen an ordinary line comment" $
       widened "module M where\n-- x|y\nz = 1\n" `shouldBe` [["-- x|y"]]
+    it "splits a trigger from what follows it" $
+      fmap splitTrigger ["-- |Foo", "-- *** Heading", "{-^ x -}", "-- note"]
+        `shouldBe` [ Just ("-- |", "Foo"),
+                     Just ("-- ***", " Heading"),
+                     Just ("{-^", " x -}"),
+                     Nothing
+                   ]
 
   describe "pragmas" $ do
     it "recognises one" $
@@ -182,8 +193,155 @@ spec = do
       bodies "module M where\nx = 1\n\n-- | not attached to anything\n"
         `shouldBe` [["-- | not attached to anything"]]
 
-  describe "renderComment"
-    $ it "joins the lines back with newlines"
+  describe "what a comment knows of the lines around it" $ do
+    it "knows what is on the line above it" $ do
+      commentAbove (one "-- top\nmodule M where\n") `shouldBe` TopOfFile
+      commentAbove (one "module M where\n\n-- note\nx = 1\n")
+        `shouldBe` BlankLine
+      commentAbove (one "module M where\nx = 1\n  -- note\n")
+        `shouldBe` ContentAt 1 6
+
+    it "knows the nearest line above it that holds its column" $ do
+      commentBackTo (one "module M where\nf x =\n  g x\n  -- note\n")
+        `shouldBe` Just (3, 3)
+      commentBackTo (one "module M where\nf =\n      g\n  -- note\n")
+        `shouldBe` Just (2, 1)
+      commentBackTo (one "module M where\nf = 1\n\n-- note\n")
+        `shouldBe` Nothing
+
+    it "knows where the code under it resumes" $ do
+      commentNextLine (one "module M where\n-- note\n\nx = 1\n")
+        `shouldBe` Just (4, 1)
+      commentNextLine (one "module M where\nx = 1\n-- note\n")
+        `shouldBe` Nothing
+
+    it "has the empty lines around it its author left" $ do
+      gaps "module M where\n\n-- note\n\nx = 1\n" `shouldBe` [(True, True)]
+      gaps "module M where\nx = 1\n-- note\ny = 2\n"
+        `shouldBe` [(False, False)]
+
+    it "keeps the empty line cpp joins to it where cpp is on" $ do
+      let joining = "module M where\n-- note \\\n\nx = 1\n"
+      fmap commentJoined (commentsIn ("{-# LANGUAGE CPP #-}\n" <> joining))
+        `shouldBe` [False, True]
+      fmap commentJoined (commentsIn joining) `shouldBe` [False]
+
+    it "knows where code before it stops, and if that opens a bracket" $ do
+      fmap
+        (\c -> (commentCodeBeforeStopsAt c, commentFirstInBrackets c))
+        (commentsIn "module M where\nx = 1 -- note\n")
+        `shouldBe` [(Just 6, False)]
+      fmap
+        commentFirstInBrackets
+        (commentsIn "module M where\nxs =\n  [ -- note\n    1\n  ]\n")
+        `shouldBe` [True]
+
+  describe "a Haddock that comes back as ordinary comments" $ do
+    it "is one comment a line, each with its trigger escaped" $ do
+      let src = "module M where\nx = 1\n\n-- | one\n-- two\n"
+      fmap
+        (\c -> (renderComment c, commentStyle c))
+        (asOrdinary (linesOf src) =<< commentsIn src)
+        `shouldBe` [("-- \\| one", LineComment), ("-- two", LineComment)]
+
+    it "is one comment where it was written between brackets" $ do
+      let src = "module M where\nx = 1\n\n{- | one\n   two -}\n"
+      fmap
+        (\c -> (NE.head (commentBody c), commentStyle c))
+        (asOrdinary (linesOf src) =<< commentsIn src)
+        `shouldBe` [("{- \\| one", BlockComment)]
+
+    it "has a space put before a trigger written against its opener" $ do
+      let src = "module M where\nx = 1\n\n{-| one -}\n"
+      fmap renderComment (asOrdinary (linesOf src) =<< commentsIn src)
+        `shouldBe` ["{- \\| one -}"]
+
+    it "says that its trigger was escaped" $ do
+      let src = "module M where\nx = 1\n\n-- | one\n-- note\n"
+      fmap triggerEscaped (asOrdinary (linesOf src) =<< commentsIn src)
+        `shouldBe` [True, False]
+      fmap triggerEscaped (commentsIn src) `shouldBe` [False]
+
+  describe "lines as the lexer reads them" $ do
+    it "take a Haddock written as -- lines to run on under it" $ do
+      fmap opensLineHaddock ["-- | a", "-- ^ a", "-- $name"]
+        `shouldBe` [True, True, True]
+      fmap opensLineHaddock ["-- * Heading", "-- a", "{- | a -}"]
+        `shouldBe` [False, False, False]
+
+    it "take a Haddock to open, but for a heading or a bracketed chunk" $ do
+      fmap opensHaddock ["-- | a", "{- | a -}", "{-^ a -}", "-- $name"]
+        `shouldBe` [True, True, True, True]
+      fmap
+        opensHaddock
+        ["-- * Heading", "{- $name -}", "{-# INLINE f #-}", "-- a"]
+        `shouldBe` [False, False, False, False]
+
+    it "take any -- line but a divider or chunk to carry a Haddock on" $ do
+      fmap continuesHaddock ["-- more", "--"] `shouldBe` [True, True]
+      fmap continuesHaddock ["--- x", "-- $name", "x = 1"]
+        `shouldBe` [False, False, False]
+
+    it "take three dashes or more and nothing else for a divider" $ do
+      fmap isDivider ["---", "--------"] `shouldBe` [True, True]
+      fmap isDivider ["--", "-- a", "---a"] `shouldBe` [False, False, False]
+
+  describe "the remark a comment carries on" $ do
+    it "is the one it is lined up under" $
+      carriedOn "module M where\nx = 1 -- one\n      -- two\n"
+        `shouldBe` Just (2, 7)
+
+    it "is the one on the line whose start it is lined up under" $
+      carriedOn "module M where\nx = 1 -- one\n-- two\n"
+        `shouldBe` Just (2, 7)
+
+    it "is none where it is lined up under neither" $
+      carriedOn "module M where\nx = 1 -- one\n  -- two\n"
+        `shouldBe` Nothing
+
+    it "is found through the comments lined up between them" $
+      carriedOn
+        ( "module M where\nx = 1 -- one\n"
+            <> "      -- two\n      -- three\n"
+        )
+        `shouldBe` Just (2, 7)
+
+    it "is none where the remark closes itself" $
+      carriedOn "module M where\nx = 1 {- one -}\n      -- two\n"
+        `shouldBe` Nothing
+
+  describe "a block comment with a conditional inside" $
+    it "is read from the module as written, not the configuration" $ do
+      let written =
+            "module M where\n{- one\n#if X\ntwo\n#endif\n-}\nx = 1\n"
+          configured = "module M where\n{- one\n\n\n\n-}\nx = 1\n"
+      fmap
+        (NE.toList . commentBody . transcendentComment (linesOf written))
+        (commentsIn configured)
+        `shouldBe` [["{- one", "#if X", "two", "#endif", "-}"]]
+
+  describe "comments taken together" $ do
+    it "run on where one is right under another at its column" $
+      fmap
+        (bimap renderComment renderComment)
+        (commentRuns (commentsIn underOneAnother))
+        `shouldBe` IntMap.fromList
+          [ (2, ("-- a", "-- b")),
+            (3, ("-- a", "-- b")),
+            (4, ("-- c", "-- c"))
+          ]
+
+    it "are the ones written inside a region" $
+      fmap
+        renderComment
+        ( commentsWithin
+            (mkSpan (3, 1) (4, 80))
+            (commentsIn underOneAnother)
+        )
+        `shouldBe` ["-- b", "-- c"]
+
+  describe "a comment put back together"
+    $ it "has its lines joined with newlines"
     $ renderComment <$> commentsIn "module M where\n{- one\n   two -}\nx = 1\n"
       `shouldBe` ["{- one\n   two -}"]
 
@@ -245,14 +403,17 @@ spec = do
 ----------------------------------------------------------------------------
 -- Helpers
 
+-- | The first comment of a module.
 one :: Text -> Comment
 one src = case commentsIn src of
   (c : _) -> c
   [] -> error "the test input had no comments"
 
+-- | How many times a text occurs in another.
 countOf :: Text -> Text -> Int
 countOf needle = length . T.breakOnAll needle
 
+-- | The lines of each comment of a module.
 bodies :: Text -> [[Text]]
 bodies = fmap (NE.toList . commentBody) . commentsIn
 
@@ -260,11 +421,31 @@ bodies = fmap (NE.toList . commentBody) . commentsIn
 widened :: Text -> [[Text]]
 widened = fmap (NE.toList . commentBody . widenTrigger) . commentsIn
 
+-- | Whether each comment of a module follows code on its line.
 trailings :: Text -> [Bool]
 trailings = fmap commentTrailing . commentsIn
 
+-- | Whether code follows each comment of a module on its closing line.
 followeds :: Text -> [Bool]
 followeds = fmap commentFollowed . commentsIn
 
+-- | The line a module's header ends on, if it ends before the module does.
 headerLine :: Text -> Maybe Int
 headerLine = fmap spanStartLine . pmHeaderEnd . parsed
+
+-- | Whether each comment of a module has an empty line above it and below
+-- it.
+gaps :: Text -> [(Bool, Bool)]
+gaps = fmap (\c -> (commentGapAbove c, commentGapBelow c)) . commentsIn
+
+-- | The remark the last comment of a module carries on, by its line and
+-- column.
+carriedOn :: Text -> Maybe (Int, Int)
+carriedOn src = carriedOnFrom cs =<< listToMaybe (reverse cs)
+  where
+    cs = commentsIn src
+
+-- | Comments at one column, two right under one another, and one further
+-- in.
+underOneAnother :: Text
+underOneAnother = "module M where\n-- a\n-- b\n  -- c\nx = 1\n"

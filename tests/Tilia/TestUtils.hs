@@ -97,8 +97,8 @@ import Tilia.Fixity
     Namespace (..),
     OpName (..),
   )
-import Tilia.Fixity.Interface (InterfaceName (..))
 import Tilia.Fixity.Plan (Resolver, Route, newResolverVia)
+import Tilia.Interface (InterfaceName (..))
 import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
