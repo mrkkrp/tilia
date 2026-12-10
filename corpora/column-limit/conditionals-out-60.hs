@@ -121,8 +121,8 @@ type family
 #if __GLASGOW_HASKELL__ >= 910
   ApplyTyCon @k1 @k2 @unmatchable_fun ::
     (k1 -> k2) -> (k1 ~> unmatchable_fun)
-#else
-  ApplyTyCon :: (k1 -> k2) -> (k1 ~> unmatchable_fun)
-#endif
   where
+#else
+  ApplyTyCon :: (k1 -> k2) -> (k1 ~> unmatchable_fun) where
+#endif
   ApplyTyCon = ApplyTyConAux1

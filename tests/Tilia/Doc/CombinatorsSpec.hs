@@ -4,10 +4,12 @@
 module Tilia.Doc.CombinatorsSpec (spec) where
 
 import Test.Hspec
+import Test.QuickCheck (property, (===))
 import Prelude hiding (break)
 
 import Tilia.Doc
 import Tilia.Doc.Combinators
+import Tilia.Gen
 import Tilia.Span
 import Tilia.TestUtils (indentedBy, withEachSettings)
 
@@ -192,6 +194,17 @@ spec = withEachSettings $ \settings -> do
     it "inverts with includeUnless" $
       out (flat (includeUnless True (txt "a"))) `shouldBe` ""
 
+  describe "regions" $ do
+    it "leave the output as it is where a part is located" $
+      property $ \(AnyDoc d) (AnySpan s) ->
+        out (located (Just s) d) === out d
+    it "leave the output as it is where a part is fenced" $
+      property $ \(AnyDoc d) (AnySpan s) ->
+        out (fence (Just s) d) === out d
+    it "print nothing as an empty anchor" $
+      property $ \(AnyDoc a) (AnyDoc b) (AnySpan s) ->
+        out (broken (a <> emptyAnchor s <> b)) === out (broken (a <> b))
+
 -- | Items in square brackets, with leading commas, each written on a line
 -- of its own.
 ledByCommas ::
@@ -203,4 +216,4 @@ ledByCommas ::
 ledByCommas closing =
   commaBracketWith LeadingCommas closing (Nothing, Nothing) "[" "]"
     . commaSep LeadingCommas
-    . zipWith (\l -> located (mkSpan (l, 3) (l, 4))) [1 ..]
+    . zipWith (\l -> located (Just (mkSpan (l, 3) (l, 4)))) [1 ..]

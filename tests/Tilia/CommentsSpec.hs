@@ -350,32 +350,32 @@ spec = do
         step = indentedBy settings
     it "puts a comment before the node it precedes" $
       let c = one "module M where\n-- note\nx = 1\n"
-          d = located (mkSpan (3, 1) (3, 5)) (txt "x = 1")
+          d = located (Just (mkSpan (3, 1) (3, 5))) (txt "x = 1")
        in render (attachComments [c] d) `shouldBe` "-- note\nx = 1\n"
 
     it "keeps a trailing comment on the same line" $
       let c = one "module M where\nx = 1 -- note\n"
-          d = located (mkSpan (2, 1) (2, 6)) (txt "x = 1")
+          d = located (Just (mkSpan (2, 1) (2, 6))) (txt "x = 1")
        in render (attachComments [c] d) `shouldBe` "x = 1 -- note\n"
 
     it "descends into the node that contains the comment" $
       let c = one "module M where\nx =\n  -- note\n  1\n"
-          inner = located (mkSpan (4, 3) (4, 4)) (txt "1")
+          inner = located (Just (mkSpan (4, 3) (4, 4))) (txt "1")
           d =
             located
-              (mkSpan (2, 1) (4, 4))
+              (Just (mkSpan (2, 1) (4, 4)))
               (txt "x =" >+> newline <> inner)
        in render (attachComments [c] d)
             `shouldBe` "x =\n" <> step 1 <> "-- note\n" <> step 1 <> "1\n"
 
     it "appends a comment that follows every node rather than dropping it" $
       let c = one "module M where\nx = 1\n-- after\n"
-          d = located (mkSpan (2, 1) (2, 6)) (txt "x = 1")
+          d = located (Just (mkSpan (2, 1) (2, 6))) (txt "x = 1")
        in render (attachComments [c] d) `shouldBe` "x = 1\n-- after\n"
 
     it "reaches inside a variant, whichever branch renders" $
       let c = one "module M where\nx = 1 -- note\n"
-          n = located (mkSpan (2, 1) (2, 6)) (txt "x = 1")
+          n = located (Just (mkSpan (2, 1) (2, 6))) (txt "x = 1")
           d = variant n (txt "(" <> n <> txt ")")
        in ( countOf "-- note" (render (flat (attachComments [c] d))),
             countOf "-- note" (render (broken (attachComments [c] d)))
@@ -385,13 +385,13 @@ spec = do
     it "places a comment inside an empty construct" $
       let c = one "module M where\nx = [ -- note\n  ]\n"
           d =
-            located (mkSpan (2, 5) (3, 4)) $
+            located (Just (mkSpan (2, 5) (3, 4))) $
               txt "[" <> emptyAnchor (mkSpan (3, 4) (3, 4)) <> txt "]"
        in render (attachComments [c] d) `shouldBe` "[ -- note\n]\n"
 
     it "emits every comment exactly once" $
       let cs = commentsIn "module M where\n-- a\nx = 1 -- b\n-- c\ny = 2\n"
-          d = located (mkSpan (3, 1) (5, 6)) (txt "code")
+          d = located (Just (mkSpan (3, 1) (5, 6))) (txt "code")
           out = render (attachComments cs d)
        in ( length cs,
             countOf "-- a" out,

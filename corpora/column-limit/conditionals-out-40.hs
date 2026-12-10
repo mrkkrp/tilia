@@ -140,10 +140,11 @@ type family
   ApplyTyCon @k1 @k2 @unmatchable_fun ::
     (k1 -> k2) ->
     (k1 ~> unmatchable_fun)
+  where
 #else
   ApplyTyCon ::
     (k1 -> k2) ->
     (k1 ~> unmatchable_fun)
-#endif
   where
+#endif
   ApplyTyCon = ApplyTyConAux1

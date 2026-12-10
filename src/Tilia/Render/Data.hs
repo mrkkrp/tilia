@@ -88,6 +88,7 @@ dataDecl
         DataTypeCons True _ -> "type data"
 
       headSpan = spanOf tyCon <> foldMap tyVarSpan tyVars
+      whereSpan = spanOf (andd_where dd_ext)
       wholeHeadSpan =
         headSpan
           <> foldMap spanOf dd_kindSig
@@ -112,8 +113,8 @@ dataDecl
                   tyVars
               )
             <> includeWhen
-              (isJust (spanOf (andd_where dd_ext)))
-              (break <> txt "where")
+              (isJust whereSpan)
+              (break <> keywordAt whereSpan "where")
 
       kinded h = case dd_kindSig of
         Just k -> h >+> typeAscription ctx headSpan (asSigType k)
@@ -133,12 +134,10 @@ dataDecl
         NewTypeCon c -> [c]
         DataTypeCons _ cs -> cs
 
-      isGadt = isJust dd_kindSig || any (isGadtCon . unLoc) cons
-
       constructors = case cons of
         [] -> mempty
         (firstCon : _)
-          | isGadt ->
+          | ConDeclGADT{} <- unLoc firstCon ->
               indent 1 (ptr keywords) $
                 break
                   <> items
@@ -194,7 +193,7 @@ dataDecl
               where
                 fromItsBar
                   | followsOnLine (spanOf previous) (barAfter previous) = fence
-                  | otherwise = maybe id located
+                  | otherwise = located
             constructor = at_ ctx (conDecl ctx)
       derivings =
         includeUnless (null dd_derivs) beforeDerivings
@@ -216,23 +215,13 @@ argumentsDocumented ::
   Bool
 argumentsDocumented ctx = \case
   PrefixCon xs -> printsWholeLineDocs ctx (Isn't #under) (mapMaybe cdf_doc xs)
-  RecCon l ->
-    printsWholeLineDocs
-      ctx
-      (fieldsUnder ctx)
-      (mapMaybe (fieldDoc . unLoc) (unLoc l))
+  RecCon l -> fieldsDocumented ctx (unLoc l)
   InfixCon{} -> False
 
 -- | Where the bar after a constructor was written.
 barAfter :: LConDecl GhcPs -> Maybe Span
 barAfter (L l _) =
   listToMaybe [s | AddVbarAnn t <- lann_trailing (anns l), Just s <- [spanOf t]]
-
--- | Is this a GADT constructor?
-isGadtCon :: ConDecl GhcPs -> Bool
-isGadtCon = \case
-  ConDeclGADT{} -> True
-  ConDeclH98{} -> False
 
 -- | One constructor.
 conDecl ::
@@ -242,10 +231,10 @@ conDecl ::
   ConDecl GhcPs ->
   Doc
 conDecl ctx ConDeclGADT{..} =
-  foldMap ((<> newline) . haddock ctx Pipe) con_doc
+  haddockAbove ctx con_doc
     <> layoutFrom ctx declSpan (brokenForDocs body)
   where
-    brokenForDocs = if documented then broken else id
+    brokenForDocs = brokenWhen documented
     documented = case con_g_args of
       PrefixConGADT _ _ ->
         printsWholeLineDocs ctx argumentsUnder (con_g_args, con_res_ty)
@@ -261,7 +250,7 @@ conDecl ctx ConDeclGADT{..} =
           break
           (spansOf (NE.toList con_names))
           sigSpan
-          (reserved ctx "::")
+          "::"
           <> layoutFrom
             ctx
             sigSpan
@@ -294,7 +283,7 @@ conDecl ctx ConDeclGADT{..} =
       HsForAllTy{} | standsAlone -> parens resultBrackets (hsType ctx t)
       HsQualTy{} | standsAlone -> parens resultBrackets (hsType ctx t)
       _ -> hsType ctx t
-    written = maybe id located (uncurry (<>) resultBrackets)
+    written = located (uncurry (<>) resultBrackets)
     resultBrackets = case (acdg_openp con_g_ext, acdg_closep con_g_ext) of
       (o : _, c : _)
         | fmap endPoint argsSpan <= fmap startPoint (spanOf o) ->
@@ -319,7 +308,7 @@ conDecl ctx ConDeclGADT{..} =
             break
             (spanOf x)
             (spanOf con_res_ty)
-            (reserved ctx "->")
+            "->"
     argument x next =
       documentedArgument x
         <> joinedByFunctionArrow
@@ -333,7 +322,7 @@ conDecl ctx ConDeclGADT{..} =
       TrailingArrows -> documentedConDeclField ctx x
       LeadingArrows ->
         conDeclField ctx x
-          <> foldMap (\d -> newline <> haddock ctx Caret d) (cdf_doc x)
+          <> haddockBelow ctx (cdf_doc x)
 
     declSpan = spansOf (NE.toList con_names) <> sigSpan
     sigSpan = spanOf con_outer_bndrs <> foldMap spanOf con_mb_cxt <> argResSpan
@@ -351,11 +340,7 @@ conDecl ctx ConDeclH98{..} = case con_args of
               else
                 name ctx con_name
                   >+> break
-                    <> align
-                      ( sepBy
-                          break
-                          (fmap (align . documentedConDeclField ctx) xs)
-                      )
+                    <> spread (fmap (documentedConDeclField ctx) xs)
         )
   RecCon l ->
     ownDoc
@@ -376,7 +361,7 @@ conDecl ctx ConDeclH98{..} = case con_args of
       docOnTop = isNothing (cdf_doc l) && isNothing (cdf_doc r)
       leftArgument x
         | isJust con_doc =
-            foldMap ((<> newline) . haddock ctx Pipe) (cdf_doc x)
+            haddockAbove ctx (cdf_doc x)
               <> conDeclField ctx x
               <> break
         | otherwise =
@@ -388,9 +373,9 @@ conDecl ctx ConDeclH98{..} = case con_args of
         Just d -> newline <> haddock ctx Pipe d <> newline
         Nothing -> break
   where
-    brokenForDocs = if argumentsDocumented ctx con_args then broken else id
+    brokenForDocs = brokenWhen (argumentsDocumented ctx con_args)
 
-    ownDoc = foldMap ((<> newline) . haddock ctx Pipe) con_doc
+    ownDoc = haddockAbove ctx con_doc
 
     existentials body
       | con_forall || isJust con_mb_cxt =
@@ -435,7 +420,7 @@ derivingClause ::
 derivingClause ctx HsDerivingClause{..} =
   brokenForDocs $ keyword <> space <> strategy
   where
-    brokenForDocs = if documented then broken else id
+    brokenForDocs = brokenWhen documented
     documented = printsWholeLineDocs ctx (Isn't #under) deriv_clause_tys
     what =
       at ctx deriv_clause_tys $ \tys ->
@@ -445,9 +430,7 @@ derivingClause ctx HsDerivingClause{..} =
           DctMulti NoExtField sigTys ->
             parens (contextParens deriv_clause_tys)
               . insideBrackets (spanOf deriv_clause_tys)
-              $ commaSep
-                (ctxCommaStyle ctx)
-                (fmap (align . hsSigType ctx) sigTys)
+              $ commaSepAligned ctx (fmap (hsSigType ctx) sigTys)
 
     keyword = refAt (spanOf deriv_clause_ext) (txt "deriving")
     strategy = case deriv_clause_strategy of
@@ -494,16 +477,15 @@ synDecl ctx written tyCon fixity HsQTvs{..} rhs =
       1
       (ptr keyword)
       ( space
-          <> layoutFrom
+          <> typeHead
             ctx
-            headSpan
-            ( defHead
-                0
-                (outerBracketSpans (asd_opens written) (asd_closes written))
-                (fromBool (fixity == Infix))
-                (name ctx tyCon)
-                (fmap (at_ ctx (tyVarBndr ctx)) hsq_explicit)
-            )
+            0
+            (outerBracketSpans (asd_opens written) (asd_closes written))
+            fixity
+            tyCon
+            spanOf
+            (at_ ctx (tyVarBndr ctx))
+            hsq_explicit
       )
     <> indent
       1

@@ -12,6 +12,7 @@ module Tilia.Render.Pragma
     spelledAsWritten,
     overlapMode,
     warnDecls,
+    warningAt,
     warningTxt,
     warningSquares,
   )
@@ -128,6 +129,15 @@ warned ctx (Warning (namespace, squares) names wtxt) =
   where
     (_, category, literals) = warningParts wtxt
 
+-- | A warning attached to a declaration, where it was written.
+warningAt ::
+  -- | The context.
+  Ctx ->
+  -- | The warning.
+  LWarningTxt GhcPs ->
+  Doc
+warningAt ctx w = at ctx w (warningTxt ctx (warningSquares w))
+
 -- | A warning attached to a name in an export list or to an instance.
 warningTxt ::
   -- | The context.
@@ -181,4 +191,4 @@ literalList commas squares = \case
     bracketWith 0 squares "[" "]" $
       commaSep
         commas
-        [maybe id located (spanOf l) (writtenString (unLoc l)) | l <- ls]
+        [located (spanOf l) (writtenString (unLoc l)) | l <- ls]

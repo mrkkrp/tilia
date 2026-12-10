@@ -45,7 +45,7 @@ import GHC.Types.SrcLoc
 import Language.Haskell.Syntax.Basic (field_label)
 import Prelude hiding (break)
 
-import Tilia.Doc (BracketSide (..), edgeTexts)
+import Tilia.Doc (beginsWith)
 import Tilia.Doc.Combinators
 import Tilia.Fixity
   ( Fixity,
@@ -101,14 +101,10 @@ exprBody ctx site here = \case
   NegApp minus e _ ->
     keywordAt (spanOf minus) "-"
       >+> includeWhen (isLiteral e) (negativeLiteralGap ctx)
-        <> includeWhen symbolFirst space
+        <> includeWhen (beginsWith is_symbol operand) space
         <> operand
     where
       operand = hsExprIn ctx (rightmost site) e
-      symbolFirst =
-        any
-          (maybe False (is_symbol . fst) . T.uncons)
-          (edgeTexts OpeningBracket operand)
   HsPar tokens e ->
     layoutFrom ctx (spanOf e) $
       bracketWith
@@ -133,18 +129,18 @@ exprBody ctx site here = \case
       (hsExpr ctx e)
   HsCase anns e mg -> caseOf ctx site (ExprBody ctx) anns e mg
   HsIf anns c t e ->
-    ifThenElse ctx (bodyIn (ExprBody ctx) (siteBracing site)) anns c t e
+    ifThenElse ctx (ExprBody ctx (bodySite site)) anns c t e
   HsMultiIf (ifToken, _, _) guards ->
-    (if siteFollowed site then broken else id) $
-      indent
-        (underSite site)
+    brokenWhen (siteFollowed site) $
+      underKeyword
+        site
         (keywordAt (spanOf ifToken) "if")
-        (break <> sepBy break (fmap alternative (NE.toList guards)))
+        (sepBy break (fmap alternative (NE.toList guards)))
     where
       alternative =
         guardedRhs ctx Normal (siteBracing site) (ExprBody ctx) RightArrow
   HsLet tokens binds e ->
-    letIn ctx (bodyIn (ExprBody ctx) (siteBracing site)) nested tokens binds e
+    letIn ctx (ExprBody ctx (bodySite site)) nested tokens binds e
     where
       nested = case unLoc e of
         HsLet{} -> True
@@ -175,58 +171,38 @@ exprBody ctx site here = \case
       "]"
       ( insideBrackets
           here
-          (commaSep (ctxCommaStyle ctx) (fmap (align . item . hsExpr ctx) xs))
+          (commaSepAligned ctx (fmap (item . hsExpr ctx) xs))
       )
     where
       item
         | maybe True (writtenOnOneLine ctx) here = id
         | otherwise = infrangible
   RecordCon{..} ->
-    name ctx rcon_con
-      >+> break'
-        <> bracketWith
-          0
-          (pairSpans rcon_ext)
-          "{"
-          "}"
-          ( insideBrackets
-              here
-              (commaSep (ctxCommaStyle ctx) (fmap align (fields <> wildcard)))
-          )
+    recordBraces
+      ctx
+      here
+      (pairSpans rcon_ext)
+      (name ctx rcon_con)
+      (fields <> wildcard)
     where
       HsRecFields{..} = rcon_flds
-      fields =
-        fmap
-          (at_ ctx (fieldBind ctx (at_ ctx (name ctx . foLabel))))
-          rec_flds
+      fields = fmap (at_ ctx (fieldBind ctx (fieldOcc ctx))) rec_flds
       wildcard = case rec_dotdot of
         Just l -> [at ctx l (const (txt ".."))]
         Nothing -> []
   RecordUpd{..} ->
-    hsExprIn ctx (leftmost site) rupd_expr
-      >+> break'
-        <> bracketWith
-          0
-          (pairSpans rupd_ext)
-          "{"
-          "}"
-          (insideBrackets here updates)
+    recordBraces
+      ctx
+      here
+      (pairSpans rupd_ext)
+      (hsExprIn ctx (leftmost site) rupd_expr)
+      updates
     where
       updates = case rupd_flds of
         RegularRecUpdFields{..} ->
-          commaSep
-            (ctxCommaStyle ctx)
-            ( fmap
-                (align . at_ ctx (fieldBind ctx (at_ ctx (fieldOcc ctx))))
-                recUpdFields
-            )
+          fmap (at_ ctx (fieldBind ctx (fieldOcc ctx))) recUpdFields
         OverloadedRecUpdFields{..} ->
-          commaSep
-            (ctxCommaStyle ctx)
-            ( fmap
-                (align . at_ ctx (fieldBind ctx (at_ ctx labelChain)))
-                olRecUpdFields
-            )
+          fmap (at_ ctx (fieldBind ctx labelChain)) olRecUpdFields
       labelChain (FieldLabelStrings flss) = dotFields ctx (unLoc <$> flss)
   HsGetField{..} ->
     hsExprIn ctx (leftmost site) gf_expr <> at ctx gf_field (dotted ctx)
@@ -279,21 +255,21 @@ exprBody ctx site here = \case
           <> space
           <> txt (reserved ctx "->")
     )
-      >+> attachBody
-        (CmdTopBody ctx (withBracing (siteBracing site) plainSite) e)
+      >+> attachBody (CmdTopBody ctx (bodySite site) e)
   HsStatic _ e ->
     txt "static"
       >+> break
-        <> hsExprIn ctx (withBracing (siteBracing site) plainSite) e
+        <> hsExprIn ctx (bodySite site) e
   HsPragE _ prag x -> case prag of
     HsPragSCC _ n ->
       indent
         (if siteInBlock site then 1 else 0)
         (txt "{-# SCC " <> writtenString n <> txt " #-}")
         ( break
-            <> hsExprIn ctx (withBracing (siteBracing site) plainSite) x
+            <> hsExprIn ctx (bodySite site) x
         )
-  HsEmbTy _ HsWC{hswc_body} -> txt "type" <> space <> hsType ctx hswc_body
+  HsEmbTy tok HsWC{hswc_body} ->
+    keywordAt (spanOf tok) "type" <> space <> hsType ctx hswc_body
   HsHole holeKind -> case holeKind of
     HoleVar n -> name ctx n
     HoleError ->
@@ -317,7 +293,7 @@ exprBody ctx site here = \case
         break
         (spanOf qs)
         (spanOf e)
-        (reserved ctx "=>")
+        "=>"
       <> hsExpr ctx e
     where
       bare c = case unLoc c of
@@ -338,10 +314,6 @@ exprBody ctx site here = \case
 
 -- | The body of an equation, as the enclosing construct will hand it on.
 type BodyOf body b = Site -> LocatedA body -> b
-
--- | A body standing on its own, with the given bracing.
-bodyIn :: BodyOf body b -> Bracing -> LocatedA body -> b
-bodyIn mkBody bracing = mkBody (withBracing bracing plainSite)
 
 -- | Is this expression a literal?
 isLiteral :: LHsExpr GhcPs -> Bool
@@ -367,7 +339,7 @@ application ctx site f x =
       mayBraceWhenFlat (siteBracing site) headAndInit
         <> indent 1 headPtr (break <> lastArgDoc)
     Hanging ->
-      infrangible (layoutFrom ctx initSpan (headAndInit MayBrace))
+      flat (infrangible (headAndInit MayBrace))
         <> indent 1 headPtr (attach Hanging lastArgDoc)
   where
     (func, args) = gatherArgs f (x :| [])
@@ -387,7 +359,7 @@ application ctx site f x =
         <> foldMap
           ( indent (if placement == Hanging then 0 else 1) headPtr
               . (break <>)
-              . hsExprIn ctx (withBracing bracing plainSite)
+              . hsExprIn ctx plainSite{siteBracing = bracing}
           )
           initArgs
 
@@ -444,46 +416,63 @@ arithSeq ::
   -- | The sequence.
   ArithSeqInfo GhcPs ->
   Doc
-arithSeq ctx here closing brackets = \case
-  From from -> wrap (hsExpr ctx from <> break <> txt "..")
-  FromThen from next ->
-    wrap
-      ( commaSep (ctxCommaStyle ctx) (fmap (hsExpr ctx) [from, next])
-          <> break
-          <> txt ".."
-      )
-  FromTo from to ->
-    wrap (hsExpr ctx from <> break <> txt ".." <> space <> hsExpr ctx to)
-  FromThenTo from next to ->
-    wrap $
-      commaSep (ctxCommaStyle ctx) (fmap (hsExpr ctx) [from, next])
-        <> break
-        <> txt ".."
-        <> space
-        <> hsExpr ctx to
+arithSeq ctx here closing brackets info =
+  commaBracketWith (ctxCommaStyle ctx) closing brackets "[" "]"
+    . insideBrackets here
+    $ commaSep (ctxCommaStyle ctx) (fmap (hsExpr ctx) starts)
+      <> break
+      <> txt ".."
+      <> foldMap ((space <>) . hsExpr ctx) end
   where
-    wrap =
-      commaBracketWith (ctxCommaStyle ctx) closing brackets "[" "]"
-        . insideBrackets here
+    (starts, end) = case info of
+      From from -> ([from], Nothing)
+      FromThen from next -> ([from, next], Nothing)
+      FromTo from to -> ([from], Just to)
+      FromThenTo from next to -> ([from, next], Just to)
+
+-- | The fields of a record construction or update, in braces after what
+-- they construct or update.
+recordBraces ::
+  -- | The context.
+  Ctx ->
+  -- | Where it was written.
+  Maybe Span ->
+  -- | Where the braces were written.
+  (Maybe Span, Maybe Span) ->
+  -- | What the fields construct or update.
+  Doc ->
+  -- | The fields.
+  [Doc] ->
+  Doc
+recordBraces ctx here braces subject fields =
+  subject
+    >+> break'
+      <> bracketWith
+        0
+        braces
+        "{"
+        "}"
+        (insideBrackets here (commaSepAligned ctx fields))
 
 -- | One field of a record construction or update.
 fieldBind ::
   HasLoc l =>
+  -- | The context.
   Ctx ->
-  (GenLocated l a -> Doc) ->
+  -- | How to print the field's label.
+  (a -> Doc) ->
+  -- | The field.
   HsFieldBind (GenLocated l a) (LHsExpr GhcPs) ->
   Doc
 fieldBind ctx label HsFieldBind{..}
-  | hfbPun = label hfbLHS
+  | hfbPun = at ctx hfbLHS label
   | otherwise =
-      label hfbLHS
+      at ctx hfbLHS label
         >+> trailing (keywordAt (spanOf =<< hfbAnn) "=")
-          <> attach placement (hsExpr ctx hfbRHS)
-  where
-    placement
-      | followsOnLine (spanOf hfbLHS) (spanOf hfbRHS) =
-          exprHangs ctx (unLoc hfbRHS)
-      | otherwise = Normal
+          <> attachAfter
+            (spanOf hfbLHS)
+            (spanOf hfbRHS)
+            (ExprBody ctx plainSite hfbRHS)
 
 -- | One field name written after a dot.
 dotField :: Ctx -> DotFieldOcc GhcPs -> Doc
@@ -629,7 +618,7 @@ operatorChain ctx outerSite mkBody isDo =
                         ( followedBy
                             (listToMaybe operators)
                             firstOne
-                            (withBracing (firstBracing bracing) site)
+                            site{siteBracing = firstBracing bracing}
                         )
                         firstOne
                     )
@@ -677,9 +666,10 @@ operatorChain ctx outerSite mkBody isDo =
             let isLast = isNothing next
                 operandSite =
                   followedBy next operand $
-                    withBracing
-                      (if isLast then siteBracing site else bracing)
-                      plainSite
+                    plainSite
+                      { siteBracing =
+                          if isLast then siteBracing site else bracing
+                      }
                 rendered =
                   heldIf
                     ((trails || placement == Hanging) && not isLast)
@@ -779,32 +769,22 @@ stmtBody ctx site mkBody = \case
         <> layoutFrom
           ctx
           (fmap endOf (spanOf p) <> spanOf f)
-          (attach placement (printBody bound))
-    where
-      bound = bodyIn mkBody (siteBracing site) f
-      placement
-        | followsOnLine (spanOf p) (spanOf f) = bodyPlacement bound
-        | otherwise = Normal
+          (attachAfter (spanOf p) (spanOf f) (mkBody (bodySite site) f))
   LetStmt _ binds ->
     txt "let" <> space <> align (localBinds ctx (siteBracing site) binds)
   ParStmt{} ->
     error "Tilia: ParStmt should have been unpacked"
   TransStmt{..} -> layoutFrom ctx own $ case (trS_form, trS_by) of
-    (ThenForm, Nothing) ->
-      then' >+> break <> hsExpr ctx trS_using
-    (ThenForm, Just e) ->
-      (then' >+> break <> hsExpr ctx trS_using)
-        <> break
-        <> (by >+> break <> hsExpr ctx e)
+    (ThenForm, Nothing) -> clause then' trS_using
+    (ThenForm, Just e) -> clause then' trS_using <> break <> clause by e
     (GroupForm, Nothing) ->
-      (then' <> space <> group <> space <> using)
-        >+> break
-          <> hsExpr ctx trS_using
+      clause (then' <> space <> group <> space <> using) trS_using
     (GroupForm, Just e) ->
-      (then' <> space <> group <> space <> by >+> break <> hsExpr ctx e)
+      clause (then' <> space <> group <> space <> by) e
         <> break
-        <> (using >+> break <> hsExpr ctx trS_using)
+        <> clause using trS_using
     where
+      clause keywords e = keywords >+> break <> hsExpr ctx e
       then' = keywordAt (spanOf (ats_then trS_ext)) "then"
       group = keywordAt (spanOf =<< ats_group trS_ext) "group"
       by = keywordAt (spanOf =<< ats_by trS_ext) "by"
@@ -834,10 +814,7 @@ statements ::
   XRec GhcPs [LStmt GhcPs (XRec GhcPs body)] ->
   Doc
 statements ctx site mkBody keyword es =
-  indent
-    (underSite site)
-    keyword
-    (break <> stmtBlock ctx site mkBody es)
+  underKeyword site keyword (stmtBlock ctx site mkBody es)
 
 -- | The statements of a block, each laid out as an item of it.
 stmtBlock ::
@@ -855,7 +832,7 @@ stmtBlock ::
   -- | The statements.
   XRec GhcPs [LStmt GhcPs (XRec GhcPs body)] ->
   Doc
-stmtBlock ctx site mkBody es = maybe id located (spanOf es) (block (unLoc es))
+stmtBlock ctx site mkBody es = located (spanOf es) (block (unLoc es))
   where
     block xs =
       itemsOrBraces (getLoc es) (siteBracing site) (separatedByBlank ctx) $
@@ -896,14 +873,13 @@ comprehension ctx site here (o, c) es = align (variant onOneLine acrossLines)
           <> break
           <> sepBy break (fmap section (comprehensionSections stmts))
     section stmts =
-      located'
+      located
         (spansOf stmts)
         ( commaSepAfter
             (ctxCommaStyle ctx)
             "|"
             (fmap (align . hsStmt ctx) stmts)
         )
-    located' = maybe id located
 
 -- | Split the statements of a comprehension into its parallel sections.
 comprehensionSections :: [ExprLStmt GhcPs] -> [[ExprLStmt GhcPs]]
@@ -947,10 +923,10 @@ caseOf ctx site mkBody EpAnnHsCase{..} scrutinee mg =
           <> hsExpr ctx scrutinee
           <> trailing (keywordAt (spanOf hsCaseAnnOf) "of")
       )
-    <> indent
-      (underSite site)
+    <> underKeyword
+      site
       (ptr keyword)
-      (break <> matchGroup ctx (siteBracing site) mkBody CaseStyle mg)
+      (matchGroup ctx (siteBracing site) mkBody CaseStyle mg)
   where
     keyword = keywordAt (spanOf hsCaseAnnCase) "case"
 
@@ -977,12 +953,10 @@ lambda ::
 lambda ctx site ann variant' mkBody mg = case keyword of
   Nothing -> matchGroup ctx (siteBracing site) mkBody LambdaStyle mg
   Just kw ->
-    indent
-      (underSite site)
+    underKeyword
+      site
       (keywordAt (spanOf (epl_lambda ann) <> spanOf (epl_case ann)) kw)
-      ( break
-          <> matchGroup ctx (siteBracing site) mkBody LambdaCaseStyle mg
-      )
+      (matchGroup ctx (siteBracing site) mkBody LambdaCaseStyle mg)
   where
     keyword = case variant' of
       LamSingle -> Nothing
@@ -1014,10 +988,9 @@ ifThenElse ctx bodyOf AnnsIf{aiIf, aiThen, aiElse} condition thenBody elseBody =
           <> layoutFrom
             ctx
             (keywordSpan <> spanOf body)
-            (attach placement (printBody (bodyOf body)))
+            (attachBody (bodyOf body))
       where
         keywordSpan = spanOf written
-        placement = bodyPlacement (bodyOf body)
 
 -- | A @let@ expression or command, with @in@ ending its line where it is
 -- one of a chain written that way, and the next on the line under it.
@@ -1038,19 +1011,20 @@ letIn ::
   Doc
 letIn ctx bodyOf nested (letToken, inToken) binds body =
   align $
-    written (spanOf letToken) (txt "let")
+    written (spanOf letToken) "let"
       <> space
       <> align
         ( localBinds ctx NoBrace binds
             <> foldMap (emptyAnchor . startOf) (spanOf inToken)
         )
-      <> written (spanOf inToken) (separator <> txt "in")
+      <> separator
+      <> written (spanOf inToken) "in"
       <> (if chained then break else space)
       <> align (printBody (bodyOf body))
   where
     chained = nested && not (followsOnLine (spanOf inToken) (spanOf body))
     separator = if chained then space else variant space (newline <> txt " ")
-    written s d = if chained then fence s d else d
+    written s = if chained then keywordAt s else txt
 
 -- | The bindings of a @let@ or a @where@.
 localBinds ::
@@ -1083,19 +1057,15 @@ localBinds ctx bracing = \case
       [(spanOf x, at ctx x implicitBind) | x <- xs]
   EmptyLocalBinds _ -> mempty
   where
-    implicitBind (IPBind _ n e) =
+    implicitBind (IPBind equals n e) =
       at ctx n outputable
-        >+> trailing (txt "=")
-          <> attach placement (hsExpr ctx e)
-      where
-        placement
-          | followsOnLine (spanOf n) (spanOf e) = exprHangs ctx (unLoc e)
-          | otherwise = Normal
+        >+> trailing (keywordAt (spanOf equals) "=")
+          <> attachAfter (spanOf n) (spanOf e) (ExprBody ctx plainSite e)
     anchored ann d = case ann of
       EpAnn{anns = AnnList{al_anchor, al_brackets}}
         | not (isZeroWidthSpan (locA al_anchor)) ->
             let held = spanOf al_anchor
-             in maybe id located (held <> bracketsSpan al_brackets) $
+             in located (held <> bracketsSpan al_brackets) $
                   layoutFrom ctx held d
       _ -> d
 
@@ -1154,7 +1124,7 @@ cmdBody ctx site here = \case
           >+> break
             <> ( txt (reserved ctx (arrowText arrow rightToLeft))
                    >+> attachBody
-                     (bodyIn (ExprBody ctx) (siteBracing site) writtenSecond)
+                     (ExprBody ctx (bodySite site) writtenSecond)
                )
   HsCmdArrForm ann form Prefix cmds ->
     spacedBracket
@@ -1179,7 +1149,7 @@ cmdBody ctx site here = \case
   HsCmdApp _ cmd e ->
     hsCmd ctx site{siteFollowed = True} cmd
       >+> break
-        <> hsExprIn ctx (withBracing (siteBracing site) plainSite) e
+        <> hsExprIn ctx (bodySite site) e
   HsCmdLam ann variant' mg -> lambda ctx site ann variant' (CmdBody ctx) mg
   HsCmdPar tokens c ->
     layoutFrom ctx (spanOf c) $
@@ -1188,12 +1158,12 @@ cmdBody ctx site here = \case
         (pairSpans tokens)
         "("
         ")"
-        (insideBrackets here (hsCmd ctx plainSite c))
+        (insideBrackets here (hashesApart ctx (hsCmd ctx plainSite c)))
   HsCmdCase anns e mg -> caseOf ctx site (CmdBody ctx) anns e mg
   HsCmdIf anns _ c t e ->
-    ifThenElse ctx (bodyIn (CmdBody ctx) (siteBracing site)) anns c t e
+    ifThenElse ctx (CmdBody ctx (bodySite site)) anns c t e
   HsCmdLet tokens binds c ->
-    letIn ctx (bodyIn (CmdBody ctx) (siteBracing site)) nested tokens binds c
+    letIn ctx (CmdBody ctx (bodySite site)) nested tokens binds c
     where
       nested = case unLoc c of
         HsCmdLet{} -> True
@@ -1208,10 +1178,6 @@ arrowText arrow rightToLeft = case (arrow, rightToLeft) of
   (HsHigherOrderApp, True) -> "-<<"
   (HsFirstOrderApp, False) -> ">-"
   (HsHigherOrderApp, False) -> ">>-"
-
--- | A command at the top of an arrow form.
-cmdTop :: Ctx -> Site -> HsCmdTop GhcPs -> Doc
-cmdTop ctx site (HsCmdTop _ cmd) = hsCmd ctx site cmd
 
 -- | A chain of operators applied to commands.
 cmdChain ::
@@ -1438,7 +1404,9 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
         PatternBindStyle -> sepBy break rendered
         CaseStyle -> sepBy break rendered
         LambdaStyle ->
-          txt "\\" <> lambdaGap headPat <> align (sepBy break rendered)
+          txt "\\"
+            <> includeWhen (beginsWith is_symbol patterns) space
+            <> patterns
         LambdaCaseStyle
           | null tailPats -> hsPat ctx headPat
           | otherwise ->
@@ -1447,21 +1415,10 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
                   <> sepBy break (fmap (hsPat ctx) tailPats)
       where
         rendered = fmap (hsPat ctx) pats
+        patterns = align (sepBy break rendered)
         held = case style of
           FunctionStyle _ -> id
           _ -> infrangible
-
-    lambdaGap p = includeWhen (needsGap (unLoc p)) space
-    needsGap p = case p of
-      LazyPat{} -> True
-      BangPat{} -> True
-      SplicePat{} -> True
-      InvisPat{} -> True
-      NPat{} -> negative
-      LitPat{} -> negative
-      _ -> False
-      where
-        negative = T.isPrefixOf "-" (showGhc p)
 
     endOfPats = case pats of
       [] -> case style of
@@ -1479,7 +1436,8 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
         | any (longGuard . unLoc) grhssGRHSs
             || not (followsOnLine (Just spn) rhsSpan) ->
             Normal
-      _ -> blockPlacement (bodyIn mkBody bracing) grhssGRHSs
+      _ ->
+        blockPlacement (mkBody plainSite{siteBracing = bracing}) grhssGRHSs
     longGuard grhs = case guardsOf grhs of
       [] -> False
       [g] -> not (maybe True isSingleLine (spanOf g))
@@ -1487,18 +1445,16 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
 
     separator
       | hasGuards = mempty
-      | otherwise = case style of
-          FunctionStyle _ -> trailing (txt "=")
-          PatternBindStyle -> trailing (txt "=")
-          _ -> trailing (txt (reserved ctx "->"))
+      | otherwise = guardSeparator ctx groupStyle
 
     alternative g =
       fence (spanOf g) $
         guardedRhs ctx placement bracing mkBody groupStyle g
 
-    groupStyle
-      | isCaseStyle style && hasGuards = RightArrow
-      | otherwise = EqualsSign
+    groupStyle = case style of
+      FunctionStyle _ -> EqualsSign
+      PatternBindStyle -> EqualsSign
+      _ -> RightArrow
 
     whereClause = case grhssLocalBinds of
       EmptyLocalBinds _ -> mempty
@@ -1512,6 +1468,17 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
                  )
         where
           whereKeyword = keywordAt (whereKeywordSpan binds) "where"
+
+-- | The @=@ or @->@ a style is written with.
+guardSeparator ::
+  -- | The context.
+  Ctx ->
+  -- | The style.
+  GuardStyle ->
+  Doc
+guardSeparator ctx style = trailing . txt . reserved ctx $ case style of
+  EqualsSign -> "="
+  RightArrow -> "->"
 
 -- | Is this an alternative of a @case@ or a @\\case@?
 isCaseStyle :: MatchStyle -> Bool
@@ -1557,39 +1524,34 @@ guardedRhs ::
 guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guards of
   [] -> atSpan ctx (grhsSpan grhs) (printBody bound)
   _ ->
-    maybe id located (spanOf lgrhs) . layoutFrom ctx (grhsSpan grhs) $
+    located (spanOf lgrhs) . layoutFrom ctx (grhsSpan grhs) $
       fence
         headSpan
         ( heldBesideTheHead
             ( bar
                 <> align (ref conditions)
-                <> indent 1 (ptr bar) (trailing (txt (reserved ctx separator)))
+                <> indent 1 (ptr bar) (guardSeparator ctx style)
             )
         )
         <> fence
           (fmap endOf separatorSpan <> spanOf body)
-          (indent 1 (ptr base) (attach placement (printBody bound)))
+          ( indent
+              1
+              (ptr base)
+              (attachAfter separatorSpan (spanOf body) bound)
+          )
   where
     GRHS EpAnn{anns = GrhsAnn{ga_vbar, ga_sep}} guards body = grhs
-    bar = refAt (spanOf =<< ga_vbar) (leading (txt "|"))
+    bar = refAt (spanOf =<< ga_vbar) leadingBar
     conditions =
-      commaSep
-        (ctxCommaStyle ctx)
-        (fmap (align . hsStmt ctx) (lastLetBraced guards))
+      commaSepAligned ctx (fmap (hsStmt ctx) (lastLetBraced guards))
     base
       | parentPlacement == Normal && narrowSteps = conditions
       | otherwise = bar
     heldBesideTheHead = if parentPlacement == Normal then id else infrangible
     narrowSteps = indentationColumns (ctxIndentation ctx) <= 2
     headSpan = (<>) <$> (spanOf =<< ga_vbar) <*> separatorSpan
-    bound = bodyIn mkBody bracing body
-    separator = case style of
-      EqualsSign -> "="
-      RightArrow -> "->"
-    placement
-      | followsOnLine separatorSpan (spanOf body) =
-          bodyPlacement bound
-      | otherwise = Normal
+    bound = mkBody plainSite{siteBracing = bracing} body
     separatorSpan = either spanOf spanOf ga_sep
 
 -- | The qualifiers of a guard, a @let@ that ends them put between braces,
@@ -1720,7 +1682,7 @@ untypedSplice ctx deco = \case
       <> name ctx quoter
       <> txt "|"
       <> verbatim (above <> indentation)
-      <> maybe id located lastLine (txt rest <> txt "|]")
+      <> located lastLine (txt rest <> txt "|]")
     where
       (above, final) = T.breakOnEnd "\n" (T.pack (unpackFS (unLoc str)))
       (indentation, rest) = T.span isSpace final
@@ -1829,7 +1791,7 @@ itemsOrBraces ::
   Doc
 itemsOrBraces ann bracing blank = case al_brackets (anns ann) of
   brackets@ListBraces{} ->
-    maybe id located (bracketsSpan brackets)
+    located (bracketsSpan brackets)
       . braced (bracketSpans brackets) blank
   _ -> items bracing . keepBlanks blank
 
@@ -1891,9 +1853,10 @@ plainSite =
       siteBracing = NoBrace
     }
 
--- | The same site, with a different answer about braces.
-withBracing :: Bracing -> Site -> Site
-withBracing bracing site = site{siteBracing = bracing}
+-- | The site of a body a node holds, which takes from the node only
+-- whether a block may put braces round itself.
+bodySite :: Site -> Site
+bodySite site = plainSite{siteBracing = siteBracing site}
 
 -- | The site of the part a node begins with, which begins whatever item of
 -- a layout block the node begins.
@@ -1905,10 +1868,18 @@ leftmost site = plainSite{siteInBlock = siteInBlock site}
 rightmost :: Site -> Site
 rightmost site = site{siteInBlock = False}
 
--- | How far right of the keyword that opens it a block goes: a step, or two
--- where a line a step in follows.
-underSite :: Site -> Int
-underSite site = if siteFollowed site then 2 else 1
+-- | A block on the lines under the keyword that opens it, a step right of
+-- it, or two where a line a step in follows.
+underKeyword ::
+  -- | Where the node stands.
+  Site ->
+  -- | The keyword, or a pointer to it.
+  Doc ->
+  -- | The block.
+  Doc ->
+  Doc
+underKeyword site keyword block =
+  indent (if siteFollowed site then 2 else 1) keyword (break <> block)
 
 -- | How many steps in from its opening a bracket opened here closes.
 closingFor :: Site -> Int
@@ -1932,6 +1903,21 @@ class Body a where
 attachBody :: Body a => a -> Doc
 attachBody x = attach (bodyPlacement x) (printBody x)
 
+-- | 'attachBody' where the body was written on the line of what it
+-- follows, and a break before the body otherwise.
+attachAfter ::
+  Body a =>
+  -- | Where what it follows was.
+  Maybe Span ->
+  -- | Where the body was.
+  Maybe Span ->
+  -- | The body.
+  a ->
+  Doc
+attachAfter before after x
+  | followsOnLine before after = attachBody x
+  | otherwise = break <> printBody x
+
 -- | An expression standing as the body of an enclosing construct.
 data ExprBody = ExprBody Ctx Site (LHsExpr GhcPs)
 
@@ -1952,8 +1938,9 @@ instance Body CmdBody where
 data CmdTopBody = CmdTopBody Ctx Site (LHsCmdTop GhcPs)
 
 instance Body CmdTopBody where
-  printBody (CmdTopBody ctx site l) = at ctx l (cmdTop ctx site)
-  bodyPlacement (CmdTopBody _ _ l) = cmdTopHangs (unLoc l)
+  printBody (CmdTopBody ctx site l) =
+    at ctx l (\(HsCmdTop _ c) -> hsCmd ctx site c)
+  bodyPlacement (CmdTopBody _ _ (L _ (HsCmdTop _ c))) = cmdHangs (unLoc c)
   bodyEndingBlock (CmdTopBody _ _ (L _ (HsCmdTop _ c))) =
     cmdEndingBlock (unLoc c)
 
@@ -2028,11 +2015,6 @@ cmdEndingBlock = \case
   HsCmdLam _ LamCase _ -> Just Semicolons
   HsCmdLam _ LamCases _ -> Just Semicolons
   _ -> Nothing
-
--- | Does this command at the top of an arrow form absorb the line break
--- that introduces it?
-cmdTopHangs :: HsCmdTop GhcPs -> Placement
-cmdTopHangs (HsCmdTop _ c) = cmdHangs (unLoc c)
 
 -- | The name of an operator, when the expression standing as one is a name.
 operatorName :: LHsExpr GhcPs -> Maybe RdrName

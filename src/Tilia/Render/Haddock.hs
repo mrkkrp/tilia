@@ -7,6 +7,8 @@ module Tilia.Render.Haddock
   ( DocStyle (..),
     haddock,
     haddockInline,
+    haddockAbove,
+    haddockBelow,
     docSectionName,
     printsWholeLineDocs,
     haddockSpans,
@@ -80,6 +82,24 @@ haddockInline ctx style doc
   where
     (body, isSelfClosing) = docBody ctx style doc
 
+-- | A Haddock on the lines above what it documents, if there is one.
+haddockAbove ::
+  -- | The context.
+  Ctx ->
+  -- | The Haddock.
+  Maybe (LHsDoc GhcPs) ->
+  Doc
+haddockAbove ctx = foldMap ((<> newline) . haddock ctx Pipe)
+
+-- | A Haddock on the lines under what it documents, if there is one.
+haddockBelow ::
+  -- | The context.
+  Ctx ->
+  -- | The Haddock.
+  Maybe (LHsDoc GhcPs) ->
+  Doc
+haddockBelow ctx = foldMap ((newline <>) . haddock ctx Caret)
+
 -- | The Haddock itself, and whether the form it took delimits itself.
 --
 -- One written as @--@ lines that say nothing but the spaces their ends
@@ -104,7 +124,7 @@ docBody ctx style doc@(L l str)
       )
   | otherwise = case reusableText ctx style doc of
       Just c ->
-        ( maybe id located (spanOf l) (commentText margin c),
+        ( located (spanOf l) (commentText margin c),
           selfClosing c
         )
       _
@@ -147,19 +167,11 @@ docBody ctx style doc@(L l str)
 
 -- | How a rebuilt Haddock begins.
 opener :: DocStyle -> Text
-opener = \case
-  Pipe -> "-- |"
-  Caret -> "-- ^"
-  Section n -> "-- " <> T.replicate n "*"
-  Chunk n -> docSectionName n
+opener s = "-- " <> triggerFor s
 
 -- | How a rebuilt Haddock that stays a block comment begins.
 blockOpener :: DocStyle -> Text
-blockOpener = \case
-  Pipe -> "{- |"
-  Caret -> "{- ^"
-  Section n -> "{- " <> T.replicate n "*"
-  Chunk n -> "{- $" <> T.pack n
+blockOpener s = "{- " <> triggerFor s
 
 -- | Did the author write this Haddock as a block comment?
 writtenAsBlock :: Ctx -> LHsDoc GhcPs -> Bool
@@ -168,7 +180,7 @@ writtenAsBlock ctx doc =
 
 -- | The anchor of a named documentation chunk.
 docSectionName :: String -> Text
-docSectionName n = "-- $" <> T.pack n
+docSectionName = opener . Chunk
 
 -- | The author's own text, when it may be used.
 --

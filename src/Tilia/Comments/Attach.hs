@@ -473,7 +473,7 @@ ownLines margin atTheEnd c =
 
 -- | A comment, and the spacing that goes with it, as one region.
 commentDoc :: Comment -> Doc -> Doc
-commentDoc = located . commentSpan
+commentDoc = located . Just . commentSpan
 
 -- | The text of a comment, laid out as it was written, and the empty line
 -- cpp joins to it.
