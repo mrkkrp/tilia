@@ -102,14 +102,14 @@ classDecl
       classHead
         | isCTuple (unLoc tyCon) (length hsq_explicit) =
             layoutFrom ctx headSpan
-              . layoutFrom ctx (spansOf hsq_explicit)
+              . layoutAcross ctx hsq_explicit
               $ parens
                 tupleParens
                 ( insideBrackets
                     (spanOf tyCon)
-                    ( commaSep
-                        (ctxCommaStyle ctx)
-                        (fmap (align . at_ ctx (tyVarBndr ctx)) hsq_explicit)
+                    ( commaSepAligned
+                        ctx
+                        (fmap (at_ ctx (tyVarBndr ctx)) hsq_explicit)
                     )
                 )
         | otherwise =
@@ -149,7 +149,6 @@ isCTuple _ _ = False
 
 -- | The functional dependencies of a class.
 funDeps :: Ctx -> [LHsFunDep GhcPs] -> Doc
-funDeps _ [] = mempty
 funDeps ctx fdeps =
   break
     <> commaSepAfter
@@ -187,10 +186,10 @@ clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
           1
           (ptr keyword)
           ( foldMap
-              (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break)
+              ((<> break) . warningAt ctx)
               warning
               <> foldMap (<> break) (overlapMode ctx cid_overlap_mode)
-              <> ( maybe id located typeSpan $
+              <> ( located typeSpan $
                      layoutFrom
                        ctx
                        typeSpan
@@ -234,7 +233,7 @@ standaloneDerivDecl
             1
             (ptr from)
             ( foldMap
-                (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break)
+                ((<> break) . warningAt ctx)
                 warning
                 <> foldMap (<> break) (overlapMode ctx deriv_overlap_mode)
                 <> hsSigType ctx (hswc_body deriv_type)
@@ -274,7 +273,7 @@ tyFamInstDecl ctx style TyFamInstDecl{..} =
 
 -- | A data family instance.
 dataFamInstDecl :: Ctx -> FamilyStyle -> DataFamInstDecl GhcPs -> Doc
-dataFamInstDecl ctx style (DataFamInstDecl FamEqn{..}) =
+dataFamInstDecl ctx style (DataFamInstDecl eqn@FamEqn{..}) =
   dataDecl
     ctx
     (fromBool (style == Free))
@@ -283,7 +282,7 @@ dataFamInstDecl ctx style (DataFamInstDecl FamEqn{..}) =
     typeArgSpan
     (typeArgument ctx)
     feqn_fixity
-    (let (opens, closes, _) = feqn_ext in outerBracketSpans opens closes)
+    (eqnParens eqn)
     outerBinders
     feqn_rhs
   where
@@ -293,7 +292,7 @@ dataFamInstDecl ctx style (DataFamInstDecl FamEqn{..}) =
       outerBndrs
         ctx
         break
-        (spanOf feqn_tycon <> foldMap typeArgSpan feqn_pats)
+        (eqnHeadSpan eqn)
         feqn_bndrs
 
 -- | A @data family@ or @type family@ declaration.
@@ -339,7 +338,9 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
                          ((space <>) . at_ ctx (injectivityAnn ctx))
                          fdInjectivityAnn
              )
-          <> foldMap (const (break <> txt "where")) closedEqns
+          <> foldMap
+            (const (break <> keywordAt (spanOf (afd_where fdExt)) "where"))
+            closedEqns
 
     familyHead =
       typeHead
@@ -384,7 +385,7 @@ familyResultSig ctx headSpan (L _ sig) = case sig of
   NoSig NoExtField -> Nothing
   KindSig NoExtField k ->
     Just
-      ( joinedByArrow ctx break headSpan (spanOf k) (reserved ctx "::")
+      ( joinedByArrow ctx break headSpan (spanOf k) "::"
           <> hsType ctx k
       )
   TyVarSig NoExtField bndr ->
@@ -407,11 +408,11 @@ tyFamInstEqn ::
   -- | The equation.
   TyFamInstEqn GhcPs ->
   Doc
-tyFamInstEqn ctx FamEqn{..} =
+tyFamInstEqn ctx eqn@FamEqn{..} =
   if hasBinders then binders >+> lhs >+> rhs else binders <> (lhs >+> rhs)
   where
     binders = outerBndrs ctx break headSpan feqn_bndrs
-    headSpan = spanOf feqn_tycon <> foldMap typeArgSpan feqn_pats
+    headSpan = eqnHeadSpan eqn
     hasBinders = case feqn_bndrs of
       HsOuterExplicit _ (_ : _) -> True
       _ -> False
@@ -420,7 +421,7 @@ tyFamInstEqn ctx FamEqn{..} =
       typeHead
         ctx
         1
-        (let (opens, closes, _) = feqn_ext in outerBracketSpans opens closes)
+        (eqnParens eqn)
         feqn_fixity
         feqn_tycon
         typeArgSpan
@@ -433,6 +434,15 @@ tyFamInstEqn ctx FamEqn{..} =
           ctx
           (fmap endOf headSpan <> spanOf feqn_rhs)
           (break <> hsType ctx feqn_rhs)
+
+-- | Where the parentheses around a family equation's head were.
+eqnParens :: FamEqn GhcPs rhs -> (Maybe Span, Maybe Span)
+eqnParens FamEqn{feqn_ext = (opens, closes, _)} =
+  outerBracketSpans opens closes
+
+-- | Where a family equation's head was.
+eqnHeadSpan :: FamEqn GhcPs rhs -> Maybe Span
+eqnHeadSpan FamEqn{..} = spanOf feqn_tycon <> foldMap typeArgSpan feqn_pats
 
 -- | A @type role@ declaration.
 roleAnnot ::
@@ -448,7 +458,7 @@ roleAnnot ctx (RoleAnnotDecl (typeTok, roleTok) tyCon roles) =
       <> break
       <> ( name ctx tyCon
              >+> break
-               <> align (sepBy break (fmap (align . at_ ctx role) roles))
+               <> spread (fmap (at_ ctx role) roles)
          )
   where
     role = maybe (txt "_") $ \case

@@ -23,6 +23,7 @@ module Tilia.Render.Name
     defHead,
     headArguments,
     typeHead,
+    spread,
   )
 where
 
@@ -211,19 +212,19 @@ moduleHeadName ctx keywordSpan mname =
 wrappedName :: Ctx -> IEWrappedName GhcPs -> Doc
 wrappedName ctx = \case
   IEName _ x -> name ctx x
-  IEDefault _ x -> keyed "default" x
-  IEPattern _ x -> keyed "pattern" x
-  IEType _ x -> keyed "type" x
-  IEData _ x -> keyed "data" x
+  IEDefault tok x -> keyed tok "default" x
+  IEPattern tok x -> keyed tok "pattern" x
+  IEType tok x -> keyed tok "type" x
+  IEData tok x -> keyed tok "data" x
   where
-    keyed kw x = txt kw <> space <> name ctx x
+    keyed tok kw x = keywordAt (spanOf tok) kw <> space <> name ctx x
 
 -- | The @type@ or @data@ that disambiguates which namespace is meant.
 namespaceSpec :: NamespaceSpecifier -> Doc
 namespaceSpec = \case
   NoNamespaceSpecifier -> mempty
-  TypeNamespaceSpecifier _ -> txt "type" <> space
-  DataNamespaceSpecifier _ -> txt "data" <> space
+  TypeNamespaceSpecifier tok -> keywordAt (spanOf tok) "type" <> space
+  DataNamespaceSpecifier tok -> keywordAt (spanOf tok) "data" <> space
 
 -- | 'joinedByArrow' with the arrow of a function type and the multiplicity
 -- written on it, which @UnicodeSyntax@ lets a linear arrow spell as one
@@ -244,19 +245,18 @@ joinedByFunctionArrow ::
   Doc
 joinedByFunctionArrow ctx render separator before after = \case
   HsLinearAnn _ | extensionOn ctx UnicodeSyntax -> joined "⊸"
-  HsUnannotated _ -> joined arrow
+  HsUnannotated _ -> joined "->"
   multAnn -> case ctxArrowStyle ctx of
     TrailingArrows ->
-      space <> multiplicity render multAnn <> joined arrow
+      space <> multiplicity render multAnn <> joined "->"
     LeadingArrows ->
       separator
         <> lineLed before after
         <> multiplicity render multAnn
         <> space
-        <> leading (txt arrow)
+        <> leading (txt (reserved ctx "->"))
   where
     joined = joinedByArrow ctx separator before after
-    arrow = reserved ctx "->"
 
 -- | A multiplicity annotation on an arrow or a field.
 multiplicity ::

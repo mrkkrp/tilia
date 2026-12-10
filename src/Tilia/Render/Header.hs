@@ -31,7 +31,7 @@ import GHC.Types.PkgQual (RawPkgQual (..))
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 import Prelude hiding (break)
 
-import Tilia.Comments (Comment (..), commentPragma)
+import Tilia.Comments (Comment (..), commentPragma, withoutGaps)
 import Tilia.Doc.Combinators
 import Tilia.Imports (normalizeImports)
 import Tilia.Parser (writtenInHeader)
@@ -48,7 +48,7 @@ import Tilia.Render.Declaration (topLevelDecls)
 import Tilia.Render.Haddock
 import Tilia.Render.Literal (writtenString)
 import Tilia.Render.Name
-import Tilia.Render.Pragma (warningSquares, warningTxt)
+import Tilia.Render.Pragma (warningAt, warningSquares, warningTxt)
 import Tilia.Source (Source (..))
 import Tilia.Source.Lines (directivePresentOnLine)
 import Tilia.Span
@@ -97,7 +97,7 @@ takeHeaderPragmas src headerEnd comments = (pragmas, plain)
     recognised = [(c, headerPragma c) | c <- comments]
     pragmas = [entry c p | (c, Just p) <- recognised]
     plain =
-      [ if rightAbovePragma c then airless c else c
+      [ if rightAbovePragma c then withoutGaps c else c
       | (c, Nothing) <- recognised
       ]
     rightAbovePragma c =
@@ -106,7 +106,6 @@ takeHeaderPragmas src headerEnd comments = (pragmas, plain)
       if directivePresentOnLine n (sourceLines src) then below (n + 1) else n
     pragmaStarts =
       Set.fromList [spanStartLine (commentSpan c) | (c, Just _) <- recognised]
-    airless c = c{commentGapAbove = False, commentGapBelow = False}
     directivesAbove n =
       length [k | k <- [1 .. n - 1], directivePresentOnLine k (sourceLines src)]
     entry c p =
@@ -207,14 +206,14 @@ pragmaBlock =
           ]
       | otherwise = [p]
 
-    render p = located (hpSpan p) (written p) <> newline
+    render p = located (Just (hpSpan p)) (written p) <> newline
     written p = case hpWritten p of
       Nothing ->
         txt "{-# "
           <> txt (hpName p)
           <> includeUnless (T.null (hpBody p)) (space <> txt (hpBody p))
           <> txt " #-}"
-      Just ls -> verbatim (T.intercalate "\n" (NE.toList ls))
+      Just ls -> verbatimLines AtMargin KeepWhitespace (NE.toList ls)
 
 -- | Does this name a whole edition of the language rather than one
 -- extension of it?
@@ -296,7 +295,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
           endings = case written of
             _ : _ : _ -> foldMap ending written
             _ -> mempty
-    anchor l = located (mkSpan (l, 1) (l, 2)) mempty
+    anchor l = emptyAnchor (mkSpan (l, 1) (l, 2))
     ending s =
       emptyAnchor (mkSpan (spanEndLine s, farRight) (spanEndLine s, farRight))
     declarationLayout = case (hsmodDecls, spansOf hsmodDecls) of
@@ -308,8 +307,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
         <> foldMap spanOf hsmodExports
     headerLayout
       | any (isDocEntry . unLoc) exports = id
-      | maybe True isSingleLine headerSpan = frangible
-      | otherwise = id
+      | otherwise = layoutFrom ctx headerSpan
     moduleLine = case hsmodName of
       Nothing -> mempty
       Just modName ->
@@ -323,7 +321,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
           <> keywordAt (spanOf (am_where (anns hsmodAnn))) "where"
           <> newline
     documentation =
-      foldMap ((<> newline) . haddock ctx Pipe) hsmodHaddockModHeader
+      haddockAbove ctx hsmodHaddockModHeader
     warning modName w =
       at
         ctx
@@ -440,7 +438,7 @@ ieItem ctx here = \case
   IEVar warning n _ -> plain warning n
   IEThingAbs warning n _ -> plain warning n
   IEThingAll (warning, (open, dots, close)) n _ ->
-    region $
+    located here $
       exportWarning warning
         <> at ctx n (wrappedName ctx)
         <> space
@@ -448,7 +446,7 @@ ieItem ctx here = \case
         <> keywordAt (spanOf dots) ".."
         <> closingAt (spanOf close) ")"
   IEThingWith (warning, (open, dots, _, close)) n wildcard members _ ->
-    region . align $
+    located here . align $
       ( exportWarning warning
           <> ( at ctx n (wrappedName ctx)
                  >+> layoutFrom
@@ -462,17 +460,19 @@ ieItem ctx here = \case
              )
       )
     where
-      listed = commaSep (ctxCommaStyle ctx) (align <$> withWildcard)
+      listed = commaSepAligned ctx withWildcard
       rendered = fmap (at_ ctx (wrappedName ctx)) members
       withWildcard = case wildcard of
         NoIEWildcard -> rendered
         IEWildcard n' ->
           let (before, after) = splitAt n' rendered
            in before <> [keywordAt (spanOf dots) ".."] <> after
-  IEModuleContents (warning, _) m ->
-    region $
+  IEModuleContents (warning, moduleToken) m ->
+    located here $
       exportWarning warning
-        <> at ctx m (\n -> txt "module" <> space <> outputable n)
+        <> keywordAt (spanOf moduleToken) "module"
+        <> space
+        <> at ctx m outputable
   IEGroup NoExtField n str -> haddock ctx (Section n) str
   IEDoc NoExtField str -> haddock ctx Pipe str
   IEDocNamed NoExtField n -> case writtenHaddock ctx here of
@@ -481,11 +481,11 @@ ieItem ctx here = \case
   where
     plain warning n = case warning of
       Nothing -> at ctx n (wrappedName ctx)
-      Just _ -> region (exportWarning warning <> at ctx n (wrappedName ctx))
-    region = maybe id located here
+      Just _ ->
+        located here (exportWarning warning <> at ctx n (wrappedName ctx))
     exportWarning =
       foldMap
-        (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break)
+        ((<> break) . warningAt ctx)
 
 -- | The documentation written with an export list item, if any.
 itemDoc :: IE GhcPs -> Maybe (ExportDoc GhcPs)
@@ -513,7 +513,9 @@ importDecl ctx ImportDecl{..} =
       1
       (ptr keyword)
       ( space
-          <> includeWhen (ideclSource == IsBoot) (txt "{-# SOURCE #-}")
+          <> includeWhen
+            (ideclSource == IsBoot)
+            (keywordAt sourceSpan "{-# SOURCE #-}")
           <> space
           <> includeWhen
             ideclSafe
@@ -546,6 +548,14 @@ importDecl ctx ImportDecl{..} =
   where
     keyword = keywordAt (spanOf (importDeclAnnImport annotation)) "import"
     annotation = anns (ideclAnn ideclExt)
+    sourceSpan =
+      foldMap
+        (\(open, close) -> spanOf open <> spanOf close)
+        (importDeclAnnPragma annotation)
+    levelSpan =
+      importDeclAnnLevel annotation >>= \case
+        EpAnnLevelSplice t -> spanOf t
+        EpAnnLevelQuote t -> spanOf t
     qualified =
       keywordAt (spanOf =<< importDeclAnnQualified annotation) "qualified"
     qualifiedLast = extensionOn ctx ImportQualifiedPost
@@ -554,10 +564,10 @@ importDecl ctx ImportDecl{..} =
       NoRawPkgQual -> mempty
       RawPkgQual literal -> writtenString literal
     levelBefore = case ideclLevelSpec of
-      LevelStylePre l -> declLevel l
+      LevelStylePre l -> declLevel levelSpan l
       _ -> mempty
     levelAfter = case ideclLevelSpec of
-      LevelStylePost l -> declLevel l
+      LevelStylePost l -> declLevel levelSpan l
       _ -> mempty
     importList = flip fmap ideclImportList $ \(interpretation, L listLoc xs) ->
       let hidden = case interpretation of
@@ -577,7 +587,13 @@ importDecl ctx ImportDecl{..} =
                 )
 
 -- | The keyword an import's level is written with.
-declLevel :: ImportDeclLevel -> Doc
-declLevel = \case
-  ImportDeclSplice -> txt "splice"
-  ImportDeclQuote -> txt "quote"
+declLevel ::
+  -- | Where it was written.
+  Maybe Span ->
+  -- | The level.
+  ImportDeclLevel ->
+  Doc
+declLevel s =
+  keywordAt s . \case
+    ImportDeclSplice -> "splice"
+    ImportDeclQuote -> "quote"

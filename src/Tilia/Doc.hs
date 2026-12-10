@@ -44,6 +44,7 @@ module Tilia.Doc
     onlySpacing,
     onlyBreaks,
     edgeTexts,
+    beginsWith,
   )
 where
 
@@ -277,3 +278,13 @@ edgeTexts side = \case
       OpeningBracket -> past (go a) (go b)
       ClosingBracket -> past (go b) (go a)
     past xs ys = filter (not . T.null) xs <> if any T.null xs then ys else []
+
+-- | Can a document print first a character that satisfies the predicate?
+beginsWith ::
+  -- | The predicate.
+  (Char -> Bool) ->
+  -- | The document.
+  Doc ->
+  Bool
+beginsWith p =
+  any (maybe False (p . fst) . T.uncons) . edgeTexts OpeningBracket

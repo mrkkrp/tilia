@@ -34,6 +34,7 @@ module Tilia.Render.Context
     layoutAcross,
     writtenOnOneLine,
     attachOperator,
+    commaSepAligned,
     joinedByArrow,
     lineLed,
 
@@ -302,7 +303,7 @@ at_ ctx f l = at ctx l f
 -- anywhere inside the region attaches to this document.
 atSpan :: Ctx -> Maybe Span -> Doc -> Doc
 atSpan _ Nothing d = d
-atSpan ctx (Just s) d = located s (layoutFrom ctx (Just s) d)
+atSpan ctx s d = located s (layoutFrom ctx s d)
 
 -- | A keyword, claiming the span it was written on.
 keywordAt ::
@@ -311,7 +312,7 @@ keywordAt ::
   -- | The keyword.
   Text ->
   Doc
-keywordAt s = maybe id located s . txt
+keywordAt s = located s . txt
 
 -- | Lay a region out broken where it was written over several lines, and
 -- otherwise flat where it fits within the column limit, claiming nothing.
@@ -354,7 +355,7 @@ attachOperator placement placing before here after op operand =
       | placement == Normal,
         followsOnLine before here,
         not (followsOnLine here after) ->
-          located s mempty
+          emptyAnchor s
             <> attach
               Normal
               ( placing
@@ -365,6 +366,16 @@ attachOperator placement placing before here after op operand =
                   )
               )
     _ -> attach placement (placing (leadingOperator op <> space <> operand))
+
+-- | Items separated by commas as the project asks, each aligned under
+-- itself.
+commaSepAligned ::
+  -- | The context.
+  Ctx ->
+  -- | The items.
+  [Doc] ->
+  Doc
+commaSepAligned ctx = commaSep (ctxCommaStyle ctx) . fmap align
 
 -- | The @::@, @=>@ or @->@ that joins two parts of a type, at the end of a
 -- line or at the start of the next one, as the project asks.
@@ -377,15 +388,15 @@ joinedByArrow ::
   Maybe Span ->
   -- | What it leads to.
   Maybe Span ->
-  -- | The arrow.
+  -- | The arrow, in the spelling 'reserved' takes.
   Text ->
   Doc
 joinedByArrow ctx separator before after arrow = case ctxArrowStyle ctx of
-  TrailingArrows -> trailing (txt arrow) <> separator
+  TrailingArrows -> trailing (txt (reserved ctx arrow)) <> separator
   LeadingArrows ->
     separator
       <> lineLed before after
-      <> leading (txt arrow)
+      <> leading (txt (reserved ctx arrow))
 
 -- | A region over the indentation of the line a part begins, where that
 -- line is below the part before it, so that the comments written above it
@@ -402,7 +413,7 @@ lineLed before after = case (before, after) of
 
 -- | A region over the indentation of the line a span begins on.
 indentation :: Span -> Doc
-indentation s = located (mkSpan (spanStartLine s, 1) (startPoint s)) mempty
+indentation s = emptyAnchor (mkSpan (spanStartLine s, 1) (startPoint s))
 
 -- | Was the region written on one line, the lines of a quasi-quotation
 -- counting as one?

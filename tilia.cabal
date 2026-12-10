@@ -229,7 +229,7 @@ test-suite tests
     Tilia.DiffSpec
     Tilia.Doc.CombinatorsSpec
     Tilia.Doc.InternalSpec
-    Tilia.Doc.PropertiesSpec
+    Tilia.DocSpec
     Tilia.EditorSpec
     Tilia.EquivalenceSpec
     Tilia.Fixity.CacheSpec

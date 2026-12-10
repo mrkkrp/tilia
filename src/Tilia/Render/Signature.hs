@@ -39,7 +39,7 @@ import Tilia.Render.Literal (writtenString)
 import Tilia.Render.Name
 import Tilia.Render.Pragma
 import Tilia.Render.Type
-import Tilia.Span (endOf, startOf)
+import Tilia.Span (Span, endOf, startOf)
 import Tilia.Span.Ghc (outerBracketSpans, spanOf, spansOf)
 
 -- | A signature declaration.
@@ -58,7 +58,8 @@ sigDecl ctx = \case
           >+> space
             <> typeSig ctx (Do #indentTail) names sigType
     | otherwise -> typeSig ctx (Do #indentTail) names sigType
-  FixSig ((_, written), _) sig -> fixitySig ctx written sig
+  FixSig ((keyword, written), _) sig ->
+    fixitySig ctx (spanOf keyword) written sig
   InlineSig _ n prag -> inlineSig ctx n prag
   SpecSig _ n types prag ->
     specialiseSig ctx Nothing (noLocA (HsVar NoExtField n)) types prag
@@ -115,14 +116,24 @@ patSynSig ctx ann names sigType
     body = typeSig ctx (Don't #indentTail) names sigType
 
 -- | @infixl 5 <+>@, with the precedence only where one is written.
-fixitySig :: Ctx -> Maybe EpaLocation -> FixitySig GhcPs -> Doc
-fixitySig ctx written (FixitySig namespace names (Fixity prec direction)) =
-  txt keyword
+fixitySig ::
+  -- | The context.
+  Ctx ->
+  -- | Where its keyword was written.
+  Maybe Span ->
+  -- | Where its precedence was written, if it was.
+  Maybe EpaLocation ->
+  -- | The signature.
+  FixitySig GhcPs ->
+  Doc
+fixitySig ctx keywordSpan written (FixitySig namespace names fixity) =
+  keywordAt keywordSpan keyword
     <> space
     <> foldMap (const (outputable prec <> space)) written
     <> namespaceSpec namespace
     <> align (commaSepUnderFirst (ctxCommaStyle ctx) 0 (fmap (name ctx) names))
   where
+    Fixity prec direction = fixity
     keyword = case direction of
       InfixL -> "infixl"
       InfixR -> "infixr"
@@ -178,7 +189,7 @@ specialiseSig ctx binders target types InlinePragma{..} =
               break
               (spanOf target)
               (spansOf types)
-              (reserved ctx "::")
+              "::"
               <> commaSepUnderFirst
                 (ctxCommaStyle ctx)
                 0
@@ -276,7 +287,7 @@ completeSig ctx names ty =
         break
         (spansOf names)
         (spanOf t)
-        (reserved ctx "::")
+        "::"
         <> name ctx t
 
 -- | An @SCC@ pragma.

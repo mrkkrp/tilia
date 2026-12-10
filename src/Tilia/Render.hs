@@ -34,6 +34,7 @@ import Tilia.Comments
     commentTrailing,
     isDivider,
     widenTrigger,
+    withoutGaps,
   )
 import Tilia.Comments.Attach (attachComments)
 import Tilia.Doc.Combinators hiding (break)
@@ -170,7 +171,6 @@ moduleCtx render parsed held =
     underImports = fmap ((+ 1) . spanEndLine . commentSpan . NE.last) travelling
     travellers = IntSet.fromList (line <$> foldMap NE.toList travelling)
     line = spanStartLine . commentSpan
-    withoutGaps c = c{commentGapAbove = False, commentGapBelow = False}
     leftAlone c = any (holds (spanStartLine (commentSpan c))) magicCommentRanges
     holds n (from, to) = from <= n && n <= to
     magicCommentRanges = preservedLines (pmSource parsed)

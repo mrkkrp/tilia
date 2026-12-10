@@ -13,7 +13,6 @@ module Tilia.Render.Pattern
     patArguments,
     fieldOcc,
     unboxedSum,
-    boxityBrackets,
   )
 where
 
@@ -21,7 +20,7 @@ import Data.Choice (Choice, fromBool, isTrue, pattern Is, pattern Isn't)
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (fromMaybe, isJust)
 import GHC.Hs
-import GHC.Types.Basic (Arity, Boxity (..), ConTag)
+import GHC.Types.Basic (Arity, ConTag)
 import GHC.Types.Name.Reader (RdrName)
 import GHC.Types.SrcLoc (unLoc)
 import Prelude hiding (break)
@@ -115,22 +114,23 @@ patBody ctx inParens closing here = \case
   NPat tok v (isJust -> negated) _ ->
     includeWhen negated (keywordAt (spanOf tok) "-" <> negativeLiteralGap ctx)
       <> at ctx v (outputable . ol_val)
-  NPlusKPat _ n k _ _ _ ->
+  NPlusKPat plus n k _ _ _ ->
     align $
       name ctx n
         >+> break
-          <> txt "+"
+          <> keywordAt (spanOf plus) "+"
           <> space
           <> at ctx k (outputable . ol_val)
   SigPat _ p HsPS{..} ->
     recur p >+> typeAscription ctx (spanOf p) (asSigType hsps_body)
-  EmbTyPat _ (HsTP _ ty) -> txt "type" <> space <> hsType ctx ty
+  EmbTyPat tok (HsTP _ ty) ->
+    keywordAt (spanOf tok) "type" <> space <> hsType ctx ty
   InvisPat (tok, _) (HsTP _ ty) ->
     keywordAt (spanOf tok) "@" <> hsType ctx ty
   where
     recur = hsPatIn ctx inParens 1
     inside brackets = brackets . insideBrackets here . ref
-    separated = commaSep (ctxCommaStyle ctx) . fmap (align . recur)
+    separated = commaSepAligned ctx . fmap recur
 
 -- | A constructor pattern, in whichever of its three forms.
 conPattern ::
@@ -275,20 +275,3 @@ unboxedSum closing brackets tag arity d =
   where
     before = replicate (tag - 1) space
     after = replicate (arity - tag) space
-
--- | The brackets a tuple is written with.
-boxityBrackets ::
-  -- | Where the commas go.
-  CommaStyle ->
-  -- | Whether the tuple is boxed.
-  Boxity ->
-  -- | How many steps in from the opening bracket the closing one goes.
-  Int ->
-  -- | Where the brackets were written.
-  (Maybe Span, Maybe Span) ->
-  -- | The items, separated.
-  Doc ->
-  Doc
-boxityBrackets commas boxity closing brackets = case boxity of
-  Boxed -> commaBracketWith commas closing brackets "(" ")"
-  Unboxed -> spacedBracket (commaWidth commas) closing brackets "(#" "#)"

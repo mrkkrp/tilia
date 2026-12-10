@@ -11,6 +11,7 @@ module Tilia.Comments
     commentsOf,
     transcendentComment,
     renderComment,
+    withoutGaps,
 
     -- * Questions about a comment
     closesItself,
@@ -317,6 +318,10 @@ sliceSpan ls spn =
 -- | Put a comment back together as it will appear in the output.
 renderComment :: Comment -> Text
 renderComment = T.intercalate "\n" . NE.toList . commentBody
+
+-- | A comment with no empty line left above it or below it.
+withoutGaps :: Comment -> Comment
+withoutGaps c = c{commentGapAbove = False, commentGapBelow = False}
 
 ----------------------------------------------------------------------------
 -- Questions about a comment
