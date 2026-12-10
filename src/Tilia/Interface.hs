@@ -4,7 +4,7 @@
 -- | Interfaces, read straight out of interface files for the three latest
 -- versions of GHC and off @ghc --show-iface@ for the rest, and the fixities
 -- of the primitive operations, whose module has no interface file.
-module Tilia.Fixity.Interface
+module Tilia.Interface
   ( -- * Interfaces
     Interface (..),
     InterfaceExport (..),
@@ -47,9 +47,9 @@ import Tilia.Fixity
     OpName (..),
     readPrecedence,
   )
-import Tilia.Fixity.KnownKeys.Ghc910 qualified as Ghc910
-import Tilia.Fixity.KnownKeys.Ghc912 qualified as Ghc912
-import Tilia.Fixity.KnownKeys.Ghc914 qualified as Ghc914
+import Tilia.Interface.KnownKeys.Ghc910 qualified as Ghc910
+import Tilia.Interface.KnownKeys.Ghc912 qualified as Ghc912
+import Tilia.Interface.KnownKeys.Ghc914 qualified as Ghc914
 import Tilia.Process (readProgramOutput)
 import Tilia.Utils (blocksOf, tshow, withFallback)
 

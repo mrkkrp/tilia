@@ -3,9 +3,10 @@
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ViewPatterns #-}
 
--- | Documents: what they hold, and turning them into source text.
+-- | The intermediate representation that we manipulate and print from.
 module Tilia.Doc
-  ( Doc (..),
+  ( -- * Documents
+    Doc (..),
     LineStart (..),
     TrailingWhitespace (..),
     Layout (..),
@@ -17,29 +18,32 @@ module Tilia.Doc
     Conditional (..),
     conditionalRange,
     printDoc,
-    separatorSide,
-    printsNothing,
-    namesOnly,
-    referentIn,
-    pattern Cat,
-    printsOnOneLine,
-    choosing,
-    foldChildren,
-    foldlChildren',
-    mapChildren,
-    regionsIn,
-    foldRegions,
-    regionOf,
-    spine,
-    spineAt,
-    printedFrom,
-    onlySpacing,
-    onlyBreaks,
-    edgeTexts,
+
+    -- * Taking documents apart
     Wrapper (..),
     unwrap,
     wrap,
     layoutInside,
+    foldChildren,
+    foldlChildren',
+    mapChildren,
+    foldRegions,
+    regionOf,
+    pattern Cat,
+    spine,
+    spineAt,
+
+    -- * Questions about a document
+    printsNothing,
+    namesOnly,
+    referentIn,
+    separatorSide,
+    printsOnOneLine,
+    choosing,
+    printedFrom,
+    onlySpacing,
+    onlyBreaks,
+    edgeTexts,
   )
 where
 
@@ -71,43 +75,8 @@ import Tilia.Doc.Internal
   )
 import Tilia.Span (Span, spanEndLine, spanStartLine)
 
--- | The side a separator, in the indentation it was written in or named as
--- a referent, is written on.
-separatorSide :: Doc -> Maybe SeparatorSide
-separatorSide = \case
-  DSeparator s _ _ -> Just s
-  DIndented _ _ d -> separatorSide d
-  DReferent _ d -> separatorSide d
-  _ -> Nothing
-
--- | Does this document print on one line, holding neither a line break nor
--- a choice?
-printsOnOneLine ::
-  -- | The layout of the group it is printed in.
-  Layout ->
-  -- | The document.
-  Doc ->
-  Bool
-printsOnOneLine layout = \case
-  DCat a b -> printsOnOneLine layout a && printsOnOneLine layout b
-  DIndented _ a b -> printsOnOneLine layout a && printsOnOneLine layout b
-  DVariant flatD brokenD ->
-    printsOnOneLine layout (case layout of Broken -> brokenD; _ -> flatD)
-  DNewline -> False
-  DBreak -> layout /= Broken
-  DBreak' -> layout /= Broken
-  DVerbatimBreak{} -> False
-  DCppChoice{} -> False
-  x ->
-    maybe True (\(w, y) -> printsOnOneLine (layoutInside layout w) y) (unwrap x)
-
--- | Is there a choice anywhere in this document?
-choosing :: Doc -> Bool
-choosing = getAny . go
-  where
-    go = \case
-      DCppChoice{} -> Any True
-      d -> foldChildren go d
+----------------------------------------------------------------------------
+-- Taking documents apart
 
 -- | Combine what a function makes of each document directly inside this
 -- one, a variant's broken layout standing for the variant.
@@ -160,10 +129,6 @@ mapChildren f = \case
   d -> maybe d (\(w, x) -> wrap w (f x)) (unwrap d)
 {-# INLINE mapChildren #-}
 
--- | Every region a document records, and what it holds.
-regionsIn :: Doc -> [(Span, Doc)]
-regionsIn = foldRegions (\s d inside -> (s, d) : inside)
-
 -- | Fold the regions a document records, giving each its span, what it
 -- holds, and what the fold made of the regions inside it.
 foldRegions ::
@@ -183,10 +148,7 @@ foldRegions f = go
 
 -- | The smallest span covering the outermost regions a document records.
 regionOf :: Doc -> Maybe Span
-regionOf = \case
-  DLocated s _ -> Just s
-  DFence s _ -> Just s
-  d -> foldChildren regionOf d
+regionOf = foldRegions (\s _ _ -> Just s)
 
 -- | A document that prints one document and then another: a
 -- concatenation, or a relation printing the part it measures from, as that
@@ -225,6 +187,47 @@ spineAt layout = \case
     spineAt layout (case layout of Broken -> brokenD; _ -> flatD)
   d -> [d]
 
+----------------------------------------------------------------------------
+-- Questions about a document
+
+-- | The side a separator, in the indentation it was written in or named as
+-- a referent, is written on.
+separatorSide :: Doc -> Maybe SeparatorSide
+separatorSide = \case
+  DSeparator s _ _ -> Just s
+  DIndented _ _ d -> separatorSide d
+  DReferent _ d -> separatorSide d
+  _ -> Nothing
+
+-- | Does this document print on one line, holding neither a line break nor
+-- a choice?
+printsOnOneLine ::
+  -- | The layout of the group it is printed in.
+  Layout ->
+  -- | The document.
+  Doc ->
+  Bool
+printsOnOneLine layout = \case
+  DCat a b -> printsOnOneLine layout a && printsOnOneLine layout b
+  DIndented _ a b -> printsOnOneLine layout a && printsOnOneLine layout b
+  DVariant flatD brokenD ->
+    printsOnOneLine layout (case layout of Broken -> brokenD; _ -> flatD)
+  DNewline -> False
+  DBreak -> layout /= Broken
+  DBreak' -> layout /= Broken
+  DVerbatimBreak{} -> False
+  DCppChoice{} -> False
+  x ->
+    maybe True (\(w, y) -> printsOnOneLine (layoutInside layout w) y) (unwrap x)
+
+-- | Is there a choice anywhere in this document?
+choosing :: Doc -> Bool
+choosing = getAny . go
+  where
+    go = \case
+      DCppChoice{} -> Any True
+      d -> foldChildren go d
+
 -- | The lines of the input a document holds something printed from, as far
 -- down as there is anything.
 printedFrom :: Doc -> [(Int, Int)]
@@ -238,6 +241,16 @@ printedFrom = \case
 -- | Nothing but the whitespace that separates one thing from the next.
 onlySpacing :: Doc -> Bool
 onlySpacing d = d == DSpace || onlyBreaks d
+
+-- | Nothing but what ends a line, in a broken group at least.
+onlyBreaks :: Doc -> Bool
+onlyBreaks = \case
+  DEmpty -> True
+  DBreak -> True
+  DBreak' -> True
+  DNewline -> True
+  DDeclDelimiter _ -> True
+  _ -> False
 
 -- | The texts a document may print first, or last, counting each layout of
 -- a variant and each branch of a choice, with a space or a break as @\" \"@
@@ -264,13 +277,3 @@ edgeTexts side = \case
       OpeningBracket -> past (go a) (go b)
       ClosingBracket -> past (go b) (go a)
     past xs ys = filter (not . T.null) xs <> if any T.null xs then ys else []
-
--- | Nothing but what ends a line, in a broken group at least.
-onlyBreaks :: Doc -> Bool
-onlyBreaks = \case
-  DEmpty -> True
-  DBreak -> True
-  DBreak' -> True
-  DNewline -> True
-  DDeclDelimiter _ -> True
-  _ -> False

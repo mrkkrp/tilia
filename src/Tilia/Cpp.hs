@@ -103,7 +103,7 @@ import Tilia.Parser
     importLayout,
     parseConfiguration,
     parseModule,
-    pmGathered,
+    pmAstNodes,
     pmModule,
     pmSource,
     readAlike,
@@ -823,7 +823,7 @@ formatSingleConfig formatter reached text =
                 (`directivePresentOnLine` reachedLines reached)
                 document,
               summarizeComments
-                (fmap startPoint (haddockSpans (pmGathered parsed)))
+                (fmap startPoint (haddockSpans (pmAstNodes parsed)))
                 loose
                 (sourceComments (pmSource parsed))
             )

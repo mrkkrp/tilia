@@ -137,12 +137,12 @@ data Ctx = Ctx
     -- | Whether GHC read the configuration as a module or as a Backpack
     -- signature.
     ctxSourceType :: SourceType,
-    -- | The extensions the configuration was read with.
+    -- | The module as its author wrote it.
     ctxSource :: Source,
+    -- | The extensions the configuration was read with.
+    ctxExtensions :: Set Extension,
     -- | The uses of an operator a local binding captures, by where the
     -- operator is written, with their fixities.
-    ctxExtensions :: Set Extension,
-    -- | The module as its author wrote it.
     ctxCaptured :: Map Span Fixity,
     -- | The author's own text for each Haddock, by starting position.
     ctxHaddocks :: Map (Int, Int) Comment,

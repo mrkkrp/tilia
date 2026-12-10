@@ -87,7 +87,6 @@ import Tilia.Fixity
     unknownOperators,
   )
 import Tilia.Fixity.Debug (FixityNotes, fixityNotes)
-import Tilia.Fixity.Interface (Interface)
 import Tilia.Fixity.Plan
   ( Resolver (..),
     Route (FromInterface, FromSource),
@@ -95,6 +94,7 @@ import Tilia.Fixity.Plan
     newResolverVia,
     scopeFor,
   )
+import Tilia.Interface (Interface)
 import Tilia.MagicComments
   ( Misplacement (..),
     misplacedMagicComment,
@@ -107,7 +107,7 @@ import Tilia.Parser
     describeParseError,
     parseConfiguration,
     parseModule,
-    pmGathered,
+    pmAstNodes,
     pmModule,
   )
 import Tilia.Pragma (defaultsOf, effectiveExtensions, movesPositions)
@@ -538,7 +538,7 @@ formatTurnedOn session path source = runExceptT $ do
             atomicModifyIORef'
               ref
               (\m -> (Map.insertWith (\_ old -> old) path told m, ()))
-        case unknownOperators scope (fmap pmGathered parsed) of
+        case unknownOperators scope (fmap pmAstNodes parsed) of
           [] -> pure renderConfig{rcFixityScope = Just scope}
           unknown -> throwE (UnknownFixity path unknown)
       formatting (extensions, cpp) already text

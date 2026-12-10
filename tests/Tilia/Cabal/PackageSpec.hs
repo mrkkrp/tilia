@@ -30,7 +30,7 @@ import Tilia.Cabal.Package
     ComponentSection (..),
     PackageProblem (..),
     declaredModuleNames,
-    moduleExtensions,
+    moduleDefaults,
     newPackageReader,
     packageComponents,
     packageSourceDirs,
@@ -823,7 +823,7 @@ sourceDirs = packageSourceDirs . described
 -- | What a @.cabal@ of this shape puts in force for a module it does not
 -- list.
 inForceFor :: Text -> Defaults
-inForceFor = (`moduleExtensions` "M") . described
+inForceFor = (`moduleDefaults` "M") . described
 
 -- | The extensions a @.cabal@ of this shape puts in force.
 extensions :: Text -> Set Extension

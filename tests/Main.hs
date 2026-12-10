@@ -71,7 +71,7 @@ leansOnCompiler (groups, _) = case groups of
 compilerBound :: [String]
 compilerBound =
   [ "Tilia.Fixity.Dependencies",
-    "Tilia.Fixity.Interface",
     "Tilia.Fixity.Plan",
+    "Tilia.Interface",
     "Tilia.PackageDb"
   ]

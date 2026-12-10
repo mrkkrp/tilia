@@ -25,8 +25,8 @@ be under 76 characters. This does not apply to anything you post on GitHub.
 
 Give every function you add or change a one-sentence Haddock. A function of
 several arguments gets a `-- |` line before each of them; a function of one
-argument, such as `gathered :: HsModule GhcPs -> Gathered`, gets none.
-Bindings in a `where` take no comments.
+argument, such as `collectAstNodes :: HsModule GhcPs -> AstNodes`, gets
+none. Bindings in a `where` take no comments.
 
 Use one word for one concept across a module's name, its types and
 functions, the docs, commit messages and the changelog. Grep for the word

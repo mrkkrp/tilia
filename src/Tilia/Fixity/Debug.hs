@@ -154,7 +154,7 @@ fixityNotes implicitPrelude resolve scope configurations = do
           | (answering, note) <-
               fmap
                 aboutOperator
-                (concatMap (operatorsUsed . pmGathered) configurations)
+                (concatMap (operatorsUsed . pmAstNodes) configurations)
           ]
 
     here =
