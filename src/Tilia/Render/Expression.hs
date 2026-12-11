@@ -47,11 +47,7 @@ import Prelude hiding (break)
 
 import Tilia.Doc (beginsWith)
 import Tilia.Doc.Combinators
-import Tilia.Fixity
-  ( Direction (..),
-    Fixity (..),
-    Namespace (..),
-  )
+import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..))
 import Tilia.Render.Block
 import Tilia.Render.Context
 import Tilia.Render.Literal (hsLit, writtenString)
