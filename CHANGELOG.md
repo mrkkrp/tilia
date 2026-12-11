@@ -16,9 +16,13 @@
 * `tilia inplace` and `tilia check` take any number of targets, and a target
   may name a file: an argument with the extension of a Haskell source file
   is formatted with the settings of the component it belongs to. [PR 629].
+* A `{- TILIA_OFF -}` below the pragmas of a module with neither a header
+  nor imports is honoured, as it is below a header, rather than declined.
+  [PR 632].
 
 [PR 624]: https://github.com/mrkkrp/tilia/pull/624
 [PR 629]: https://github.com/mrkkrp/tilia/pull/629
+[PR 632]: https://github.com/mrkkrp/tilia/pull/632
 
 ## Tilia 0.2.0.1
 

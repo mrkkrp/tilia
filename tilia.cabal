@@ -241,6 +241,7 @@ test-suite tests
     Tilia.IgnoreSpec
     Tilia.Interface.SummarySpec
     Tilia.InterfaceSpec
+    Tilia.MagicCommentsSpec
     Tilia.MemoSpec
     Tilia.NewlineSpec
     Tilia.PackageDbSpec
