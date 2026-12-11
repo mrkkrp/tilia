@@ -19,18 +19,18 @@ import Test.Hspec
 
 import Tilia.Editor
   ( Compiled (..),
+    Outcome (..),
     compiledSession,
     editorSession,
     formatBuffer,
   )
 import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..), OpName (..))
-import Tilia.Format (FormatError, formatErrorExitCode)
+import Tilia.Format.Error (FormatError, formatErrorExitCode)
 import Tilia.Interface
   ( Interface (..),
     InterfaceExport (..),
     InterfaceName (..),
   )
-import Tilia.Run (Outcome (..))
 import Tilia.TestUtils (withOpsProject)
 import Tilia.Utils (writeUtf8File)
 
@@ -115,6 +115,11 @@ spec = describe "formatting what an editor holds" $ do
     withProject $ \buffer ->
       buffer ("src" </> "Ops.hs") "module Ops where\nx = (\n"
         `shouldReturn` CameFailed 10
+
+  it "fails on a file no package of the project holds" $
+    withProject $ \buffer ->
+      buffer "Scratch.hs" "module Scratch where\nx=1\n"
+        `shouldReturn` CameFailed 9
 
   it "fails where no project is above the file" $
     withSystemTempDirectory "tilia-editor" $ \dir ->
@@ -213,6 +218,11 @@ spec = describe "formatting what an editor holds" $ do
     it "leaves out the branches the versions it is given rule out" $
       withCompiled $ \buffer ->
         buffer ("src" </> "Uses.hs") versioned `shouldReturn` CameOut
+
+    it "leaves alone a file the project's .tiliaignore excludes" $
+      withCompiled $ \buffer ->
+        buffer ("src" </> "Generated.hs") "module Generated where\nx=1\n"
+          `shouldReturn` CameOut
 
 -- | A module importing one of the project's own modules among others, with
 -- a comment between them.

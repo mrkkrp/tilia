@@ -29,9 +29,10 @@ import Data.Traversable (for)
 
 import Tilia.Corpus (Example (..))
 import Tilia.Cpp (usesCpp)
-import Tilia.Format (AstCheck (..), rewritten)
+import Tilia.Equivalence (programDifference)
 import Tilia.Parser (parseModule)
 import Tilia.Pragma (Defaults)
+import Tilia.Session (AstCheck (..))
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
 import Tilia.TestConfig (defaultsFor, effectiveExtensionsFor, formatExample)
 
@@ -272,12 +273,13 @@ subjectOf settings package ownModules isChecked name source =
           then
             Just
               ( fst
-                  . rewritten
+                  . programDifference
                     defaults
                     EachCppBranch
                     extensions
                     path
-                    (source, tree)
+                    source
+                    tree
               )
           else Nothing
     }

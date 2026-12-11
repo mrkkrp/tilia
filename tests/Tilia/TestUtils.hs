@@ -21,6 +21,8 @@ module Tilia.TestUtils
     withEachSettings,
     indentedBy,
     ghc2021Defaults,
+    decline,
+    failure,
     parsed,
     parses,
     commentsIn,
@@ -98,6 +100,8 @@ import Tilia.Fixity
     OpName (..),
   )
 import Tilia.Fixity.Plan (Resolver, Route, newResolverVia)
+import Tilia.Format (Outcome (..))
+import Tilia.Format.Error (FormatError (..))
 import Tilia.Interface (InterfaceName (..))
 import Tilia.PackageDb
   ( Installed (..),
@@ -334,6 +338,14 @@ indentedBy settings n =
 -- | What to parse a module of no package with: GHC2021.
 ghc2021Defaults :: Defaults
 ghc2021Defaults = defaultsOf False (editionExtensions (Just GHC.GHC2021)) []
+
+-- | A file we would not touch.
+decline :: Outcome
+decline = Declined (PositionPragmas "A.hs")
+
+-- | A file we could not format.
+failure :: Outcome
+failure = Failed (Unreadable "A.hs" "gone")
 
 -- | Parse a module, or stop the test saying why it does not parse.
 parsed :: Text -> ParsedModule

@@ -22,7 +22,7 @@ import Test.QuickCheck
 import Text.Read (readMaybe)
 
 import Tilia.Corpus (Example (..), answerFile, obtain, vendoredExamples)
-import Tilia.Format (describeFormatError, formattingFailed)
+import Tilia.Format.Error (describeFormatError, formattingFailed)
 import Tilia.Settings (Settings (..), alternativeSettings, defaultSettings)
 import Tilia.Terminal.Palette (Coloration (Plain))
 import Tilia.TestConfig (formatExample)
