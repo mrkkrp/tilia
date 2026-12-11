@@ -3,6 +3,7 @@
 -- | Regrouping operator chains by precedence.
 module Tilia.Render.OperatorSpec (spec) where
 
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
 import Test.Hspec
 
@@ -17,6 +18,9 @@ spec = do
     it "reads a chain left to right" $
       flatten split (Apply (Apply (Leaf 'a') '+' (Leaf 'b')) '*' (Leaf 'c'))
         `shouldBe` (Leaf 'a' :| [Leaf 'b', Leaf 'c'], ['+', '*'])
+    it "reads a chain nested to the right left to right" $
+      flatten split (Apply (Leaf 'a') '+' (Apply (Leaf 'b') '*' (Leaf 'c')))
+        `shouldBe` (Leaf 'a' :| [Leaf 'b', Leaf 'c'], ['+', '*'])
     it "does not go inside a leaf" $
       flatten
         split
@@ -24,6 +28,12 @@ spec = do
         `shouldBe` ( Leaf 'a' :| [Opaque (Apply (Leaf 'b') '*' (Leaf 'c'))],
                      ['+']
                    )
+
+  describe "flattenAround" $
+    it "reads both sides of a node already taken apart" $ do
+      let l = Apply (Leaf 'a') '+' (Leaf 'b')
+          r = Apply (Leaf 'c') '-' (Leaf 'd')
+      flattenAround split l '*' r `shouldBe` (leaves "abcd", ['+', '*', '-'])
 
   describe "associate" $ do
     it "makes one level of a chain that binds equally" $
@@ -48,6 +58,16 @@ spec = do
           )
           ['+']
 
+    it "keeps a tighter level between two looser operators" $
+      associate known (leaves "abcd") ['+', '*', '+']
+        `shouldBe` Chain
+          ( Operand (Leaf 'a')
+              :| [ Chain (Operand (Leaf 'b') :| [Operand (Leaf 'c')]) ['*'],
+                   Operand (Leaf 'd')
+                 ]
+          )
+          ['+', '+']
+
     it "keeps a single operand as one" $
       associate known (Leaf 'a' :| []) []
         `shouldBe` Operand (Leaf 'a')
@@ -60,13 +80,24 @@ spec = do
           (Operand (Leaf 'a') :| [Operand (Leaf 'b'), Operand (Leaf 'c')])
           ['*', '?']
 
-  describe "separators" $ do
-    it "recognises an operator that introduces its operand" $
-      isSeparator (Just (Fixity RightAssoc 0)) `shouldBe` True
-    it "does not mistake a tight right-associative operator for one" $
-      isSeparator (Just (Fixity RightAssoc 6)) `shouldBe` False
-    it "says nothing about an operator it does not know" $
-      isSeparator Nothing `shouldBe` False
+    it "leaves the chain flat when no fixity is known" $
+      associate known (leaves "abc") ['?', '?']
+        `shouldBe` Chain
+          (Operand (Leaf 'a') :| [Operand (Leaf 'b'), Operand (Leaf 'c')])
+          ['?', '?']
+
+    it "folds over the operands in the order written" $
+      toList (associate known (leaves "abcd") ['+', '*', '+'])
+        `shouldBe` toList (leaves "abcd")
+
+  describe "links" $ do
+    it "pairs each operator with its operands and the operator after them" $
+      links (Operand 'a' :| [Operand 'b', Operand 'c']) ['+', '*']
+        `shouldBe` [ (Operand 'a', '+', Operand 'b', Just '*'),
+                     (Operand 'b', '*', Operand 'c', Nothing)
+                   ]
+    it "makes none of a lone operand" $
+      links (Operand 'a' :| []) ([] :: [Char]) `shouldBe` []
 
 ----------------------------------------------------------------------------
 -- A stand-in for the syntax tree

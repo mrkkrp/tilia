@@ -237,13 +237,13 @@ typeChain ctx x op y =
     fixity o = operatorFixity ctx (typeOperatorNamespace (unLoc o)) (unLoc o)
 
 -- | Print a chain of type operators once precedence has regrouped it.
-renderChain :: Ctx -> OpChain (LHsType GhcPs) (LocatedN RdrName) -> Doc
+renderChain :: Ctx -> OpChain (LocatedN RdrName) (LHsType GhcPs) -> Doc
 renderChain ctx = chainAt 1
   where
     chainAt steps = \case
       Operand t -> hsType ctx t
       chain@(Chain operands@(firstOne :| _) operators) ->
-        layoutFrom ctx (chainSpan spanOf chain) $
+        layoutFrom ctx (foldMap spanOf chain) $
           let first' =
                 chainAt
                   (if any isChain (NE.tail operands) then steps + 1 else steps)
@@ -256,9 +256,9 @@ renderChain ctx = chainAt 1
       attachOperator
         Normal
         placing
-        (chainSpan spanOf previous)
+        (foldMap spanOf previous)
         (spanOf op)
-        (chainSpan spanOf operand)
+        (foldMap spanOf operand)
         (name ctx op)
         (chainAt 1 operand)
 

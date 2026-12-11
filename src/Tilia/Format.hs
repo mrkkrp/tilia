@@ -103,14 +103,18 @@ import Tilia.MagicComments
 import Tilia.Parser
   ( ParseError,
     ParsedModule,
-    ParserConfig (..),
     describeParseError,
     parseConfiguration,
     parseModule,
     pmAstNodes,
     pmModule,
   )
-import Tilia.Pragma (defaultsOf, effectiveExtensions, movesPositions)
+import Tilia.Pragma
+  ( Defaults,
+    defaultsOf,
+    effectiveExtensions,
+    movesPositions,
+  )
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
 import Tilia.Settings
   ( Settings (..),
@@ -505,7 +509,6 @@ formatTurnedOn session path source = runExceptT $ do
   package <- orElse (NoPackage path) =<< liftIO (sessionPackage session path)
   importer <- liftIO (canonicalizePath path)
   let resolver = sessionResolver session
-      config = ParserConfig package
       settings = sessionSettings session
       misplaced (n, why) = throwE (MisplacedMagicComment path n why)
       extensionsAndCpp text =
@@ -544,7 +547,7 @@ formatTurnedOn session path source = runExceptT $ do
       formatting (extensions, cpp) already text
         | isTrue cpp = do
             render <- case everyBranch
-              config
+              package
               path
               (withoutRuledOut (sessionMacros session) text) of
               Nothing -> pure renderConfig
@@ -557,12 +560,12 @@ formatTurnedOn session path source = runExceptT $ do
             printed <-
               orElse
                 (CppUnsupported path)
-                (formatWithCpp config render path text)
+                (formatWithCpp package render path text)
             pure (printed, Nothing)
         | otherwise = do
             parsed <-
               maybe
-                (orElse NotParsed (parseModule config path text))
+                (orElse NotParsed (parseModule package path text))
                 pure
                 already
             traverse_ misplaced (misplacedMagicComment text (pure parsed))
@@ -574,11 +577,11 @@ formatTurnedOn session path source = runExceptT $ do
   when (Set.member Cpp extensions) $
     traverse_
       (throwE . JoinedByCpp path)
-      (joinedByCpp config source)
+      (joinedByCpp package source)
   (formatted, tree) <- formatting inForce Nothing source
   let (changed, printedTree) =
         rewritten
-          config
+          package
           astCheck
           extensions
           path
@@ -614,8 +617,8 @@ whyNotIdempotent before after =
 
 -- | What formatting changed about the program.
 rewritten ::
-  -- | How to parse both sides.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | Whether to compare the two, and in which configurations where the
   -- file uses the preprocessor.
   AstCheck ->
@@ -629,15 +632,15 @@ rewritten ::
   Text ->
   -- | What formatting changed, and the tree of what was printed.
   (Maybe Text, Maybe ParsedModule)
-rewritten config astCheck extensions path (before, printedFrom') after
+rewritten defaults astCheck extensions path (before, printedFrom') after
   | NoAstCheck <- astCheck = (Nothing, Nothing)
-  | not readByCpp = case parseModule config path after of
+  | not readByCpp = case parseModule defaults path after of
       Left e ->
         ( Just ("the formatted output does not parse: " <> describeParseError e),
           Nothing
         )
       Right a' -> case printedFrom'
-        <|> whatParsed (parseModule config path before) of
+        <|> whatParsed (parseModule defaults path before) of
         Nothing -> (Nothing, Just a')
         Just b' -> (comparing b' a', Just a')
   | otherwise = (hashLinesDifference before after <|> underCpp, Nothing)
@@ -704,7 +707,7 @@ rewritten config astCheck extensions path (before, printedFrom') after
       (Right b', Right a') -> comparing b' a'
     configuration whole t =
       parseConfiguration
-        config
+        defaults
         path
         (linesOf whole)
         (Do #macrosExpanded)

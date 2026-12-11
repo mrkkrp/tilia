@@ -20,7 +20,7 @@ module Tilia.TestUtils
     settingsToTest,
     withEachSettings,
     indentedBy,
-    defaultParserConfig,
+    ghc2021Defaults,
     parsed,
     parses,
     commentsIn,
@@ -106,11 +106,10 @@ import Tilia.PackageDb
   )
 import Tilia.Parser
   ( ParsedModule (..),
-    ParserConfig (..),
     describeParseError,
     parseModule,
   )
-import Tilia.Pragma (defaultsOf, editionExtensions)
+import Tilia.Pragma (Defaults, defaultsOf, editionExtensions)
 import Tilia.Settings
   ( Settings (..),
     alternativeSettings,
@@ -333,19 +332,18 @@ indentedBy settings n =
   T.replicate (n * indentationColumns (settingsIndentation settings)) " "
 
 -- | What to parse a module of no package with: GHC2021.
-defaultParserConfig :: ParserConfig
-defaultParserConfig =
-  ParserConfig (defaultsOf False (editionExtensions (Just GHC.GHC2021)) [])
+ghc2021Defaults :: Defaults
+ghc2021Defaults = defaultsOf False (editionExtensions (Just GHC.GHC2021)) []
 
 -- | Parse a module, or stop the test saying why it does not parse.
 parsed :: Text -> ParsedModule
-parsed source = case parseModule defaultParserConfig "M.hs" source of
+parsed source = case parseModule ghc2021Defaults "M.hs" source of
   Left problem -> error (T.unpack (describeParseError problem))
   Right m -> m
 
 -- | Does a module parse, with what its own pragmas turn on?
 parses :: Text -> Bool
-parses = isRight . parseModule defaultParserConfig "M.hs"
+parses = isRight . parseModule ghc2021Defaults "M.hs"
 
 -- | Every file of Haskell source at or under a path, in order.
 haskellFilesIn :: FilePath -> IO [FilePath]

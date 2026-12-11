@@ -98,7 +98,6 @@ import Tilia.Doc
   )
 import Tilia.Parser
   ( ParsedModule,
-    ParserConfig,
     codeLines,
     importLayout,
     parseConfiguration,
@@ -108,6 +107,7 @@ import Tilia.Parser
     pmSource,
     readAlike,
   )
+import Tilia.Pragma (Defaults)
 import Tilia.Render (RenderConfig (..), renderConfiguration)
 import Tilia.Render.Haddock (haddockSpans)
 import Tilia.Source (Source (..))
@@ -130,8 +130,8 @@ import Tilia.Span.Ghc (spanOf)
 -- resulting documents are merged. The conditionals, the comments, and the
 -- directives are then injected into the merged document.
 formatWithCpp ::
-  -- | What to parse each configuration with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | What to print each configuration with.
   RenderConfig ->
   -- | The file this is, for the positions in an error.
@@ -140,7 +140,7 @@ formatWithCpp ::
   Text ->
   -- | The formatted module, or why not.
   Either CppError Text
-formatWithCpp parser render path source = do
+formatWithCpp defaults render path source = do
   traverse_ (Left . RuledOutBranch) (ruledOutBranch source)
   (document, found) <-
     evalState
@@ -159,7 +159,7 @@ formatWithCpp parser render path source = do
   where
     formatter =
       Formatter
-        { formatterParser = parser,
+        { formatterDefaults = defaults,
           formatterRender = known,
           formatterPath = path,
           formatterMacroLines = macros
@@ -178,7 +178,7 @@ formatWithCpp parser render path source = do
     layout =
       fromMaybe
         IntMap.empty
-        (importLayout parser conditional (blankCpp source))
+        (importLayout defaults conditional (blankCpp source))
     conditional n =
       any
         (any (\g -> fst (gsWhole g) <= n && n <= snd (gsWhole g)))
@@ -221,16 +221,16 @@ importBoundsAt groups starts count = \case
 -- | A module's branches, parsed: as one module where they parse together,
 -- and otherwise as the branch leaves that parse.
 everyBranch ::
-  -- | What to parse with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | The file this is, for the positions in a parse error.
   FilePath ->
   -- | The module, directives and all.
   Text ->
   -- | 'Nothing' where nothing parses.
   Maybe (NonEmpty ParsedModule)
-everyBranch parser path source =
-  case parseModule parser path (blankCpp source) of
+everyBranch defaults path source =
+  case parseModule defaults path (blankCpp source) of
     Right whole -> Just (pure whole)
     Left _ ->
       nonEmpty
@@ -240,7 +240,7 @@ everyBranch parser path source =
                 (withoutOpaque (macroLines (definedMacros source) source))
                 source
             ],
-          Right parsed <- fmap (parseModule parser path) texts
+          Right parsed <- fmap (parseModule defaults path) texts
         ]
 
 -- | The first line holding code that cpp joins to the line before it, since
@@ -250,16 +250,16 @@ everyBranch parser path source =
 -- joins to a line of a string becomes part of the string, so Tilia does not
 -- read such a module as GHC does.
 joinedByCpp ::
-  -- | What to lex with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | The module, directives and all.
   Text ->
   Maybe Int
-joinedByCpp parser source
+joinedByCpp defaults source
   | any endsInBackslash (T.lines source) =
       fmap minimum . nonEmpty $
         [ n
-        | (from, to) <- codeLines parser blanked,
+        | (from, to) <- codeLines defaults blanked,
           Just n <- [IntSet.lookupGE from joined],
           n <= to
         ]
@@ -353,8 +353,8 @@ attempt formatting =
 
 -- | What every configuration of a module is parsed and printed with.
 data Formatter = Formatter
-  { -- | What to parse a configuration with.
-    formatterParser :: ParserConfig,
+  { -- | What the module's component puts in force before its pragmas.
+    formatterDefaults :: Defaults,
     -- | What to print it with.
     formatterRender :: RenderConfig,
     -- | The file this is, for the positions in a parse error.
@@ -412,7 +412,8 @@ reading formatter reached source =
     forest = readConditionals source
     withForest f = either (const Nothing) f forest
     pragma =
-      withForest (\f -> splitOnPragma (formatterParser formatter) f source)
+      withForest
+        (\f -> splitOnPragma (formatterDefaults formatter) f source)
     tied f = maybe [] (`sameGuard` f) pragma
 
 -- | What the first configuration 'formatAllConfigs' formats comes to, where
@@ -664,13 +665,22 @@ inFragments formatter reached forest source (baseDoc, baseFound) =
 --
 -- Formatting a fragment on its own takes the rest of the module to be
 -- parsed alike in every configuration.
-splitOnPragma :: ParserConfig -> [GroupSpec] -> Text -> Maybe GroupSpec
-splitOnPragma parser forest source =
+splitOnPragma ::
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | The module's conditionals.
+  [GroupSpec] ->
+  -- | The module, directives and all.
+  Text ->
+  Maybe GroupSpec
+splitOnPragma defaults forest source =
   listToMaybe
     [ o
     | g <- groups,
       holdsPragma g,
-      any (not . readAlike parser baseline . answered g) [1 .. gsCount g - 1],
+      any
+        (not . readAlike defaults baseline . answered g)
+        [1 .. gsCount g - 1],
       o <- forest,
       fst (gsWhole o) <= fst (gsWhole g),
       snd (gsWhole g) <= snd (gsWhole o)
@@ -703,7 +713,7 @@ together ::
   Configurations ->
   Spending (Doc, CommentSummary)
 together formatter reached c
-  | differentlyRead parser c = settledOr (fst <$> formatted False)
+  | differentlyRead defaults c = settledOr (fst <$> formatted False)
   | otherwise =
       (fst <$> formatted False) `catchE` \case
         e@(ConfigurationNotParsed answers _)
@@ -714,7 +724,7 @@ together formatter reached c
       (found, blind) <- formatted True
       if blind then unsettled else pure found
     readingOf = reading formatter
-    parser = formatterParser formatter
+    defaults = formatterDefaults formatter
     texts = cfgTexts c
     formatted settle = do
       let (settledBy, tries) =
@@ -733,7 +743,7 @@ together formatter reached c
             | otherwise = foldMap ((settledBy !!) . fst) (listToMaybe found)
           settled = settledAcross (fmap settledIn [0 .. length answers - 1])
           ranges = mapMaybe (conditionalRange . settledConditional) settled
-          varied = Varied (variedLines (variedBy parser c) <> ranges)
+          varied = Varied (variedLines (variedBy defaults c) <> ranges)
           merged =
             merge
               (reachedLines reached)
@@ -809,7 +819,7 @@ formatSingleConfig ::
   Either CppError (Doc, CommentSummary)
 formatSingleConfig formatter reached text =
   case parseConfiguration
-    (formatterParser formatter)
+    (formatterDefaults formatter)
     (formatterPath formatter)
     (reachedLines reached)
     (Don't #macrosExpanded)
@@ -991,28 +1001,28 @@ mergeOf formatter written c docs =
       docs
   )
   where
-    varied = variedBy (formatterParser formatter) c
+    varied = variedBy (formatterDefaults formatter) c
 
 -- | Are a group's configurations read with different extensions?
 differentlyRead ::
-  -- | What they are parsed with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | The configurations.
   Configurations ->
   Bool
-differentlyRead parser c =
-  or (zipWith (\a b -> not (readAlike parser a b)) texts (drop 1 texts))
+differentlyRead defaults c =
+  or (zipWith (\a b -> not (readAlike defaults a b)) texts (drop 1 texts))
   where
     texts = cfgTexts c
 
 -- | The lines a group's answer can change: every line where its
 -- configurations are read differently.
 variedBy ::
-  -- | What they are parsed with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | The configurations.
   Configurations ->
   Varied
-variedBy parser c
-  | differentlyRead parser c = Varied [(1, maxBound)]
+variedBy defaults c
+  | differentlyRead defaults c = Varied [(1, maxBound)]
   | otherwise = cfgWholes c

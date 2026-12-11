@@ -1241,7 +1241,7 @@ configurationsOf macros extensions modName unread text =
     settled = withoutRuledOut (macros <> defaultsMacros extensions) text
     parsed leaf =
       including . summarize (hasImplicitPrelude extensions leaf) . pmModule
-        <$> whatParsed (parseModule (ParserConfig extensions) named leaf)
+        <$> whatParsed (parseModule extensions named leaf)
     including summary =
       summary{summarySpliced = summarySpliced summary || unreadTaken}
     unreadTaken = isTrue unread && not (null (includes settled))

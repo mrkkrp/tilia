@@ -7,28 +7,31 @@
 
 -- | Turning source text into a syntax tree and a comment stream.
 module Tilia.Parser
-  ( ParsedModule (..),
+  ( -- * Parsing
+    ParsedModule (..),
     SourceType (..),
-    writtenInHeader,
-    moduleHeaderSpan,
     parseModule,
     parseConfiguration,
+    ParseError (..),
+    describeParseError,
+    ghcLibParserVersion,
+
+    -- * The header
+    writtenInHeader,
+    moduleHeaderSpan,
+
+    -- * Reading code without parsing it
     readAlike,
     importLayout,
     codeLines,
-    ParseError (..),
-    describeParseError,
-    ParserConfig (..),
-    ghcLibParserVersion,
   )
 where
 
 import Data.Choice (Choice, fromBool, isTrue, pattern Don't)
-import Data.Foldable (toList)
+import Data.Foldable (asum, toList)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
 import Data.List (isSuffixOf, sortOn)
-import Data.Maybe (catMaybes, listToMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -68,6 +71,9 @@ import Tilia.Source.Lines (Lines, linesOf)
 import Tilia.Span (Span (..), startPoint)
 import Tilia.Span.Ghc (spanOf)
 
+----------------------------------------------------------------------------
+-- Parsing
+
 -- | What parsing one configuration of a module yields.
 data ParsedModule = ParsedModule
   { -- | The syntax tree, exactly as GHC produced it.
@@ -80,12 +86,7 @@ data ParsedModule = ParsedModule
     pmAstNodes :: AstNodes,
     -- | Where the file header stops: at the @module@ line, or where a
     -- module without one begins, if it has anything but a header.
-    --
-    -- GHC reads pragmas from the header and nowhere else, so this is the
-    -- line that decides whether a @{-# … #-}@ is a pragma at all. One
-    -- written below it has no effect on compilation, and hoisting it to the
-    -- top of the module would change its meaning.
-    pmHeaderEnd :: Maybe Span,
+    pmHeaderEnd :: Maybe (Int, Int),
     -- | The extensions it was read with.
     pmExtensions :: Set Extension,
     -- | Where each Haddock begins that GHC leaves out of the tree, as
@@ -99,39 +100,28 @@ data SourceType
   | SignatureSource
   deriving (Eq, Show)
 
--- | Was something that begins here written in the header, before what
--- 'pmHeaderEnd' marks?
-writtenInHeader :: Maybe Span -> Span -> Bool
-writtenInHeader headerEnd s =
-  maybe True ((startPoint s <) . startPoint) headerEnd
-
--- | Where the module header was written, from its @module@ or @signature@
--- to its @where@.
-moduleHeaderSpan :: HsModule GhcPs -> Maybe Span
-moduleHeaderSpan hsModule =
-  spanOf (am_mod moduleAnns)
-    <> spanOf (am_sig moduleAnns)
-    <> spanOf (am_where moduleAnns)
-  where
-    moduleAnns = anns (hsmodAnn (hsmodExt hsModule))
-
 -- | Parse a module.
 parseModule ::
-  -- | Parser config.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | Path, reported back in positions, whose extension tells a signature
   -- from a module.
   FilePath ->
   -- | The source.
   Text ->
   Either ParseError ParsedModule
-parseModule config path source =
-  parseConfiguration config path (linesOf source) (Don't #macrosExpanded) source
+parseModule defaults path source =
+  parseConfiguration
+    defaults
+    path
+    (linesOf source)
+    (Don't #macrosExpanded)
+    source
 
 -- | Parse one configuration of a module.
 parseConfiguration ::
-  -- | Parser config.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | Path, reported back in positions, whose extension tells a signature
   -- from a module.
   FilePath ->
@@ -144,7 +134,7 @@ parseConfiguration ::
   -- | The configuration of it to parse.
   Text ->
   Either ParseError ParsedModule
-parseConfiguration config path written macrosExpanded source =
+parseConfiguration defaults path written macrosExpanded source =
   case GHC.unP entryPoint start of
     GHC.PFailed pstate -> Left (whyNot pstate)
     GHC.POk pstate (GHC.L _ hsModule)
@@ -162,12 +152,14 @@ parseConfiguration config path written macrosExpanded source =
                 pmLooseHaddocks = looseHaddocks pstate
               }
   where
-    extensions = effectiveExtensions (pcDefaults config) source
+    extensions = effectiveExtensions defaults source
     readByCpp = fromBool (Set.member Cpp extensions)
-    start = stateFor config extensions path source
+    start = stateFor defaults extensions path source
     haddocks = if isTrue macrosExpanded then linesOf source else written
 
-    sourceType = sourceTypeOf path
+    sourceType
+      | ".hsig" `isSuffixOf` path = SignatureSource
+      | otherwise = ModuleSource
 
     entryPoint = case sourceType of
       ModuleSource -> GHC.parseModule
@@ -194,96 +186,14 @@ parseConfiguration config path written macrosExpanded source =
         . GHC.diagnosticMessage GHC.NoDiagnosticOpts
         . GHC.errMsgDiagnostic
 
--- | Return each line among the imports of any branch that a token other
--- than a comment begins on, and whether the leftmost such token on the line
--- begins an import. A declaration written inside a conditional is passed
--- over, since another branch may hold imports after it.
--- 'Nothing' if the module has no imports, writes its top level in explicit
--- braces, or does not lex.
-importLayout ::
-  -- | Parser config.
-  ParserConfig ->
-  -- | Is a line written inside a conditional?
-  (Int -> Bool) ->
-  -- | The module, with its preprocessor directives blanked.
-  Text ->
-  -- | The import layout.
-  Maybe (IntMap Bool)
-importLayout config conditional source =
-  case GHC.unP (lexing Nothing Nothing False IntMap.empty) start of
-    GHC.POk _ found -> found
-    GHC.PFailed _ -> Nothing
-  where
-    start =
-      stateFor config (effectiveExtensions (pcDefaults config) source) "" source
-    lexing topLevel previous passing found =
-      GHC.lexer False $ \(GHC.L s t) -> case GHC.srcSpanStart s of
-        _ | GHC.ITeof <- t -> pure (atTopLevel topLevel found)
-        GHC.RealSrcLoc l _
-          | code t ->
-              let line = GHC.srcLocLine l
-                  column = GHC.srcLocCol l
-                  found' = IntMap.insertWith min line column found
-               in case (t, previous, topLevel) of
-                    (GHC.ITocurly, Just GHC.ITwhere, Nothing) -> pure Nothing
-                    (GHC.ITimport, _, Nothing) ->
-                      lexing (Just column) (Just t) False found'
-                    (_, _, Nothing) -> lexing topLevel (Just t) False found
-                    (_, _, Just c)
-                      | column <= c,
-                        not (isImport t) ->
-                          if conditional line
-                            then lexing topLevel (Just t) True found
-                            else pure (atTopLevel topLevel found)
-                      | passing,
-                        column > c ->
-                          lexing topLevel (Just t) True found
-                    _ -> lexing topLevel (Just t) False found'
-        _ -> lexing topLevel previous passing found
-    atTopLevel topLevel found = (\c -> fmap (<= c) found) <$> topLevel
-    isImport = \case
-      GHC.ITimport -> True
-      _ -> False
-    code = \case
-      GHC.ITvocurly -> False
-      GHC.ITvccurly -> False
-      GHC.ITsemi -> False
-      t -> not (isComment t)
-
--- | The first and the last line of each token of a module that is code:
--- neither a comment, nor one the layout puts in, nor a quasi-quotation,
--- whose text is reproduced as written. None where the module does not lex.
-codeLines ::
-  -- | Parser config.
-  ParserConfig ->
-  -- | The module, with its preprocessor directives blanked.
-  Text ->
-  [(Int, Int)]
-codeLines config source =
-  case tokensOf s of
-    GHC.PFailed _ -> []
-    GHC.POk _ tokens ->
-      [ (GHC.srcSpanStartLine l, GHC.srcSpanEndLine l)
-      | GHC.L (GHC.RealSrcSpan l _) t <- tokens,
-        code t
-      ]
-  where
-    s =
-      stateFor config (effectiveExtensions (pcDefaults config) source) "" source
-    code = \case
-      GHC.ITvocurly -> False
-      GHC.ITvccurly -> False
-      GHC.ITsemi -> False
-      t -> not (isComment t || isQuasiQuote t)
-
 -- | The state to start reading a module in.
 --
 -- Safe imports only make @safe@ a keyword, which it is anyway where
 -- @ForeignFunctionInterface@ is in force, so they are asked about only
 -- where it is not.
 stateFor ::
-  -- | Parser config.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | The extensions to read it with.
   Set Extension ->
   -- | Path, reported back in positions.
@@ -291,7 +201,7 @@ stateFor ::
   -- | The module.
   Text ->
   GHC.PState
-stateFor config extensions path source =
+stateFor defaults extensions path source =
   GHC.initParserState
     (parserOpts extensions safe)
     (GHC.stringBufferFromByteString (T.encodeUtf8 source))
@@ -299,26 +209,7 @@ stateFor config extensions path source =
   where
     safe =
       Set.notMember ForeignFunctionInterface extensions
-        && safeImportsOn (pcDefaults config) source
-
--- | Would the parser read these two texts with the same extensions?
---
--- Safe imports decide only whether @import safe@ parses, not how anything
--- is printed, so they are left out.
-readAlike ::
-  -- | Parser config.
-  ParserConfig ->
-  -- | One text.
-  Text ->
-  -- | The other.
-  Text ->
-  Bool
-readAlike config a b =
-  headerPragmas a == headerPragmas b || bits a == bits b
-  where
-    bits t =
-      GHC.pExtsBitmap
-        (parserOpts (effectiveExtensions (pcDefaults config) t) False)
+        && safeImportsOn defaults source
 
 -- | Options to parse with.
 parserOpts ::
@@ -336,9 +227,8 @@ parserOpts extensions safe =
     False -- keep ordinary comment tokens
     True -- let @LINE@ and @COLUMN@ pragmas move the source position
 
--- | Diagnostics are not reported, so the settings only have to be
--- well-formed, but for @-Winvalid-haddock@, which says where the Haddocks
--- GHC leaves out of the tree are.
+-- | Diagnostic options that turn on @-Winvalid-haddock@ alone, which says
+-- where the Haddocks GHC leaves out of the tree are.
 quietDiagnostics :: GHC.DiagOpts
 quietDiagnostics =
   GHC.DiagOpts
@@ -368,16 +258,6 @@ looseHaddocks pstate =
       PsWarnHaddockIgnoreMulti -> True
       _ -> False
 
--- | The start of the first thing that is not part of the header.
-headerEndOf :: HsModule GhcPs -> Maybe Span
-headerEndOf hsModule =
-  listToMaybe . sortOn startPoint . catMaybes $
-    [spanOf (am_mod moduleAnns), spanOf (am_sig moduleAnns)]
-      <> fmap spanOf (hsmodImports hsModule)
-      <> fmap spanOf (hsmodDecls hsModule)
-  where
-    moduleAnns = anns (hsmodAnn (hsmodExt hsModule))
-
 -- | Why a module did not parse.
 data ParseError = ParseError
   { -- | Where the parser gave up.
@@ -386,23 +266,143 @@ data ParseError = ParseError
     peProblem :: Text
   }
 
--- | Present 'ParseError' in a human-friendly form.
+-- | A 'ParseError' as text: its position as GHC prints one, then the
+-- problem.
 describeParseError :: ParseError -> Text
 describeParseError e =
   T.pack (GHC.showSDocUnsafe (GHC.ppr (peSpan e))) <> ": " <> peProblem e
 
--- | Parser configuration.
-newtype ParserConfig = ParserConfig
-  { -- | What the component of the module puts in force before its pragmas.
-    pcDefaults :: Defaults
-  }
-
--- | What a file's name says it holds.
-sourceTypeOf :: FilePath -> SourceType
-sourceTypeOf path
-  | ".hsig" `isSuffixOf` path = SignatureSource
-  | otherwise = ModuleSource
-
 -- | The version of @ghc-lib-parser@ this was built against.
 ghcLibParserVersion :: String
 ghcLibParserVersion = VERSION_ghc_lib_parser
+
+----------------------------------------------------------------------------
+-- The header
+
+-- | Was something that begins here written in the header, before what
+-- 'pmHeaderEnd' marks?
+writtenInHeader ::
+  -- | Where the header ends.
+  Maybe (Int, Int) ->
+  -- | Where the thing was written.
+  Span ->
+  Bool
+writtenInHeader headerEnd s = maybe True (startPoint s <) headerEnd
+
+-- | Where the module header was written, from its @module@ or @signature@
+-- to its @where@.
+moduleHeaderSpan :: HsModule GhcPs -> Maybe Span
+moduleHeaderSpan hsModule =
+  spanOf (am_mod moduleAnns)
+    <> spanOf (am_sig moduleAnns)
+    <> spanOf (am_where moduleAnns)
+  where
+    moduleAnns = anns (hsmodAnn (hsmodExt hsModule))
+
+-- | Where the first thing that is not part of the header begins.
+headerEndOf :: HsModule GhcPs -> Maybe (Int, Int)
+headerEndOf hsModule =
+  fmap startPoint . asum $
+    moduleHeaderSpan hsModule
+      : fmap spanOf (hsmodImports hsModule)
+        <> fmap spanOf (hsmodDecls hsModule)
+
+----------------------------------------------------------------------------
+-- Reading code without parsing it
+
+-- | Would the parser read these two texts with the same extensions?
+--
+-- Safe imports decide only whether @import safe@ parses, not how anything
+-- is printed, so they are left out.
+readAlike ::
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | One text.
+  Text ->
+  -- | The other.
+  Text ->
+  Bool
+readAlike defaults a b =
+  headerPragmas a == headerPragmas b || bits a == bits b
+  where
+    bits t =
+      GHC.pExtsBitmap (parserOpts (effectiveExtensions defaults t) False)
+
+-- | Each line among the imports of any branch that code begins on, and
+-- whether its leftmost token begins an import; 'Nothing' if the module has
+-- no imports, writes its top level in explicit braces, or does not lex.
+--
+-- A declaration written inside a conditional is passed over, since another
+-- branch may hold imports after it.
+importLayout ::
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | Is a line written inside a conditional?
+  (Int -> Bool) ->
+  -- | The module, with its preprocessor directives blanked.
+  Text ->
+  Maybe (IntMap Bool)
+importLayout defaults conditional source =
+  case GHC.unP (lexing Nothing Nothing False IntMap.empty) start of
+    GHC.POk _ found -> found
+    GHC.PFailed _ -> Nothing
+  where
+    start =
+      stateFor defaults (effectiveExtensions defaults source) "" source
+    lexing topLevel previous passing found =
+      GHC.lexer False $ \(GHC.L s t) -> case GHC.srcSpanStart s of
+        _ | GHC.ITeof <- t -> pure (atTopLevel topLevel found)
+        GHC.RealSrcLoc l _
+          | isCode t ->
+              let line = GHC.srcLocLine l
+                  column = GHC.srcLocCol l
+                  found' = IntMap.insertWith min line column found
+               in case (t, previous, topLevel) of
+                    (GHC.ITocurly, Just GHC.ITwhere, Nothing) -> pure Nothing
+                    (GHC.ITimport, _, Nothing) ->
+                      lexing (Just column) (Just t) False found'
+                    (_, _, Nothing) -> lexing topLevel (Just t) False found
+                    (_, _, Just c)
+                      | column <= c,
+                        not (isImport t) ->
+                          if conditional line
+                            then lexing topLevel (Just t) True found
+                            else pure (atTopLevel topLevel found)
+                      | passing,
+                        column > c ->
+                          lexing topLevel (Just t) True found
+                    _ -> lexing topLevel (Just t) False found'
+        _ -> lexing topLevel previous passing found
+    atTopLevel topLevel found = (\c -> fmap (<= c) found) <$> topLevel
+    isImport = \case
+      GHC.ITimport -> True
+      _ -> False
+
+-- | The first and the last line of each token of a module that is code and
+-- not a quasi-quotation, whose text is reproduced as written. None where
+-- the module does not lex.
+codeLines ::
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | The module, with its preprocessor directives blanked.
+  Text ->
+  [(Int, Int)]
+codeLines defaults source =
+  case tokensOf s of
+    GHC.PFailed _ -> []
+    GHC.POk _ tokens ->
+      [ (GHC.srcSpanStartLine l, GHC.srcSpanEndLine l)
+      | GHC.L (GHC.RealSrcSpan l _) t <- tokens,
+        isCode t,
+        not (isQuasiQuote t)
+      ]
+  where
+    s = stateFor defaults (effectiveExtensions defaults source) "" source
+
+-- | Is this token code: neither a comment nor one the layout puts in?
+isCode :: GHC.Token -> Bool
+isCode = \case
+  GHC.ITvocurly -> False
+  GHC.ITvccurly -> False
+  GHC.ITsemi -> False
+  t -> not (isComment t)

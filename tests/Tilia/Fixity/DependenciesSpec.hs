@@ -41,7 +41,7 @@ import Tilia.Interface.Summary
 import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.Parser.AstNodes (collectAstNodes)
-import Tilia.TestUtils (defaultParserConfig, haskellFilesIn, routedResolver)
+import Tilia.TestUtils (ghc2021Defaults, haskellFilesIn, routedResolver)
 import Tilia.WithProjectPlan
   ( Dependency (..),
     compilerShipped,
@@ -281,7 +281,7 @@ ownModules = do
       source <- T.decodeUtf8Lenient <$> BS.readFile path
       pure
         ( path,
-          case parseModule defaultParserConfig path (blankCpp source) of
+          case parseModule ghc2021Defaults path (blankCpp source) of
             Left _ -> Nothing
             Right pm -> Just (pmModule pm)
         )

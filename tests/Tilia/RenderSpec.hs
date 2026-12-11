@@ -1,47 +1,37 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Formatting whole modules.
+-- | Rendering one configuration of a module.
 module Tilia.RenderSpec (spec) where
 
 import Data.Text (Text)
 import Data.Text qualified as T
 import Test.Hspec
 
+import Tilia.Comments (renderComment)
 import Tilia.Doc (printDoc)
 import Tilia.Render
-import Tilia.Settings (Settings)
-import Tilia.TestUtils (indentedBy, parsed, withEachSettings)
+import Tilia.TestUtils (parsed)
 
 spec :: Spec
 spec =
-  -- Without fixities nothing is asserted about how a chain associates, so
-  -- nothing is rearranged and every operator is treated alike.
-  withEachSettings $ \settings ->
-    describe "operator chains"
-      $ it "leaves a chain alone when the fixities are unknown"
-      $ format
-        settings
-        [ "module M where",
-          "",
-          "f =",
-          "  a * b",
-          "    + c * d"
-        ]
-        `shouldBe` [ "module M where",
-                     "",
-                     "f =",
-                     indentedBy settings 1 <> "a",
-                     indentedBy settings 2 <> "* b",
-                     indentedBy settings 2 <> "+ c",
-                     indentedBy settings 2 <> "* d"
-                   ]
+  describe "renderConfiguration" $ do
+    it "hands back a comment the syntax tree does not carry" $ do
+      let (printed, loose) =
+            rendered ["module M where", "", "-- note", "x = 1"]
+      loose `shouldBe` ["-- note"]
+      printed `shouldNotSatisfy` T.isInfixOf "note"
 
--- | Format the given lines with no fixities known and give the result back
--- as lines.
-format :: Settings -> [Text] -> [Text]
-format settings =
-  T.lines
-    . printDoc settings
-    . renderModule defaultRenderConfig{rcSettings = settings}
-    . parsed
-    . T.unlines
+    it "keeps a Haddock in the document" $ do
+      let (printed, loose) =
+            rendered ["module M where", "", "-- | A Haddock.", "x = 1"]
+      loose `shouldBe` []
+      printed `shouldSatisfy` T.isInfixOf "-- | A Haddock."
+
+-- | Render the given lines as one configuration, giving back what the
+-- document prints and the comments left to attach.
+rendered :: [Text] -> (Text, [Text])
+rendered ls = (printDoc (rcSettings defaultRenderConfig) doc, loose)
+  where
+    (doc, comments) =
+      renderConfiguration defaultRenderConfig (parsed (T.unlines ls))
+    loose = fmap renderComment comments

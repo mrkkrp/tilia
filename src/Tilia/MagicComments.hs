@@ -135,7 +135,7 @@ misplacedMagicComment written configurations
         declared = mapMaybe spanOf (hsmodDecls hsMod)
         headerEnd =
           maximum $
-            maybe 0 (subtract 1 . spanStartLine) (pmHeaderEnd parsed)
+            maybe 0 (subtract 1 . fst) (pmHeaderEnd parsed)
               : fmap
                 spanEndLine
                 ( maybeToList (moduleHeaderSpan hsMod)

@@ -39,7 +39,7 @@ import Tilia.Terminal.Palette
     getPalette,
   )
 import Tilia.TestUtils
-  ( defaultParserConfig,
+  ( ghc2021Defaults,
     withBytes,
     withEnvironment,
     withFiles,
@@ -185,7 +185,7 @@ spec = do
         `shouldSatisfy` any (T.isInfixOf "cannot read a.hs: no such file")
 
     it "names a file once where one of its configurations does not parse" $
-      case parseModule defaultParserConfig "A.hs" "x = (" of
+      case parseModule ghc2021Defaults "A.hs" "x = (" of
         Right _ -> expectationFailure "x = ( parsed"
         Left e -> do
           let said =
