@@ -44,28 +44,28 @@ import Tilia.Cabal.Target
 import Tilia.Editor (editorSession, formatBuffer)
 import Tilia.Fixity.Debug (renderFixityNotes)
 import Tilia.Format
-  ( FormatError (NoOwnModules, NoProject, Unreadable),
-    Session,
-    describeFormatError,
-    fixityNotesOf,
-    formatErrorExitCode,
-    newSession,
-  )
-import Tilia.Ignore (isIgnoredInProject)
-import Tilia.Parser (ghcLibParserVersion)
-import Tilia.Run
   ( Outcome (..),
-    Report (..),
-    checkReport,
     differs,
     exitCodeOf,
     failIfDeclined,
-    inplaceReport,
-    noted,
-    runOver,
-    stdinReport,
+    formatFiles,
     writeBack,
   )
+import Tilia.Format.Error
+  ( FormatError (NoOwnModules, NoProject, Unreadable),
+    describeFormatError,
+    formatErrorExitCode,
+  )
+import Tilia.Ignore (isIgnoredInProject)
+import Tilia.Parser (ghcLibParserVersion)
+import Tilia.Report
+  ( Report (..),
+    checkReport,
+    inplaceReport,
+    noted,
+    stdinReport,
+  )
+import Tilia.Session (Session, fixityNotesOf, newSession)
 import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette (Color (Bad), Palette (..), getPalette)
 import Tilia.Terminal.Progress (withProgress)
@@ -122,7 +122,7 @@ formatTargets palette opts@Opts{..} written = do
       >>= either (dieFormatting palette) pure
   setCurrentDirectory (prPath root)
   formatWith palette opts session $ \s ->
-    traverse makeRelativeToCurrentDirectory files >>= runOver s
+    traverse makeRelativeToCurrentDirectory files >>= formatFiles s
 
 -- | Format the module read from standard input as the given file, unless
 -- the project's @.tiliaignore@ files exclude it, and say what became of it,

@@ -31,10 +31,10 @@ import Tilia.Cpp.Directives
     withIncluded,
   )
 import Tilia.Doc (Doc, foldRegions)
-import Tilia.Equivalence (syntaxDifference)
-import Tilia.Format (AstCheck (..), rewritten)
+import Tilia.Equivalence (programDifference, syntaxDifference)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
+import Tilia.Session (AstCheck (..))
 import Tilia.Settings (Settings, defaultSettings)
 import Tilia.Source.Lines (directiveOnLine)
 import Tilia.Span (Span, mkSpan)
@@ -505,12 +505,13 @@ changedBy ::
   Maybe Text
 changedBy input output =
   fst
-    ( rewritten
+    ( programDifference
         ghc2021Defaults
         (EachCppConfiguration 64)
         (Set.singleton Cpp)
         "example.hs"
-        (input, Nothing)
+        input
+        Nothing
         output
     )
 

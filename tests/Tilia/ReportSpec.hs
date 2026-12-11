@@ -1,25 +1,17 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Running the formatter over a set of files.
-module Tilia.RunSpec (spec) where
+-- | What a run prints once it is over.
+module Tilia.ReportSpec (spec) where
 
-import Control.Concurrent (getNumCapabilities, threadDelay)
-import Data.ByteString qualified as BS
-import Data.IORef
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as T
-import Data.Text.IO qualified as T
-import GHC.Clock (getMonotonicTime)
-import System.Directory (getModificationTime)
 import System.FilePath ((</>))
 import System.IO (Handle, IOMode (WriteMode), withFile)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
-import Tilia.Cabal.Package (PackageProblem (..))
 import Tilia.Cpp (CppError (..))
 import Tilia.Fixity
   ( Direction (..),
@@ -28,9 +20,10 @@ import Tilia.Fixity
     OpName (..),
     Unknown (..),
   )
-import Tilia.Format (FormatError (..), formatErrorExitCode, refused)
+import Tilia.Format (Outcome (..))
+import Tilia.Format.Error (FormatError (..))
 import Tilia.Parser (parseModule)
-import Tilia.Run
+import Tilia.Report
 import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette
   ( Color (Bad),
@@ -39,75 +32,15 @@ import Tilia.Terminal.Palette
     getPalette,
   )
 import Tilia.TestUtils
-  ( ghc2021Defaults,
-    withBytes,
+  ( decline,
+    failure,
+    ghc2021Defaults,
     withEnvironment,
-    withFiles,
     withStreams,
   )
-import Tilia.Utils (inParallel, readUtf8File')
 
 spec :: Spec
 spec = do
-  describe "telling a refusal from a failure" $ do
-    it "counts what we would not touch as a refusal" $
-      fmap
-        refused
-        [ PositionPragmas "A.hs",
-          CppUnsupported "A.hs" TooManyConfigurations,
-          UnknownFixity "A.hs" []
-        ]
-        `shouldBe` [True, True, True]
-
-    it "counts what we could not read or make sense of as a failure" $
-      fmap
-        refused
-        [ Unreadable "A.hs" "no such file",
-          NoPackage "A.hs" NoPackageFile,
-          NoProject "A.hs",
-          NotEquivalent "A.hs" "f = 1 became f = 2",
-          NotIdempotent "A.hs" "line 12 differs",
-          Threw "A.hs" "boom"
-        ]
-        `shouldBe` [False, False, False, False, False, False]
-
-  describe "what became of a file" $ do
-    it "counts a rewrite as a difference and nothing else" $
-      fmap differs [Changed "a" "b", Unchanged, decline, failure]
-        `shouldBe` [True, False, False, False]
-
-  describe "the status a run leaves behind" $ do
-    it "has none to give when nothing failed" $
-      exitCodeOf
-        [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", Changed "a" "b")]
-        `shouldBe` Nothing
-
-    it "gives the code of the failure when there is one" $
-      exitCodeOf [("A.hs", failure)]
-        `shouldBe` Just (formatErrorExitCode (Unreadable "A.hs" "gone"))
-
-    it "gives the lowest code when there are several" $
-      exitCodeOf [("A.hs", failure), ("B.hs", otherFailure)]
-        `shouldBe` Just
-          (min (formatErrorExitCode unreadable) (formatErrorExitCode unclaimed))
-
-    it "puts a failure of formatting itself before the lower code of another" $
-      exitCodeOf
-        [("A.hs", failure), ("B.hs", Failed (NotEquivalent "B.hs" "x"))]
-        `shouldBe` Just (formatErrorExitCode (NotEquivalent "B.hs" "x"))
-
-    it "does not depend on the order the failures came back in" $
-      exitCodeOf [("A.hs", failure), ("B.hs", otherFailure)]
-        `shouldBe` exitCodeOf [("B.hs", otherFailure), ("A.hs", failure)]
-
-    it "is not swayed by a refusal, however many there are" $
-      exitCodeOf [("A.hs", decline), ("B.hs", decline)] `shouldBe` Nothing
-
-    it "gives the code of a refusal once refusing is not allowed" $
-      exitCodeOf
-        [("A.hs", failIfDeclined decline), ("B.hs", failIfDeclined Unchanged)]
-        `shouldBe` Just (formatErrorExitCode (PositionPragmas "A.hs"))
-
   describe "the summary an inplace run prints" $ do
     it "counts the files it formatted, indented, by extension" $
       reportOut
@@ -136,7 +69,7 @@ spec = do
       reportOut (inplaceReport (Palette Plain Plain) [("A.hs", Unchanged)])
         `shouldBe` "  [✓] Formatted 1 .hs file\n"
 
-    it "counts neither a refusal nor a failure among the formatted" $
+    it "counts neither a decline nor a failure among the formatted" $
       reportOut
         ( inplaceReport
             (Palette Plain Plain)
@@ -154,7 +87,7 @@ spec = do
             ("c.hs-boot", decline)
           ]
 
-    it "tallies refusals and failures apart, and puts refusals first" $
+    it "tallies declines and failures apart, and puts declines first" $
       filter
         (T.isInfixOf "] ")
         (reportErr (inplaceReport (Palette Plain Plain) mixed))
@@ -370,6 +303,13 @@ spec = do
             [("A.hs", Unchanged), ("B.hs", decline), ("C.hs", failure)]
         )
         `shouldBe` ""
+    it "shows the line whose ending would change" $
+      reportOut
+        ( checkReport
+            (Palette Plain Plain)
+            [("A.hs", Changed "a\r\nb\nc\r\n" "a\r\nb\r\nc\r\n")]
+        )
+        `shouldSatisfy` T.isInfixOf "\n-b\n+b\r\n"
 
   describe "what a for-editor run prints" $ do
     it "prints the formatted module exactly, and nothing else" $
@@ -521,136 +461,12 @@ spec = do
       fmap T.length (noted Plain ("✗", Bad) (T.replicate 40 "and more words "))
         `shouldSatisfy` all (<= outputWidth)
 
-  describe "what would be written back" $ do
-    it "is unchanged when the formatter gave back what was there" $
-      differs (formattingOutcome "module A where\n" "module A where\n")
-        `shouldBe` False
-
-    it "is unchanged when a file with Windows endings formats to itself" $
-      differs (formattingOutcome "module A where\r\n" "module A where\n")
-        `shouldBe` False
-
-    it "puts the file's own endings back on what it writes" $
-      written (formattingOutcome "module A where\r\n" "module B where\n")
-        `shouldBe` Just "module B where\r\n"
-
-    it "leaves a file that ends its lines with newlines alone" $
-      written (formattingOutcome "module A where\n" "module B where\n")
-        `shouldBe` Just "module B where\n"
-
-    it "counts a file whose endings disagree as one that would change" $
-      differs (formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n") `shouldBe` True
-
-    it "shows the line whose ending would change in the diff" $
-      reportOut
-        ( checkReport
-            (Palette Plain Plain)
-            [("A.hs", formattingOutcome "a\r\nb\nc\r\n" "a\nb\nc\n")]
-        )
-        `shouldSatisfy` T.isInfixOf "\n-b\n+b\r\n"
-
-  describe "putting a file back" $ do
-    it "writes one that changed" $
-      withSource "module A where\n" $ \path -> do
-        _ <- writeBack (path, Changed "module A where\n" "module B where\n")
-        T.readFile path `shouldReturn` "module B where\n"
-
-    it "writes it as UTF-8, and as the bytes it was given" $
-      withSource "module A where\n" $ \path -> do
-        _ <- writeBack (path, Changed "module A where\n" "-- ✓ über\r\n")
-        BS.readFile path `shouldReturn` T.encodeUtf8 "-- ✓ über\r\n"
-
-    it "takes back exactly what it read, over a whole round trip" $
-      withBytes (T.encodeUtf8 "-- ü\r\nmodule A where\r\n") $ \path -> do
-        Right asItIs <- readUtf8File' path
-        _ <- writeBack (path, formattingOutcome asItIs "-- ü\nmodule B where\n")
-        BS.readFile path
-          `shouldReturn` T.encodeUtf8 "-- ü\r\nmodule B where\r\n"
-
-    it "leaves one that did not alone, down to its modification time" $
-      untouched Unchanged
-
-    it "leaves one it would not format alone" $
-      untouched decline
-
-    it "leaves one it could not format alone" $
-      untouched failure
-
-    it "fails one it cannot write, and says why" $
-      withSystemTempDirectory "tilia-run" $ \directory -> do
-        let path = directory </> "gone" </> "A.hs"
-        (_, outcome) <- writeBack (path, Changed "module A where\n" "x\n")
-        flattened (inplaceReport (Palette Plain Plain) [(path, outcome)])
-          `shouldSatisfy` T.isInfixOf ("cannot write " <> T.pack path)
-
-  describe "running over many files at once" $ do
-    it "answers in the order it was asked, not the order it finished" $ do
-      answers <-
-        inParallel
-          (\n -> threadDelay (1000 * (40 - n)) >> pure n)
-          [1 .. 20 :: Int]
-      answers `shouldBe` [1 .. 20]
-
-    it "runs every one of them exactly once" $ do
-      seen <- newIORef (0 :: Int)
-      _ <-
-        inParallel
-          (\_ -> atomicModifyIORef' seen (\n -> (n + 1, ())))
-          [1 .. 500 :: Int]
-      readIORef seen `shouldReturn` 500
-
-    it "copes with having nothing to do" $
-      inParallel pure ([] :: [Int]) `shouldReturn` []
-
-    it "passes on what one of them throws rather than waiting for it" $
-      inParallel (\n -> if n == 3 then error "boom" else pure n) [1 .. 8 :: Int]
-        `shouldThrow` errorCall "boom"
-
-    it "really does run them at once" $ do
-      capabilities <- getNumCapabilities
-      let rounds = ceiling (20 / fromIntegral capabilities :: Double) :: Int
-      started <- getMonotonicTime
-      _ <- inParallel (\_ -> threadDelay 100000) [1 .. 20 :: Int]
-      finished <- getMonotonicTime
-      (finished - started) `shouldSatisfy` (< fromIntegral rounds * 0.1 + 0.4)
-
 ----------------------------------------------------------------------------
 -- Helpers
-
-unreadable, unclaimed :: FormatError
-unreadable = Unreadable "A.hs" "gone"
-unclaimed = NoPackage "B.hs" NoPackageFile
-
--- | A file we would not touch, and two we could not.
-decline, failure, otherFailure :: Outcome
-decline = Declined (PositionPragmas "A.hs")
-failure = Failed unreadable
-otherFailure = Failed unclaimed
-
--- | A file with the given contents, in a directory of its own.
-withSource :: Text -> (FilePath -> IO a) -> IO a
-withSource contents act = withFiles [("A.hs", contents)] (act . (</> "A.hs"))
-
--- | What writing this outcome back would put in the file.
-written :: Outcome -> Maybe Text
-written = \case
-  Changed _ wouldBe -> Just wouldBe
-  _ -> Nothing
 
 -- | A terminal, the master side of a new pseudo-terminal.
 withTerminal :: (Handle -> IO a) -> IO a
 withTerminal = withFile "/dev/ptmx" WriteMode
-
--- | Writing this outcome back should do nothing whatsoever.
-untouched :: Outcome -> Expectation
-untouched outcome =
-  withSource "module A where\n" $ \path -> do
-    stamped <- getModificationTime path
-    threadDelay 10000
-    _ <- writeBack (path, outcome)
-    stampedAgain <- getModificationTime path
-    stampedAgain `shouldBe` stamped
-    T.readFile path `shouldReturn` "module A where\n"
 
 -- | Is this the first line of an explanation rather than a continuation?
 opensAReason :: Text -> Bool

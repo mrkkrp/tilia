@@ -7,6 +7,8 @@ module Tilia.Editor
     Compiled (..),
     compiledSession,
     formatBuffer,
+    Outcome (..),
+    describeFormatError,
   )
 where
 
@@ -14,16 +16,16 @@ import Data.Choice (Choice)
 import Data.Text (Text)
 
 import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
-import Tilia.Format
+import Tilia.Format (Outcome (..), formatFile)
+import Tilia.Format.Error (FormatError (NoProject), describeFormatError)
+import Tilia.Ignore (isIgnoredInProject)
+import Tilia.Session
   ( Compiled (..),
-    FormatError (NoProject),
     Session,
     compiledSession,
     newSession,
     sessionRoot,
   )
-import Tilia.Ignore (isIgnoredInProject)
-import Tilia.Run (Outcome (Unchanged), outcomeOf)
 import Tilia.Terminal.Progress (noProgressReporting)
 
 -- | Create a 'Session' for the project a file belongs to.
@@ -39,7 +41,7 @@ editorSession ::
   -- | Check idempotence.
   Choice "checkIdempotence" ->
   -- | Record how fixities were settled, to be read with
-  -- 'Tilia.Format.fixityNotesOf'.
+  -- 'Tilia.Session.fixityNotesOf'.
   Choice "debugFixity" ->
   IO (Either FormatError Session)
 editorSession
@@ -75,4 +77,4 @@ formatBuffer ::
 formatBuffer session file before =
   isIgnoredInProject (prPath (sessionRoot session)) file >>= \case
     True -> pure Unchanged
-    False -> outcomeOf session file before
+    False -> formatFile session file before

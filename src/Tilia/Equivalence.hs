@@ -5,7 +5,10 @@
 
 -- | Whether formatting changed what a module says.
 module Tilia.Equivalence
-  ( -- * Syntax
+  ( -- * The program
+    programDifference,
+
+    -- * Syntax
     syntaxDifference,
 
     -- * Comments
@@ -17,7 +20,7 @@ import Control.Applicative ((<|>))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Char (isSpace)
-import Data.Choice (pattern Is)
+import Data.Choice (pattern Do, pattern Is)
 import Data.Data
 import Data.Foldable (asum)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
@@ -48,6 +51,7 @@ import GHC.Hs.ImpExp
     isImportDeclQualified,
   )
 import GHC.Hs.Type (HsType (..), LHsContext, LHsSigType)
+import GHC.LanguageExtensions.Type (Extension (Cpp))
 import GHC.Types.Name (Name)
 import GHC.Types.Name.Occurrence (OccName)
 import GHC.Types.SrcLoc (unLoc)
@@ -68,14 +72,156 @@ import Tilia.Comments
     splitTrigger,
     triggerEscaped,
   )
+import Tilia.Cpp
+  ( answeredLeaves,
+    answeredLinearLeaves,
+    correspondingBranches,
+    countLeaves,
+    describeCppError,
+  )
+import Tilia.Cpp.Expansion (changedByCpp, hashLines)
 import Tilia.Imports (normalizeImports, travellingComments)
-import Tilia.Parser (ParsedModule (..), moduleHeaderSpan, writtenInHeader)
-import Tilia.Pragma (Pragma (..), languageNames, pragmaFlags)
+import Tilia.Parser
+  ( ParsedModule (..),
+    describeParseError,
+    moduleHeaderSpan,
+    parseConfiguration,
+    parseModule,
+    writtenInHeader,
+  )
+import Tilia.Pragma (Defaults, Pragma (..), languageNames, pragmaFlags)
 import Tilia.Pragma.Ghc (InForce (..), inForceAfter)
+import Tilia.Session (AstCheck (..))
 import Tilia.Source (Source (..))
+import Tilia.Source.Lines (linesOf)
 import Tilia.Span (Span (..), covers, startPoint)
 import Tilia.Span.Ghc (spanOf, spansOf)
 import Tilia.Utils (tshow)
+
+----------------------------------------------------------------------------
+-- The program
+
+-- | What formatting changed about the program.
+programDifference ::
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | Whether to compare the two, and in which configurations where the
+  -- file uses the preprocessor.
+  AstCheck ->
+  -- | The extensions in force.
+  Set Extension ->
+  -- | The file, for the parser's messages.
+  FilePath ->
+  -- | What was read.
+  Text ->
+  -- | Its tree, where formatting parsed it already.
+  Maybe ParsedModule ->
+  -- | What was printed.
+  Text ->
+  -- | What formatting changed, and the tree of what was printed.
+  (Maybe Text, Maybe ParsedModule)
+programDifference defaults astCheck extensions path before readTree after
+  | NoAstCheck <- astCheck = (Nothing, Nothing)
+  | not readByCpp = case parseModule defaults path after of
+      Left e ->
+        ( Just ("the formatted output does not parse: " <> describeParseError e),
+          Nothing
+        )
+      Right a' -> case readTree
+        <|> whatParsed (parseModule defaults path before) of
+        Nothing -> (Nothing, Just a')
+        Just b' -> (comparing b' a', Just a')
+  | otherwise = (hashLinesDifference before after <|> underCpp, Nothing)
+  where
+    readByCpp = Set.member Cpp extensions && any changedByCpp [before, after]
+    comparing b' a' =
+      syntaxDifference (pmModule b') (pmModule a')
+        <|> commentDifference b' a'
+    whatParsed = either (const Nothing) Just
+    underCpp = case astCheck of
+      NoAstCheck -> Nothing
+      EachCppBranch -> case correspondingBranches before after of
+        Left _ ->
+          Just "the input or output could not be split into configurations"
+        Right pairs -> firstJust [compareBranch b a | (b, a) <- pairs]
+      EachCppConfiguration limit ->
+        case (countLeaves before, countLeaves after) of
+          (Left why, _) -> unsplit "input" why
+          (_, Left why) -> unsplit "output" why
+          (Right went, Right came)
+            | went /= came ->
+                Just
+                  ( "formatting changed how many configurations there are,"
+                      <> " from "
+                      <> tshow went
+                      <> " to "
+                      <> tshow came
+                  )
+            | otherwise -> case (enumerate before, enumerate after) of
+                (Left why, _) -> unsplit "input" why
+                (_, Left why) -> unsplit "output" why
+                (Right b, Right a) -> alongside b a
+            where
+              enumerate
+                | went <= toInteger limit = answeredLeaves
+                | otherwise = answeredLinearLeaves
+    unsplit side why =
+      Just ("the " <> side <> "'s configurations: " <> describeCppError why)
+    alongside went came =
+      firstJust $
+        [ maybe
+            (Just "a configuration of the input the output does not have")
+            (compareBranch (Just b) . Just)
+            (Map.lookup answers output)
+        | (answers, b) <- went
+        ]
+          <> [ Just "a configuration of the output the input does not have"
+             | any ((`Map.notMember` input) . fst) came
+             ]
+      where
+        input = Map.fromList went
+        output = Map.fromList came
+    compareBranch Nothing Nothing = Nothing
+    compareBranch Nothing (Just _) =
+      Just "a configuration no longer aborts preprocessing"
+    compareBranch (Just _) Nothing =
+      Just "a configuration now aborts preprocessing"
+    compareBranch (Just b) (Just a) =
+      ("in one configuration, " <>) <$> difference b a
+    difference b a = case (configuration before b, configuration after a) of
+      (Left e, _) -> unread e
+      (_, Left e) ->
+        Just ("the formatted output does not parse: " <> describeParseError e)
+      (Right b', Right a') -> comparing b' a'
+    configuration whole t =
+      parseConfiguration
+        defaults
+        path
+        (linesOf whole)
+        (Do #macrosExpanded)
+        t
+    unread e = case astCheck of
+      EachCppConfiguration _ ->
+        Just ("the input does not parse: " <> describeParseError e)
+      _ -> Nothing
+    firstJust = foldr (<|>) Nothing
+
+-- | How formatting changed the lines whose first character is a hash, which
+-- cpp acts on or GHC reads past, if it did.
+hashLinesDifference ::
+  -- | What was read.
+  Text ->
+  -- | What was printed.
+  Text ->
+  Maybe Text
+hashLinesDifference before after = go (hashLines before) (hashLines after)
+  where
+    go (b : bs) (a : as)
+      | b == a = go bs as
+      | otherwise = Just ("the line `" <> b <> "` became `" <> a <> "`")
+    go (b : _) [] = Just ("lost the line `" <> b <> "`")
+    go [] (a : _) = Just ("gained the line `" <> a <> "`")
+    go [] [] = Nothing
 
 ----------------------------------------------------------------------------
 -- Syntax
