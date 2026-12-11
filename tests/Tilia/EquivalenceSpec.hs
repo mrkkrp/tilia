@@ -45,6 +45,10 @@ spec = do
       "module M where\nf :: (Show a) => a -> a\nf x = x\n"
         `saysTheSameAs` "module M where\nf :: Show a => a -> a\nf x = x\n"
 
+    it "sees past the brackets around one constraint in an expression" $
+      "{-# LANGUAGE RequiredTypeArguments #-}\nmodule M where\nx = f ((Show a) => a)\n"
+        `saysTheSameAs` "{-# LANGUAGE RequiredTypeArguments #-}\nmodule M where\nx = f (Show a => a)\n"
+
     it "sees past a documentation comment set differently" $
       "module M where\n\n-- | Says something.\nf :: Int\nf = 1\n"
         `saysTheSameAs` "module M where\n\n-- |    Says   something.\nf :: Int\nf = 1\n"
@@ -60,6 +64,25 @@ spec = do
     it "sees past comments, which are not the tree's business" $
       "module M where\n\n-- a remark\nf :: Int\nf = 1\n"
         `saysTheSameAs` "module M where\n\nf :: Int\nf = 1\n"
+
+    it "sees past a module's documentation comment that says nothing" $
+      "-- | \nmodule M where\n" `saysTheSameAs` "module M where\n"
+
+    it "sees past an export list's documentation comment that says nothing" $
+      "module M\n  ( -- | \n    f,\n  )\nwhere\nf = 1\n"
+        `saysTheSameAs` "module M\n  ( f,\n  )\nwhere\nf = 1\n"
+
+    it "sees past a star written as ★" $
+      "{-# LANGUAGE UnicodeSyntax #-}\nmodule M where\ntype K = ★\n"
+        `saysTheSameAs` "{-# LANGUAGE UnicodeSyntax #-}\nmodule M where\ntype K = *\n"
+
+    it "sees past a linear arrow written as ⊸" $
+      "{-# LANGUAGE LinearTypes, UnicodeSyntax #-}\nmodule M where\nf :: a ⊸ a\nf x = x\n"
+        `saysTheSameAs` "{-# LANGUAGE LinearTypes, UnicodeSyntax #-}\nmodule M where\nf :: a %1 -> a\nf x = x\n"
+
+    it "sees past the spaces inside a pragma" $
+      "module M where\nf = 1\n{-#   INLINE f #-}\n"
+        `saysTheSameAs` "module M where\nf = 1\n{-# INLINE f #-}\n"
 
   describe "what it must not let through" $ do
     it "catches a changed literal" $
@@ -101,6 +124,14 @@ spec = do
     it "catches a documentation comment losing a word" $
       "module M where\n\n-- | Says something.\nf :: Int\nf = 1\n"
         `saysSomethingElseThan` "module M where\n\n-- | Says.\nf :: Int\nf = 1\n"
+
+    it "catches a module's documentation comment going missing" $
+      "-- | About M.\nmodule M where\n"
+        `saysSomethingElseThan` "module M where\n"
+
+    it "catches a named chunk of documentation renamed" $
+      "module M where\n\n-- $a\n-- Text.\n\nf = 1\n"
+        `saysSomethingElseThan` "module M where\n\n-- $b\n-- Text.\n\nf = 1\n"
 
     it "says where the difference is, not merely that there is one" $
       case syntaxDifference
@@ -175,6 +206,20 @@ spec = do
     it "does not mind a comment under the module line going with the code after it" $
       "module M (f) where -- a remark\n-- about f\nf = 1\n"
         `keepsTheCommentsOf` "module M (f) where -- a remark\n\n-- about f\nf = 1\n"
+
+    it "does not mind a remark moving below the comments under it" $
+      "module M where\n\nf = 1 -- a\n-- b\ng = 2\n"
+        `keepsTheCommentsOf` "module M where\n\nf = 1\n-- b\n-- a\ng = 2\n"
+
+    it "notices two comments on lines of their own trading places" $
+      differsBecause
+        "module M where\n\n-- a\n-- b\nf = 1\n"
+        "module M where\n\n-- b\n-- a\nf = 1\n"
+        "`-- a` became `-- b`"
+
+    it "reads a Haddock of nothing but spaces as the comments it prints as" $
+      "module M where\n\n-- | \n--\nf :: Int\nf = 1\n"
+        `keepsTheCommentsOf` "module M where\n\n-- \\|\n--\nf :: Int\nf = 1\n"
 
   describe "what the header puts in force" $ do
     it "does not mind language pragmas sorted where that changes nothing" $
@@ -260,6 +305,7 @@ saysSomethingElseThan :: Text -> Text -> Expectation
 saysSomethingElseThan went came =
   syntaxDifference (treeOf went) (treeOf came) `shouldSatisfy` isJust
 
+-- | Two modules whose comments a formatter could turn one into the other.
 keepsTheCommentsOf :: Text -> Text -> Expectation
 keepsTheCommentsOf went came = difference went came `shouldBe` Nothing
 
@@ -269,6 +315,7 @@ differsBecause went came reason = case difference went came of
   Nothing -> expectationFailure "saw no difference"
   Just why -> why `shouldSatisfy` T.isInfixOf reason
 
+-- | Two modules whose comments no formatter may turn one into the other.
 losesTheCommentsOf :: Text -> Text -> Expectation
 losesTheCommentsOf went came =
   difference went came `shouldSatisfy` isJust
@@ -277,5 +324,6 @@ losesTheCommentsOf went came =
 difference :: Text -> Text -> Maybe Text
 difference went came = commentDifference (parsed went) (parsed came)
 
+-- | The syntax tree of a module.
 treeOf :: Text -> HsModule GhcPs
 treeOf = pmModule . parsed
