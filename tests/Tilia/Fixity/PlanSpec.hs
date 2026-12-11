@@ -65,8 +65,7 @@ import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils
-  ( installedPlanned,
-    parsed,
+  ( parsed,
     routedResolver,
     unreadOnly,
     withEnvironment,
@@ -2687,3 +2686,14 @@ writeTarball path entries =
       Left why -> error why
       Right tarPath ->
         pure (Tar.fileEntry tarPath (BL.fromStrict (T.encodeUtf8 text)))
+
+-- | Every package the compiler can see as a package of a plan, but for
+-- those named.
+installedPlanned :: [Text] -> IO [PlanPackage]
+installedPlanned others = do
+  installed <- installedPackages <$> readInstalledPackages
+  pure
+    [ PlanPackage (ipName i) (ipVersion i) PreExisting mempty
+    | i <- installed,
+      ipName i `notElem` others
+    ]

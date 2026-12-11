@@ -2,9 +2,9 @@
 
 -- | Running the suite, or the share of it a run is for.
 --
--- On CI all tests are divided in two classes: those that exercise something
--- about the compiler and those that do not. The first group is run on every
--- compiler\/shard, the second group is split up between compilers\/shards.
+-- CI runs one share on each compiler it supports. The tests that exercise
+-- something about the compiler run in every share, and the rest are split
+-- between the shares.
 --
 -- Set @TILIA_SHARD@ to @i/n@ — @1/3@, @2/3@, @3/3@ — to take the @i@th
 -- share of @n@. Unset, which is what @cabal test@ gives you, runs
@@ -19,6 +19,7 @@ import Text.Read (readMaybe)
 import Spec qualified
 import Tilia.TestUtils (fingerprint)
 
+-- | Run the suite, or the share of it @TILIA_SHARD@ asks for.
 main :: IO ()
 main =
   shardFrom <$> lookupEnv "TILIA_SHARD" >>= \case
@@ -30,7 +31,8 @@ main =
 
 -- | Which share of the suite a run is for.
 data Shard
-  = Everything
+  = -- | The whole suite.
+    Everything
   | -- | The @i@th share of @n@, counting from one.
     Share Int Int
 
@@ -70,8 +72,10 @@ leansOnCompiler (groups, _) = case groups of
 -- it solved, and could therefore fail on one compiler and pass on another.
 compilerBound :: [String]
 compilerBound =
-  [ "Tilia.Fixity.Dependencies",
+  [ "Tilia.Editor",
+    "Tilia.Fixity.Dependencies",
     "Tilia.Fixity.Plan",
     "Tilia.Interface",
-    "Tilia.PackageDb"
+    "Tilia.PackageDb",
+    "Tilia.Session"
   ]
