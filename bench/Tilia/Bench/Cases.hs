@@ -28,13 +28,14 @@ import Data.Text.Encoding (decodeUtf8')
 import Data.Traversable (for)
 
 import Tilia.Corpus (Example (..))
+import Tilia.Corpus.Session (defaultsFor, exampleSession)
 import Tilia.Cpp (usesCpp)
 import Tilia.Equivalence (programDifference)
+import Tilia.Format (formatSource)
 import Tilia.Parser (parseModule)
-import Tilia.Pragma (Defaults)
+import Tilia.Pragma (Defaults, effectiveExtensions)
 import Tilia.Session (AstCheck (..))
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
-import Tilia.TestConfig (defaultsFor, effectiveExtensionsFor, formatExample)
 
 -- | What part of a run a benchmark measures.
 data Stage
@@ -267,7 +268,9 @@ subjectOf settings package ownModules isChecked name source =
       subjectSource = source,
       subjectFormat =
         fmap (either (const Nothing) Just)
-          . formatExample (Don't #check) settings package ownModules path,
+          . formatSource
+            (exampleSession (Don't #check) settings package ownModules)
+            path,
       subjectCheck =
         if isChecked
           then
@@ -286,7 +289,7 @@ subjectOf settings package ownModules isChecked name source =
   where
     path = T.unpack name
     defaults = defaultsFor package
-    extensions = effectiveExtensionsFor package source
+    extensions = effectiveExtensions defaults source
     cpp = usesCpp extensions source
     tree
       | isTrue cpp = Nothing

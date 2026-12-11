@@ -4,39 +4,48 @@
 
 -- | Helpers several specs share.
 module Tilia.TestUtils
-  ( withEnvironment,
+  ( -- * The environment
+    withEnvironment,
     withStreams,
+    underAsciiLocale,
+    switchedOn,
+
+    -- * Files
     withFiles,
     withBytes,
-    withIndex,
-    described,
-    cabalHeader,
-    recording,
-    indexArchive,
+    haskellFilesIn,
+
+    -- * Projects and packages
     withOpsProject,
-    installedPlanned,
-    switchedOn,
-    underAsciiLocale,
+    cabalHeader,
+    withIndex,
+    indexArchive,
+    recording,
+
+    -- * Settings
     settingsToTest,
     withEachSettings,
     indentedBy,
+
+    -- * Parsing
     ghc2021Defaults,
-    decline,
-    failure,
     parsed,
     parses,
     commentsIn,
-    haskellFilesIn,
+
+    -- * Fixities and interfaces
     unreadOnly,
     inBothNamespaces,
+    routedResolver,
     shownHeader,
     inM,
-    fingerprint,
-    routedResolver,
 
-    -- * Configurations, enumerated
-    leaves,
-    linearLeaves,
+    -- * Outcomes
+    decline,
+    failure,
+
+    -- * Sampling
+    fingerprint,
   )
 where
 
@@ -59,7 +68,6 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Data.Word (Word64)
-import Distribution.PackageDescription (GenericPackageDescription)
 import GHC.Driver.Session qualified as GHC
 import GHC.IO.Encoding (getLocaleEncoding, setLocaleEncoding)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
@@ -76,22 +84,10 @@ import System.IO (Handle, hClose, mkTextEncoding, stderr, stdout)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, runIO)
 
-import Tilia.Cabal.Package
-  ( describePackageProblem,
-    newPackageReader,
-    parsePackageDescription,
-    sourceExtensions,
-  )
+import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
 import Tilia.Cabal.PackageCache (indexArchiveFile)
-import Tilia.Cabal.Plan
-  ( BuildPlan,
-    PackageSource (PreExisting),
-    PlanPackage (..),
-    plannedCompiler,
-    plannedFlags,
-  )
+import Tilia.Cabal.Plan (BuildPlan, plannedCompiler, plannedFlags)
 import Tilia.Comments (Comment)
-import Tilia.Cpp.Directives (CppError, answeredLeaves, answeredLinearLeaves)
 import Tilia.Fixity
   ( Fixities,
     Fixity,
@@ -103,11 +99,6 @@ import Tilia.Fixity.Plan (Resolver, Route, newResolverVia)
 import Tilia.Format (Outcome (..))
 import Tilia.Format.Error (FormatError (..))
 import Tilia.Interface (InterfaceName (..))
-import Tilia.PackageDb
-  ( Installed (..),
-    InstalledPackage (..),
-    readInstalledPackages,
-  )
 import Tilia.Parser
   ( ParsedModule (..),
     describeParseError,
@@ -123,6 +114,9 @@ import Tilia.Settings
 import Tilia.Source (Source (..))
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit)
 import Tilia.Utils (withFallback, writeUtf8File)
+
+----------------------------------------------------------------------------
+-- The environment
 
 -- | Run something with the given variables set, to empty values too, and the
 -- environment as it was afterwards however it turns out.
@@ -158,6 +152,23 @@ withStreams out err act =
     )
     (const (hDuplicateTo out stdout >> hDuplicateTo err stderr >> act))
 
+-- | Run something with files opened in ASCII, as under @LANG=C@, and the
+-- locale's encoding as it was afterwards however it turns out.
+underAsciiLocale :: IO a -> IO a
+underAsciiLocale act = do
+  ascii <- mkTextEncoding "ASCII"
+  bracket getLocaleEncoding setLocaleEncoding $ \_ ->
+    setLocaleEncoding ascii >> act
+
+-- | Is an environment variable set to anything but empty, @0@, @no@ or
+-- @false@?
+switchedOn :: String -> IO Bool
+switchedOn name =
+  maybe False (`notElem` ["", "0", "no", "false"]) <$> lookupEnv name
+
+----------------------------------------------------------------------------
+-- Files
+
 -- | Run something on a new temporary directory, by its canonical path,
 -- holding these files at their paths in it.
 withFiles :: [(FilePath, Text)] -> (FilePath -> IO a) -> IO a
@@ -178,49 +189,18 @@ withBytes contents act =
     BS.writeFile path contents
     act path
 
--- | What a @.cabal@ file holding the fields given describes, for a package
--- @t@ at version 0.
-described :: Text -> GenericPackageDescription
-described fields =
-  either (error . T.unpack . describePackageProblem) id $
-    parsePackageDescription "t.cabal" (T.encodeUtf8 (cabalHeader <> fields))
+-- | Every file of Haskell source at or under a path, in order.
+haskellFilesIn :: FilePath -> IO [FilePath]
+haskellFilesIn path = do
+  isDir <- doesDirectoryExist path
+  if not isDir
+    then pure [path | any (`isSuffixOf` path) sourceExtensions]
+    else do
+      entries <- sort <$> withFallback [] (listDirectory path)
+      concat <$> traverse (haskellFilesIn . (path </>)) entries
 
--- | The fields a @.cabal@ file needs before its components, for a package
--- @t@ at version 0.
-cabalHeader :: Text
-cabalHeader = "cabal-version: 2.4\nname: t\nversion: 0\n"
-
--- | Run something on a repository's directory holding an index of the files
--- given, in the order given, with no table of its entries beside it.
-withIndex :: [(FilePath, Text)] -> (FilePath -> IO a) -> IO a
-withIndex files act =
-  withSystemTempDirectory "tilia-index" $ \repo -> do
-    BL.writeFile (repo </> indexArchiveFile) (indexArchive files)
-    act repo
-
--- | Callbacks that remember what they are told, and what they have been told
--- so far.
-recording ::
-  IO (ProgressCallbacks, IO [Either (WorkUnit, Maybe Int) (Int, Text)])
-recording = do
-  said <- newIORef []
-  pure
-    ( ProgressCallbacks
-        { progressInit = \unit total -> modifyIORef said (Left (unit, total) :),
-          progressUpdate = \n what -> modifyIORef said (Right (n, what) :)
-        },
-      reverse <$> readIORef said
-    )
-
--- | An uncompressed archive of the files given, in the order given, as an
--- index is kept.
-indexArchive :: [(FilePath, Text)] -> BL.ByteString
-indexArchive files =
-  Tar.write
-    [ Tar.fileEntry path (BL.fromStrict (T.encodeUtf8 text))
-    | (written, text) <- files,
-      Right path <- [Tar.toTarPath False written]
-    ]
+----------------------------------------------------------------------------
+-- Projects and packages
 
 -- | Run something on a project of one package, @fake@, depending on
 -- @base@, whose module @Ops@ declares @infixl 6 <+>@.
@@ -264,30 +244,45 @@ withOpsProject files act =
           "(<+>) = const"
         ]
 
--- | Every package the compiler can see as a package of a plan, but for
--- those named.
-installedPlanned :: [Text] -> IO [PlanPackage]
-installedPlanned others = do
-  installed <- installedPackages <$> readInstalledPackages
-  pure
-    [ PlanPackage (ipName i) (ipVersion i) PreExisting mempty
-    | i <- installed,
-      ipName i `notElem` others
+-- | The fields a @.cabal@ file needs before its components, for a package
+-- @t@ at version 0.
+cabalHeader :: Text
+cabalHeader = "cabal-version: 2.4\nname: t\nversion: 0\n"
+
+-- | Run something on a repository's directory holding an index of the files
+-- given, in the order given, with no table of its entries beside it.
+withIndex :: [(FilePath, Text)] -> (FilePath -> IO a) -> IO a
+withIndex files act =
+  withSystemTempDirectory "tilia-index" $ \repo -> do
+    BL.writeFile (repo </> indexArchiveFile) (indexArchive files)
+    act repo
+
+-- | An uncompressed archive of the files given, in the order given, as an
+-- index is kept.
+indexArchive :: [(FilePath, Text)] -> BL.ByteString
+indexArchive files =
+  Tar.write
+    [ Tar.fileEntry path (BL.fromStrict (T.encodeUtf8 text))
+    | (written, text) <- files,
+      Right path <- [Tar.toTarPath False written]
     ]
 
--- | Is an environment variable set to anything but empty, @0@, @no@ or
--- @false@?
-switchedOn :: String -> IO Bool
-switchedOn name =
-  maybe False (`notElem` ["", "0", "no", "false"]) <$> lookupEnv name
+-- | Callbacks that remember what they are told, and what they have been told
+-- so far.
+recording ::
+  IO (ProgressCallbacks, IO [Either (WorkUnit, Maybe Int) (Int, Text)])
+recording = do
+  said <- newIORef []
+  pure
+    ( ProgressCallbacks
+        { progressInit = \unit total -> modifyIORef said (Left (unit, total) :),
+          progressUpdate = \n what -> modifyIORef said (Right (n, what) :)
+        },
+      reverse <$> readIORef said
+    )
 
--- | Run something with files opened in ASCII, as under @LANG=C@, and the
--- locale's encoding as it was afterwards however it turns out.
-underAsciiLocale :: IO a -> IO a
-underAsciiLocale act = do
-  ascii <- mkTextEncoding "ASCII"
-  bracket getLocaleEncoding setLocaleEncoding $ \_ ->
-    setLocaleEncoding ascii >> act
+----------------------------------------------------------------------------
+-- Settings
 
 -- | Is the suite to try every combination of the settings, as
 -- @TILIA_ORTHOGONALITY@ asks?
@@ -335,17 +330,12 @@ indentedBy ::
 indentedBy settings n =
   T.replicate (n * indentationColumns (settingsIndentation settings)) " "
 
+----------------------------------------------------------------------------
+-- Parsing
+
 -- | What to parse a module of no package with: GHC2021.
 ghc2021Defaults :: Defaults
 ghc2021Defaults = defaultsOf False (editionExtensions (Just GHC.GHC2021)) []
-
--- | A file we would not touch.
-decline :: Outcome
-decline = Declined (PositionPragmas "A.hs")
-
--- | A file we could not format.
-failure :: Outcome
-failure = Failed (Unreadable "A.hs" "gone")
 
 -- | Parse a module, or stop the test saying why it does not parse.
 parsed :: Text -> ParsedModule
@@ -353,23 +343,16 @@ parsed source = case parseModule ghc2021Defaults "M.hs" source of
   Left problem -> error (T.unpack (describeParseError problem))
   Right m -> m
 
--- | Does a module parse, with what its own pragmas turn on?
+-- | Does a module parse under GHC2021 and what its own pragmas turn on?
 parses :: Text -> Bool
 parses = isRight . parseModule ghc2021Defaults "M.hs"
-
--- | Every file of Haskell source at or under a path, in order.
-haskellFilesIn :: FilePath -> IO [FilePath]
-haskellFilesIn path = do
-  isDir <- doesDirectoryExist path
-  if not isDir
-    then pure [path | any (`isSuffixOf` path) sourceExtensions]
-    else do
-      entries <- sort <$> withFallback [] (listDirectory path)
-      concat <$> traverse (haskellFilesIn . (path </>)) entries
 
 -- | Every comment in a module.
 commentsIn :: Text -> [Comment]
 commentsIn = sourceComments . pmSource . parsed
+
+----------------------------------------------------------------------------
+-- Fixities and interfaces
 
 -- | The one import blamed for an operator, unread on its own account and so
 -- with nothing below it.
@@ -385,6 +368,14 @@ inBothNamespaces declared =
       namespace <- [InTypes, InTerms]
     ]
 
+-- | A 'Resolver' that reads modules by the routes given and remembers what
+-- it reads.
+routedResolver :: [Route] -> BuildPlan -> IO Resolver
+routedResolver routes plan = do
+  packageReader <-
+    newPackageReader (plannedCompiler plan) (plannedFlags plan) []
+  newResolverVia (Do #useCache) routes packageReader "." plan
+
 -- | The line @ghc --show-iface@ begins its account of a module's interface
 -- with.
 shownHeader :: Text -> Text
@@ -394,25 +385,23 @@ shownHeader modName = "interface " <> modName <> " 9067\n"
 inM :: Namespace -> Text -> InterfaceName
 inM namespace = InterfaceName "M" namespace . OpName
 
+----------------------------------------------------------------------------
+-- Outcomes
+
+-- | A file we would not touch.
+decline :: Outcome
+decline = Declined (PositionPragmas "A.hs")
+
+-- | A file we could not format.
+failure :: Outcome
+failure = Failed (Unreadable "A.hs" "gone")
+
+----------------------------------------------------------------------------
+-- Sampling
+
 -- | FNV-1a, a hash of a string that is the same on every machine and every
 -- run.
 fingerprint :: String -> Word64
 fingerprint = foldl' step 14695981039346656037
   where
     step h c = (h `xor` fromIntegral (ord c)) * 1099511628211
-
--- | A 'Resolver' that reads modules by the routes given and remembers what
--- it reads.
-routedResolver :: [Route] -> BuildPlan -> IO Resolver
-routedResolver routes plan = do
-  packageReader <-
-    newPackageReader (plannedCompiler plan) (plannedFlags plan) []
-  newResolverVia (Do #useCache) routes packageReader "." plan
-
--- | Every configuration of a module, with every conditional resolved.
-leaves :: Text -> Either CppError [Text]
-leaves = fmap (fmap snd) . answeredLeaves
-
--- | The configurations reached by varying one conditional at a time.
-linearLeaves :: Text -> Either CppError [Text]
-linearLeaves = fmap (fmap snd) . answeredLinearLeaves

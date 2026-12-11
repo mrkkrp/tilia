@@ -22,10 +22,11 @@ import Test.QuickCheck
 import Text.Read (readMaybe)
 
 import Tilia.Corpus (Example (..), answerFile, obtain, vendoredExamples)
+import Tilia.Corpus.Session (exampleSession)
+import Tilia.Format (formatSource)
 import Tilia.Format.Error (describeFormatError, formattingFailed)
 import Tilia.Settings (Settings (..), alternativeSettings, defaultSettings)
 import Tilia.Terminal.Palette (Coloration (Plain))
-import Tilia.TestConfig (formatExample)
 import Tilia.TestUtils (haskellFilesIn, switchedOn, withEachSettings)
 import Tilia.Utils (readUtf8File, writeUtf8File)
 
@@ -42,11 +43,13 @@ spec = do
           it (takeFileName input <> " at " <> show limit <> named) $ do
             let reference = answerFile (mark <> show limit) input
             Just source <- readUtf8File input
-            formatExample
-              (Do #check)
-              settings{settingsColumnLimit = limit}
-              Nothing
-              Map.empty
+            formatSource
+              ( exampleSession
+                  (Do #check)
+                  settings{settingsColumnLimit = limit}
+                  Nothing
+                  Map.empty
+              )
               (takeFileName input)
               source
               >>= \case
@@ -72,11 +75,13 @@ spec = do
       for_ modules $ \(path, source) ->
         it path . forAll (choose (1, widest source)) $ \limit ->
           ioProperty $
-            formatExample
-              (Do #check)
-              settings{settingsColumnLimit = limit}
-              Nothing
-              Map.empty
+            formatSource
+              ( exampleSession
+                  (Do #check)
+                  settings{settingsColumnLimit = limit}
+                  Nothing
+                  Map.empty
+              )
               (takeFileName path)
               source
               <&> \case

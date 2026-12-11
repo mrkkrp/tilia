@@ -19,6 +19,8 @@ import Data.ByteString qualified as BS
 import Data.Choice (pattern Is)
 import Data.Foldable (for_)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe)
+import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -26,6 +28,7 @@ import Data.Text.Encoding qualified as T
 import GHC.Hs (HsModule)
 import GHC.Hs.Extension (GhcPs)
 import System.Directory (canonicalizePath, doesFileExist)
+import System.FilePath (takeDirectory)
 import Test.Hspec
 
 import Tilia.BootFixities (bootFixities)
@@ -44,7 +47,6 @@ import Tilia.Parser.AstNodes (collectAstNodes)
 import Tilia.TestUtils (ghc2021Defaults, haskellFilesIn, routedResolver)
 import Tilia.WithProjectPlan
   ( Dependency (..),
-    compilerShipped,
     dependenciesOf,
     testsFor,
     withProjectPlan,
@@ -65,7 +67,7 @@ withPlan plan = do
   let isShippedModule m = Map.member m bootFixities
   dependencies <- runIO (dependenciesOf (not . isShippedModule) plan installed)
   preloaded <- runIO (dependenciesOf isShippedModule plan installed)
-  shippedPackages <- runIO compilerShipped
+  let shippedPackages = shippedIn installed
   let modules = concatMap depModules dependencies
       readFromSourcePackages =
         Set.fromList (fmap depPackage dependencies)
@@ -328,3 +330,21 @@ unsettledIn resolver (path, hsModule) = do
     | ((qualifier, op), why) <-
         unknownOperators scope (pure (collectAstNodes hsModule))
     ]
+
+-- | The packages that came with the compiler rather than from a release of
+-- their own, by the directory they are installed beside @ghc@ in.
+shippedIn :: Installed -> Set Text
+shippedIn installed = case compilerDir of
+  Nothing -> Set.empty
+  Just dir ->
+    Set.fromList
+      [ipName p | p <- installedPackages installed, beside p == Just dir]
+  where
+    beside p = takeDirectory <$> listToMaybe (ipImportDirs p)
+    compilerDir =
+      listToMaybe
+        [ dir
+        | p <- installedPackages installed,
+          ipName p == "ghc",
+          Just dir <- [beside p]
+        ]

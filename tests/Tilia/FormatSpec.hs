@@ -19,6 +19,7 @@ import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import Tilia.Cabal.Package (PackageProblem (..))
+import Tilia.Corpus.Session (exampleSession)
 import Tilia.Format
 import Tilia.Format.Error
   ( FormatError (..),
@@ -28,7 +29,6 @@ import Tilia.Format.Error
 import Tilia.Session (Session)
 import Tilia.Settings (defaultSettings)
 import Tilia.Terminal.Palette (Coloration (..))
-import Tilia.TestConfig (exampleSession)
 import Tilia.TestUtils (decline, failure, withBytes, withFiles)
 
 spec :: Spec

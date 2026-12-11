@@ -38,13 +38,7 @@ import Tilia.Session (AstCheck (..))
 import Tilia.Settings (Settings, defaultSettings)
 import Tilia.Source.Lines (directiveOnLine)
 import Tilia.Span (Span, mkSpan)
-import Tilia.TestUtils
-  ( ghc2021Defaults,
-    leaves,
-    linearLeaves,
-    parses,
-    withEachSettings,
-  )
+import Tilia.TestUtils (ghc2021Defaults, parses, withEachSettings)
 
 -- | Format a module which uses the C preprocessor, configured with nothing
 -- but the settings.
@@ -1296,3 +1290,11 @@ aloneOn source = fmap fst (macroLines (definedMacros source) source)
 -- | Where the arguments of the macros a module uses were written.
 pastedIn :: Text -> [Span]
 pastedIn source = macroArguments (definedMacros source) source
+
+-- | Every configuration of a module, with every conditional resolved.
+leaves :: Text -> Either CppError [Text]
+leaves = fmap (fmap snd) . answeredLeaves
+
+-- | The configurations reached by varying one conditional at a time.
+linearLeaves :: Text -> Either CppError [Text]
+linearLeaves = fmap (fmap snd) . answeredLinearLeaves

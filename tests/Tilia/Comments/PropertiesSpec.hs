@@ -32,10 +32,11 @@ import Tilia.Corpus
     obtain,
     vendoredExamples,
   )
+import Tilia.Corpus.Session (exampleSession)
+import Tilia.Format (formatSource)
 import Tilia.Format.Error (describeFormatError, formattingFailed)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Terminal.Palette (Coloration (Plain))
-import Tilia.TestConfig (formatExample)
 import Tilia.TestUtils (ghc2021Defaults, withEachSettings)
 import Tilia.Utils (readUtf8File, tshow)
 
@@ -50,11 +51,8 @@ spec = do
         it path . forAllShrink (placesAmong places) shrinkPlaces $ \chosen ->
           let written = commented chosen source
            in ioProperty $
-                formatExample
-                  (Do #check)
-                  settings
-                  Nothing
-                  Map.empty
+                formatSource
+                  (exampleSession (Do #check) settings Nothing Map.empty)
                   (takeFileName path)
                   written
                   <&> \case
