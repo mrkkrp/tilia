@@ -34,11 +34,11 @@ import Tilia.Corpus
 import Tilia.Corpus.Manifest
 import Tilia.Cpp (countLeaves, describeCppError, usesCpp)
 import Tilia.Diff qualified as Diff
-import Tilia.Format
+import Tilia.Format.Error
   ( FormatError (..),
+    declines,
     describeFormatError,
     formatErrorExitCode,
-    refused,
   )
 import Tilia.Parser (ParseError (..))
 import Tilia.Pragma (Defaults)
@@ -142,7 +142,7 @@ againstLists listed run examples = do
       let name = exampleName example
       case verdict
         (Set.member name unreadable)
-        (Map.lookup name declines)
+        (Map.lookup name declined)
         result of
         Passes -> pure ()
         Fails why -> expectationFailure (T.unpack why)
@@ -153,8 +153,8 @@ againstLists listed run examples = do
       "the corpus lists examples it does not have: " <> unwords gone
   where
     unreadable = Set.fromList (expectUnreadable listed)
-    declines = Map.fromList (expectDeclined listed)
-    listedNames = expectUnreadable listed <> Map.keys declines
+    declined = Map.fromList (expectDeclined listed)
+    listedNames = expectUnreadable listed <> Map.keys declined
     had = Set.fromList (fmap exampleName examples)
 
 -- | A corpus checked against a generated record of what it does.
@@ -342,12 +342,12 @@ verdict ::
 verdict True _ (Result outcome _ _ _)
   | outcome `elem` [DoesNotParse, NotUtf8] = Passes
   | otherwise = Fails "the corpus says this cannot be read, and it was read"
-verdict False declines result@(Result outcome why _ _) = case outcome of
+verdict False declinedWith result@(Result outcome why _ _) = case outcome of
   Broken -> Fails why
   NotUtf8 -> Fails (unlisted "is not UTF-8")
   DoesNotParse -> Fails (unlisted ("does not parse, at " <> why))
   Declined
-    | Just expected <- declines,
+    | Just expected <- declinedWith,
       resultExitCode result /= Just expected ->
         Fails
           ( "the corpus says this is declined with exit code "
@@ -357,15 +357,15 @@ verdict False declines result@(Result outcome why _ _) = case outcome of
               <> ": "
               <> why
           )
-    | Just _ <- declines -> Passes
+    | Just _ <- declinedWith -> Passes
     | otherwise ->
         Fails
           "the formatter declined this, and the corpus does not say it should"
   PartlyChecked
-    | Just _ <- declines -> Fails wasNotDeclined
+    | Just _ <- declinedWith -> Fails wasNotDeclined
     | otherwise -> Reserved why
   Formatted
-    | Just _ <- declines -> Fails wasNotDeclined
+    | Just _ <- declinedWith -> Fails wasNotDeclined
     | otherwise -> Passes
   where
     wasNotDeclined = "the corpus says this should be declined, and it was not"
@@ -593,13 +593,13 @@ guarded run =
         `seq` r
     firstLine = T.strip . T.takeWhile (/= '\n')
 
--- | What a refusal or a failure to format an example comes to.
+-- | What a decline or a failure to format an example comes to.
 gaveUp :: FormatError -> Result
 gaveUp e = case e of
   NotParsed problem -> given DoesNotParse (parseProblem problem)
   CppUnsupported _ why -> given Declined (describeCppError why)
   _
-    | refused e -> given Declined (describeFormatError Plain e)
+    | declines e -> given Declined (describeFormatError Plain e)
     | otherwise -> given Broken (describeFormatError Plain e)
   where
     given outcome why =

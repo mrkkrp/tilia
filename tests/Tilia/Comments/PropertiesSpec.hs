@@ -32,7 +32,7 @@ import Tilia.Corpus
     obtain,
     vendoredExamples,
   )
-import Tilia.Format (describeFormatError, formattingFailed)
+import Tilia.Format.Error (describeFormatError, formattingFailed)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Terminal.Palette (Coloration (Plain))
 import Tilia.TestConfig (formatExample)

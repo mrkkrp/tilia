@@ -4,6 +4,7 @@
 -- | How every corpus example is formatted.
 module Tilia.TestConfig
   ( formatExample,
+    exampleSession,
     configurationsToCheck,
     defaultsFor,
     effectiveExtensionsFor,
@@ -33,18 +34,19 @@ import Tilia.Fixity
     OpName (..),
   )
 import Tilia.Fixity.Plan (Resolver (..))
-import Tilia.Format (AstCheck (..), FormatError, Session (..), formatSource)
+import Tilia.Format (formatSource)
+import Tilia.Format.Error (FormatError)
 import Tilia.Pragma
   ( Defaults,
     defaultsOf,
     editionExtensions,
     effectiveExtensions,
   )
+import Tilia.Session (AstCheck (..), Session (..))
 import Tilia.Settings (Settings)
 import Tilia.TestUtils (inBothNamespaces)
 
--- | Format a corpus example with 'formatSource', in a project where only
--- the boot packages can be read.
+-- | Format a corpus example with 'formatSource' in its 'exampleSession'.
 formatExample ::
   -- | Whether to check idempotence and the AST, in every configuration.
   Choice "check" ->
@@ -61,23 +63,38 @@ formatExample ::
   Text ->
   IO (Either FormatError Text)
 formatExample checking settings package ownModules =
-  formatSource
-    Session
-      { sessionRoot = ProjectRoot "." ProjectFile,
-        sessionOwnModules = ownModules,
-        sessionSettings = settings,
-        sessionResolver =
-          Resolver $ \_ (_, name) ->
-            pure mempty{establishedFixities = exportsOf name},
-        sessionMacros = mempty,
-        sessionPackage = \_ -> pure (Right (defaultsFor package)),
-        sessionCheckAst =
-          if isTrue checking
-            then EachCppConfiguration configurationsToCheck
-            else NoAstCheck,
-        sessionCheckIdempotence = fromBool (isTrue checking),
-        sessionFixityNotes = Nothing
-      }
+  formatSource (exampleSession checking settings package ownModules)
+
+-- | The session a corpus example is formatted in, in a project where only
+-- the boot packages can be read.
+exampleSession ::
+  -- | Whether to check idempotence and the AST, in every configuration.
+  Choice "check" ->
+  -- | What the project sets.
+  Settings ->
+  -- | What the package around it puts in force, if it is a module of one.
+  Maybe Defaults ->
+  -- | The modules the package around it declares, each with the package's
+  -- name.
+  Map Text (Set Text) ->
+  Session
+exampleSession checking settings package ownModules =
+  Session
+    { sessionRoot = ProjectRoot "." ProjectFile,
+      sessionOwnModules = ownModules,
+      sessionSettings = settings,
+      sessionResolver =
+        Resolver $ \_ (_, name) ->
+          pure mempty{establishedFixities = exportsOf name},
+      sessionMacros = mempty,
+      sessionPackage = \_ -> pure (Right (defaultsFor package)),
+      sessionCheckAst =
+        if isTrue checking
+          then EachCppConfiguration configurationsToCheck
+          else NoAstCheck,
+      sessionCheckIdempotence = fromBool (isTrue checking),
+      sessionFixityNotes = Nothing
+    }
 
 -- | How many configurations one example gets compared over.
 configurationsToCheck :: Int
