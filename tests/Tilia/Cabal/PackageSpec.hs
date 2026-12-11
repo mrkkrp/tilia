@@ -12,8 +12,12 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as T
 import Data.Time.Clock (addUTCTime)
-import Distribution.PackageDescription (mkFlagAssignment)
+import Distribution.PackageDescription
+  ( GenericPackageDescription,
+    mkFlagAssignment,
+  )
 import GHC.LanguageExtensions.Type (Extension (..))
 import System.Directory
   ( createDirectoryIfMissing,
@@ -30,6 +34,7 @@ import Tilia.Cabal.Package
     ComponentSection (..),
     PackageProblem (..),
     declaredModuleNames,
+    describePackageProblem,
     moduleDefaults,
     newPackageReader,
     packageComponents,
@@ -41,7 +46,7 @@ import Tilia.Cabal.Package
 import Tilia.Cabal.Plan (BuildPlan (..), plannedCompiler)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Pragma (Defaults (..), effectiveExtensions)
-import Tilia.TestUtils (described, withFiles)
+import Tilia.TestUtils (cabalHeader, withFiles)
 import Tilia.Utils (writeUtf8File)
 
 spec :: Spec
@@ -865,3 +870,10 @@ withModule m =
   "cabal-version: 2.4\nname: t\nversion: 0\nlibrary\n  exposed-modules: "
     <> m
     <> "\n"
+
+-- | What a @.cabal@ file holding the fields given describes, for a package
+-- @t@ at version 0.
+described :: Text -> GenericPackageDescription
+described fields =
+  either (error . T.unpack . describePackageProblem) id $
+    parsePackageDescription "t.cabal" (T.encodeUtf8 (cabalHeader <> fields))

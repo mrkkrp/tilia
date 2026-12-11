@@ -1,13 +1,14 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | How every corpus example is formatted.
-module Tilia.TestConfig
-  ( formatExample,
+-- | The session every corpus example is formatted in.
+module Tilia.Corpus.Session
+  ( -- * The session
     exampleSession,
     configurationsToCheck,
+
+    -- * Defaults
     defaultsFor,
-    effectiveExtensionsFor,
   )
 where
 
@@ -34,36 +35,13 @@ import Tilia.Fixity
     OpName (..),
   )
 import Tilia.Fixity.Plan (Resolver (..))
-import Tilia.Format (formatSource)
-import Tilia.Format.Error (FormatError)
-import Tilia.Pragma
-  ( Defaults,
-    defaultsOf,
-    editionExtensions,
-    effectiveExtensions,
-  )
+import Tilia.Pragma (Defaults, defaultsOf, editionExtensions)
 import Tilia.Session (AstCheck (..), Session (..))
 import Tilia.Settings (Settings)
 import Tilia.TestUtils (inBothNamespaces)
 
--- | Format a corpus example with 'formatSource' in its 'exampleSession'.
-formatExample ::
-  -- | Whether to check idempotence and the AST, in every configuration.
-  Choice "check" ->
-  -- | What the project sets.
-  Settings ->
-  -- | What the package around it puts in force, if it is a module of one.
-  Maybe Defaults ->
-  -- | The modules the package around it declares, each with the package's
-  -- name.
-  Map Text (Set Text) ->
-  -- | Its name in the corpus.
-  FilePath ->
-  -- | The example.
-  Text ->
-  IO (Either FormatError Text)
-formatExample checking settings package ownModules =
-  formatSource (exampleSession checking settings package ownModules)
+----------------------------------------------------------------------------
+-- The session
 
 -- | The session a corpus example is formatted in, in a project where only
 -- the boot packages can be read.
@@ -100,31 +78,9 @@ exampleSession checking settings package ownModules =
 configurationsToCheck :: Int
 configurationsToCheck = 64
 
--- | What a corpus example's package puts in force, or 'Nothing' for an
--- example of no package.
---
--- An example of no package is read as GHC2021 without
--- @ImportQualifiedPost@, so that @import qualified@ is printed the same
--- under every edition.
-defaultsFor :: Maybe Defaults -> Defaults
-defaultsFor = fromMaybe (defaultsOf False edition [])
-  where
-    edition =
-      Set.delete ImportQualifiedPost (editionExtensions (Just GHC.GHC2021))
-
--- | The extensions in force in a corpus example, given what its package
--- puts in force.
-effectiveExtensionsFor ::
-  -- | What the package around it puts in force, if it is a module of one.
-  Maybe Defaults ->
-  -- | The example.
-  Text ->
-  Set Extension
-effectiveExtensionsFor = effectiveExtensions . defaultsFor
-
--- | What a module in scope exports, as far as the corpus is concerned: a
--- boot module its own operators, any other every operator, standing for
--- what it may re-export, and every module the ones from 'elsewhere'.
+-- | The fixities a module in scope exports, as the corpus takes them: a
+-- boot module's own, any other module's all of them, since it may re-export
+-- anything, and every module's those of 'elsewhere'.
 exportsOf :: Text -> Fixities
 exportsOf name = case Map.lookup name bootFixities of
   Just exact ->
@@ -242,3 +198,18 @@ elsewhere =
           "shouldStartWith",
           "shouldEndWith"
         ]
+
+----------------------------------------------------------------------------
+-- Defaults
+
+-- | What a corpus example's package puts in force, or 'Nothing' for an
+-- example of no package.
+--
+-- An example of no package is read as GHC2021 without
+-- @ImportQualifiedPost@, so that @import qualified@ is printed the same
+-- under every edition.
+defaultsFor :: Maybe Defaults -> Defaults
+defaultsFor = fromMaybe (defaultsOf False edition [])
+  where
+    edition =
+      Set.delete ImportQualifiedPost (editionExtensions (Just GHC.GHC2021))
