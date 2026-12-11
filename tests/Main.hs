@@ -74,7 +74,7 @@ compilerBound :: [String]
 compilerBound =
   [ "Tilia.Editor",
     "Tilia.Fixity.Dependencies",
-    "Tilia.Fixity.Plan",
+    "Tilia.Fixity.Resolver",
     "Tilia.Interface",
     "Tilia.PackageDb",
     "Tilia.Session"

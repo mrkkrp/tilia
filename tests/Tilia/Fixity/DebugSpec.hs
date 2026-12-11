@@ -15,17 +15,18 @@ import Test.Hspec
 
 import Tilia.Fixity
   ( Direction (..),
-    Established (..),
+    Exports (..),
     Fixity (..),
+    ModuleChain (..),
     Namespace (..),
     OpName (..),
-    resolveScope,
   )
 import Tilia.Fixity.Debug (fixityNotes, renderFixityNotes)
+import Tilia.Fixity.Scope (resolveScope)
 import Tilia.Parser (pmModule)
 import Tilia.Terminal (outputWidth, visibleLength)
 import Tilia.Terminal.Palette (Coloration (Plain))
-import Tilia.TestUtils (inBothNamespaces, parsed)
+import Tilia.TestUtils (inBothNamespaces, otherModule, parsed)
 
 spec :: Spec
 spec = do
@@ -101,7 +102,7 @@ spec = do
       let offers = [("Left", infixl' 6), ("Right", Fixity RightAssoc 5)]
           answerOf m =
             mempty
-              { establishedFixities =
+              { exportsFixities =
                   Map.fromList
                     [((InTerms, OpName ":>"), f) | Just f <- [lookup m offers]]
               }
@@ -135,7 +136,7 @@ spec = do
     it "names the namespace a constructor written among types answers from" $ do
       let answerOf m =
             mempty
-              { establishedFixities =
+              { exportsFixities =
                   Map.fromList
                     [((InTerms, OpName ":>"), Fixity RightAssoc 5) | m == "Ops"]
               }
@@ -241,7 +242,7 @@ notesFor = notesThrough []
 -- | The same, told how far reading got below each import it could not read.
 notesThrough ::
   -- | What lies below an import, ending at the module that stopped it.
-  [(Text, [Text])] ->
+  [(Text, ModuleChain)] ->
   -- | The world of imports, as 'notesFor' takes it.
   [(Text, Maybe [(Text, Fixity)])] ->
   -- | The module's source.
@@ -250,10 +251,11 @@ notesThrough ::
 notesThrough chains world = notesAgainst answerOf
   where
     answerOf m = case exportsOf m of
-      Just fixities -> mempty{establishedFixities = fixities}
+      Just fixities -> mempty{exportsFixities = fixities}
       Nothing ->
         mempty
-          { establishedUntold = Set.singleton (fromMaybe [] (lookup m chains))
+          { exportsUnknownNames =
+              Set.singleton (fromMaybe ThisModule (lookup m chains))
           }
     exportsOf m = do
       declared <- lookup m world
@@ -262,9 +264,9 @@ notesThrough chains world = notesAgainst answerOf
         . fmap (\(op, fixity) -> (OpName op, fixity))
         <$> declared
 
--- | The account given of a module, against what reading each module it
--- imports established.
-notesAgainst :: (Text -> Established) -> Text -> IO [Text]
+-- | The account given of a module, against what each module it imports
+-- exports.
+notesAgainst :: (Text -> Exports) -> Text -> IO [Text]
 notesAgainst answerOf source =
   renderFixityNotes Plain . Map.singleton "M.hs"
     <$> fixityNotes
@@ -286,21 +288,24 @@ infixl' = Fixity LeftAssoc
 throughHspec :: IO [Text]
 throughHspec =
   notesThrough
-    [("Test.Hspec", ["Test.Hspec.Core.Spec", "Test.QuickCheck.Property"])]
+    [ ( "Test.Hspec",
+        otherModule "Test.Hspec.Core.Spec" ["Test.QuickCheck.Property"]
+      )
+    ]
     [("Prelude", Just [])]
     "import Test.Hspec\nf a b = a <?> b\n"
 
 -- | An import read in part: it settles one operator, but reading stopped at
 -- a module two re-exports down and at one it re-exports directly.
-readInPart :: Text -> Established
+readInPart :: Text -> Exports
 readInPart "Servant.Foreign" =
   mempty
-    { establishedFixities =
+    { exportsFixities =
         inBothNamespaces (Map.singleton (OpName ":>") (Fixity RightAssoc 4)),
-      establishedUntold =
+      exportsUnknownNames =
         Set.fromList
-          [ ["Servant.API", "Servant.API.Vault", "Data.Vault.Lazy"],
-            ["Servant.Foreign.Internal"]
+          [ otherModule "Servant.API" ["Servant.API.Vault", "Data.Vault.Lazy"],
+            otherModule "Servant.Foreign.Internal" []
           ]
     }
 readInPart _ = mempty

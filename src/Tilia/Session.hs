@@ -40,7 +40,7 @@ import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target (packageFilesOf, projectModules)
 import Tilia.Cpp.Macros (Macros, versionMacros)
 import Tilia.Fixity.Debug (FixityNotes)
-import Tilia.Fixity.Plan
+import Tilia.Fixity.Resolver
   ( Resolver (..),
     Route (FromInterface, FromSource),
     newResolverFrom,

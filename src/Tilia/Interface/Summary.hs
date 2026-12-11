@@ -9,13 +9,15 @@ module Tilia.Interface.Summary
 where
 
 import Control.DeepSeq (NFData)
+import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (mapMaybe)
+import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
-import Tilia.Fixity (Certain (..), Fixities, Namespace, OpName)
+import Tilia.Fixity (Fixities, Namespace, OpName)
 import Tilia.Interface
   ( Interface (..),
     InterfaceExport (..),
@@ -31,9 +33,11 @@ data InterfaceSummary = InterfaceSummary
     -- | The names it reexports, each with the source module and the
     -- namespace it is exported in.
     summaryReexports :: [(Text, Namespace, OpName)],
-    -- | What it certainly brings into scope, with the members of each type
-    -- or class, which is what @T(..)@ in an import list stands for.
-    summaryCertain :: Certain
+    -- | Every name it certainly brings into scope.
+    summaryCertainNames :: Set (Namespace, OpName),
+    -- | The members it certainly brings in with each type or class, which
+    -- is what @T(..)@ in an import list stands for.
+    summaryCertainMembers :: Map OpName (Set (Namespace, OpName))
   }
   deriving (Eq, Show, Generic)
 
@@ -60,11 +64,8 @@ summarizeInterface modName Interface{..}
                   (_, namespace, op) <- reexports
                 ],
             summaryReexports = reexports,
-            summaryCertain =
-              Certain
-                { certainNames = exportedHere,
-                  certainMembers = members
-                }
+            summaryCertainNames = exportedHere,
+            summaryCertainMembers = members
           }
   where
     exported = mapMaybe known (concatMap exportedNames interfaceExports)

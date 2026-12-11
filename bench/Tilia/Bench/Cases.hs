@@ -44,7 +44,7 @@ data Stage
   | -- | Checking that what formatting printed is the program it was given,
     -- as @--check-ast@ does.
     Check
-  | -- | Reading what the modules of a package establish out of its tarball.
+  | -- | Reading what the modules of a package export out of its tarball.
     Resolve
   | -- | The same, out of a cache that an earlier reading filled.
     Recall

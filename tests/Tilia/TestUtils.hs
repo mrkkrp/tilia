@@ -35,6 +35,7 @@ module Tilia.TestUtils
 
     -- * Fixities and interfaces
     unreadOnly,
+    otherModule,
     inBothNamespaces,
     routedResolver,
     shownHeader,
@@ -93,9 +94,10 @@ import Tilia.Fixity
     Fixity,
     ModuleChain (..),
     Namespace (..),
+    NonEmptyModuleChain (..),
     OpName (..),
   )
-import Tilia.Fixity.Plan (Resolver, Route, newResolverVia)
+import Tilia.Fixity.Resolver (Resolver, Route, newResolverVia)
 import Tilia.Format (Outcome (..))
 import Tilia.Format.Error (FormatError (..))
 import Tilia.Interface (InterfaceName (..))
@@ -356,8 +358,18 @@ commentsIn = sourceComments . pmSource . parsed
 
 -- | The one import blamed for an operator, unread on its own account and so
 -- with nothing below it.
-unreadOnly :: Text -> NonEmpty ModuleChain
-unreadOnly m = ModuleChain (m :| []) :| []
+unreadOnly :: Text -> NonEmpty NonEmptyModuleChain
+unreadOnly m = NonEmptyModuleChain (m :| []) :| []
+
+-- | The way down from a module through one it imports, to where reading
+-- gave up.
+otherModule ::
+  -- | The module it imports.
+  Text ->
+  -- | The modules below that one.
+  [Text] ->
+  ModuleChain
+otherModule m ms = OtherModule (NonEmptyModuleChain (m :| ms))
 
 -- | Take fixities that say nothing about namespaces to govern both.
 inBothNamespaces :: Map OpName Fixity -> Fixities

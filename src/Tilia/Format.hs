@@ -48,9 +48,9 @@ import Tilia.Cpp
   )
 import Tilia.Doc (printDoc)
 import Tilia.Equivalence (programDifference)
-import Tilia.Fixity (unknownOperators)
 import Tilia.Fixity.Debug (fixityNotes)
-import Tilia.Fixity.Plan (Resolver (..), scopeFor)
+import Tilia.Fixity.Resolver (Resolver (..), scopeFor)
+import Tilia.Fixity.Scope (unknownOperators)
 import Tilia.Format.Error
   ( FormatError (..),
     declines,

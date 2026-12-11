@@ -24,7 +24,7 @@ spec = do
   describe "what an interface brings in" $ do
     it "is every name it exports, by namespace" $
       fmap
-        (certainNames . summaryCertain)
+        summaryCertainNames
         ( interfaceOf
             "Control.Applicative"
             "exports:\n  GHC.Base.Alternative{tc rj}{GHC.Base.<|>{v rk} GHC.Base.empty{v rl}}\n  GHC.Base.Functor{tc 2a}|{GHC.Base.<${v rq}}\n"
@@ -58,7 +58,7 @@ spec = do
 
     it "is every name it exports, by namespace, and the members of each type" $
       fmap
-        summaryCertain
+        (\s -> (summaryCertainNames s, summaryCertainMembers s))
         ( summarizeInterface
             "M"
             ( Interface
@@ -70,21 +70,17 @@ spec = do
             )
         )
         `shouldBe` Just
-          ( Certain
-              ( Set.fromList
-                  [ (InTypes, OpName "T"),
-                    (InTerms, OpName "C"),
-                    (InTerms, OpName "f")
-                  ]
-              )
-              ( Map.fromList
-                  [(OpName "T", Set.fromList [(InTerms, OpName "C")])]
-              )
+          ( Set.fromList
+              [ (InTypes, OpName "T"),
+                (InTerms, OpName "C"),
+                (InTerms, OpName "f")
+              ],
+            Map.fromList [(OpName "T", Set.fromList [(InTerms, OpName "C")])]
           )
 
     it "gives a type exported without its members none" $
       fmap
-        (certainMembers . summaryCertain)
+        summaryCertainMembers
         ( summarizeInterface
             "M"
             (Interface "M" [AvailTC (inM InTypes "T") [inM InTypes "T"]] [])
@@ -93,7 +89,7 @@ spec = do
 
     it "does not take a type for exported where only its field is" $
       fmap
-        (certainNames . summaryCertain)
+        summaryCertainNames
         ( summarizeInterface
             "M"
             ( Interface
@@ -119,7 +115,7 @@ spec = do
 
     it "counts built-in syntax among what it exports, and passes none on" $
       fmap
-        (\s -> (certainNames (summaryCertain s), summaryReexports s))
+        (\s -> (summaryCertainNames s, summaryReexports s))
         ( summarizeInterface
             "M"
             (Interface "M" [Avail (BuiltInSyntax InTerms (OpName ":"))] [])
@@ -128,7 +124,7 @@ spec = do
 
     it "passes over the names it cannot tell, but not the members it can" $
       fmap
-        summaryCertain
+        (\s -> (summaryCertainNames s, summaryCertainMembers s))
         ( summarizeInterface
             "M"
             ( Interface
@@ -137,8 +133,7 @@ spec = do
                 []
             )
         )
-        `shouldBe` Just
-          (Certain (Set.fromList [(InTerms, OpName "getSolo")]) Map.empty)
+        `shouldBe` Just (Set.fromList [(InTerms, OpName "getSolo")], Map.empty)
 
   describe "a fixity for a name the module does not export" $ do
     it "is left out" $

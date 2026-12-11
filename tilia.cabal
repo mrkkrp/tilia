@@ -103,7 +103,9 @@ library
     Tilia.Fixity.Cache.Format.Exports
     Tilia.Fixity.Cache.Format.Summaries
     Tilia.Fixity.Debug
-    Tilia.Fixity.Plan
+    Tilia.Fixity.Resolver
+    Tilia.Fixity.Scope
+    Tilia.Fixity.Source
     Tilia.Format
     Tilia.Format.Error
     Tilia.Ignore
@@ -238,8 +240,9 @@ test-suite tests
     Tilia.Fixity.CacheSpec
     Tilia.Fixity.DebugSpec
     Tilia.Fixity.DependenciesSpec
-    Tilia.Fixity.PlanSpec
-    Tilia.FixitySpec
+    Tilia.Fixity.ResolverSpec
+    Tilia.Fixity.ScopeSpec
+    Tilia.Fixity.SourceSpec
     Tilia.Format.ErrorSpec
     Tilia.FormatSpec
     Tilia.Gen

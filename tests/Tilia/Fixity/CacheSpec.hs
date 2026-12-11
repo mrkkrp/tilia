@@ -25,8 +25,9 @@ import Test.Hspec
 import Tilia.Cache
 import Tilia.Fixity
 import Tilia.Fixity.Cache
+import Tilia.Fixity.Source
 import Tilia.PackageDb (Installed (..), InstalledPackage (..))
-import Tilia.TestUtils (underAsciiLocale, withEnvironment)
+import Tilia.TestUtils (otherModule, underAsciiLocale, withEnvironment)
 
 spec :: Spec
 spec = do
@@ -54,36 +55,36 @@ spec = do
         storeModules cache "empty-1.0" []
         recallModules cache "empty-1.0" `shouldReturn` Just []
 
-    describe "what reading a module established" $ do
+    describe "what a module exports" $ do
       it "round-trips every direction" $ \cache -> do
-        let established =
+        let exports =
               declaring
                 [ ((InTerms, OpName "<+>"), Fixity LeftAssoc 6),
                   ((InTerms, OpName ">>="), Fixity RightAssoc 1),
                   ((InTerms, OpName "==="), Fixity NoAssoc 4)
                 ]
-        storeExports cache "thing-1.0" "A.B" established
+        storeExports cache "thing-1.0" "A.B" exports
         recallExports cache "thing-1.0" "A.B"
-          `shouldReturn` Just established
+          `shouldReturn` Just exports
 
       it "round-trips the extremes of precedence" $ \cache -> do
-        let established =
+        let exports =
               declaring
                 [ ((InTerms, OpName "!"), Fixity LeftAssoc 0),
                   ((InTerms, OpName "?"), Fixity LeftAssoc 9),
                   ((InTerms, OpName "->"), Fixity RightAssoc (-1))
                 ]
-        storeExports cache "thing-1.0" "Edges" established
+        storeExports cache "thing-1.0" "Edges" exports
         recallExports cache "thing-1.0" "Edges"
-          `shouldReturn` Just established
+          `shouldReturn` Just exports
 
       it "round-trips a name that is not ASCII under any locale" $ \cache -> do
-        let established =
+        let exports =
               declaring [((InTerms, OpName "∘"), Fixity RightAssoc 9)]
         underAsciiLocale $ do
-          storeExports cache "thing-1.0" "Compose" established
+          storeExports cache "thing-1.0" "Compose" exports
           recallExports cache "thing-1.0" "Compose"
-            `shouldReturn` Just established
+            `shouldReturn` Just exports
 
       it "remembers that a module declares nothing" $ \cache -> do
         storeExports cache "thing-1.0" "Quiet" mempty
@@ -99,29 +100,35 @@ spec = do
           cache
           "thing-1.0"
           "Opaque"
-          (stoppedAt ["Middle", "Deep.Down"])
+          (stoppedAt (otherModule "Middle" ["Deep.Down"]))
         recallExports cache "thing-1.0" "Opaque"
-          `shouldReturn` Just (stoppedAt ["Middle", "Deep.Down"])
+          `shouldReturn` Just (stoppedAt (otherModule "Middle" ["Deep.Down"]))
 
       it "tells one stopped below it from one stopped on its own account" $ \cache -> do
-        storeExports cache "thing-1.0" "Blamed" (stoppedAt ["Deep.Down"])
+        storeExports
+          cache
+          "thing-1.0"
+          "Blamed"
+          (stoppedAt (otherModule "Deep.Down" []))
         storeExports cache "thing-1.0" "Itself" unreadable
         blamed <- recallExports cache "thing-1.0" "Blamed"
         itself <- recallExports cache "thing-1.0" "Itself"
         (blamed, itself)
-          `shouldBe` (Just (stoppedAt ["Deep.Down"]), Just unreadable)
+          `shouldBe` ( Just (stoppedAt (otherModule "Deep.Down" [])),
+                       Just unreadable
+                     )
 
       it "round-trips the names it leaves unsettled, by namespace and way down" $ \cache -> do
-        let established =
+        let exports =
               mempty
-                { establishedUnsettled =
+                { exportsUnknownFixities =
                     Map.fromList
-                      [ (["Deep.Down"], Set.fromList [(InTypes, OpName ":+:"), (InTerms, OpName "===")]),
-                        ([], Set.fromList [(InTerms, OpName "<+>"), (InTerms, OpName "v")])
+                      [ (otherModule "Deep.Down" [], Set.fromList [(InTypes, OpName ":+:"), (InTerms, OpName "===")]),
+                        (ThisModule, Set.fromList [(InTerms, OpName "<+>"), (InTerms, OpName "v")])
                       ]
                 }
-        storeExports cache "thing-1.0" "M" established
-        recallExports cache "thing-1.0" "M" `shouldReturn` Just established
+        storeExports cache "thing-1.0" "M" exports
+        recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
       it "tells an unread module from one it was never told about" $ \cache -> do
         storeExports cache "thing-1.0" "Opaque" unreadable
@@ -156,9 +163,9 @@ spec = do
         recallExports cache "thing-1.0-bbbb" "M" `shouldReturn` Nothing
 
       it "round-trips the members of each name, a name without members among them" $ \cache -> do
-        let established =
+        let exports =
               mempty
-                { establishedMembers =
+                { exportsMembers =
                     Map.fromList
                       [ (OpName "Empty", Set.empty),
                         (OpName "NonEmpty", Set.fromList [(InTerms, OpName ":|")]),
@@ -168,80 +175,74 @@ spec = do
                         (OpName "Tensor", Set.fromList [(InTypes, OpName "**")])
                       ]
                 }
-        storeExports cache "thing-1.0" "M" established
-        recallExports cache "thing-1.0" "M" `shouldReturn` Just established
+        storeExports cache "thing-1.0" "M" exports
+        recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
       it "round-trips what it certainly brings in and the members of its types, by namespace" $ \cache -> do
-        let established =
+        let exports =
               mempty
-                { establishedCertain =
-                    Certain
-                      ( Set.fromList
-                          [ (InTypes, OpName "T"),
-                            (InTerms, OpName "T"),
-                            (InTerms, OpName ":|"),
-                            (InTypes, OpName "Empty")
-                          ]
-                      )
-                      ( Map.fromList
-                          [ (OpName "T", Set.fromList [(InTerms, OpName "T"), (InTypes, OpName "F")]),
-                            (OpName "Empty", Set.empty)
-                          ]
-                      ),
-                  establishedMembers =
+                { exportsCertainNames =
+                    Set.fromList
+                      [ (InTypes, OpName "T"),
+                        (InTerms, OpName "T"),
+                        (InTerms, OpName ":|"),
+                        (InTypes, OpName "Empty")
+                      ],
+                  exportsCertainMembers =
+                    Map.fromList
+                      [ (OpName "T", Set.fromList [(InTerms, OpName "T"), (InTypes, OpName "F")]),
+                        (OpName "Empty", Set.empty)
+                      ],
+                  exportsMembers =
                     Map.fromList
                       [ (OpName "T", Set.fromList [(InTerms, OpName "T"), (InTypes, OpName "F")]),
                         (OpName "Empty", Set.empty)
                       ]
                 }
-        storeExports cache "thing-1.0" "M" established
-        recallExports cache "thing-1.0" "M" `shouldReturn` Just established
+        storeExports cache "thing-1.0" "M" exports
+        recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
       it "round-trips the members of a name beyond its certain members" $ \cache -> do
-        let established =
+        let exports =
               mempty
-                { establishedCertain =
-                    Certain
-                      ( Set.fromList
-                          [(InTypes, OpName "T"), (InTerms, OpName "A")]
-                      )
-                      ( Map.singleton
-                          (OpName "T")
-                          (Set.singleton (InTerms, OpName "A"))
-                      ),
-                  establishedMembers =
+                { exportsCertainNames =
+                    Set.fromList [(InTypes, OpName "T"), (InTerms, OpName "A")],
+                  exportsCertainMembers =
+                    Map.singleton
+                      (OpName "T")
+                      (Set.singleton (InTerms, OpName "A")),
+                  exportsMembers =
                     Map.fromList
                       [ (OpName "T", Set.fromList [(InTerms, OpName "A"), (InTerms, OpName "B")]),
                         (OpName "U", Set.empty)
                       ]
                 }
-        storeExports cache "thing-1.0" "M" established
-        recallExports cache "thing-1.0" "M" `shouldReturn` Just established
+        storeExports cache "thing-1.0" "M" exports
+        recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
       it "round-trips all of it at once" $ \cache -> do
-        let established =
-              Established
-                { establishedFixities =
+        let exports =
+              Exports
+                { exportsFixities =
                     Map.singleton (InTerms, OpName "<+>") (Fixity LeftAssoc 6),
-                  establishedUnsettled =
+                  exportsUnknownFixities =
                     Map.singleton
-                      ["Below"]
+                      (otherModule "Below" [])
                       (Set.singleton (InTerms, OpName "==>")),
-                  establishedUntold =
-                    Set.fromList [["Below"], ["Other", "Further"]],
-                  establishedCertain =
-                    Certain
-                      ( Set.fromList
-                          [(InTerms, OpName "<+>"), (InTerms, OpName "==>")]
-                      )
-                      Map.empty,
-                  establishedMembers =
+                  exportsUnknownNames =
+                    Set.fromList
+                      [otherModule "Below" [], otherModule "Other" ["Further"]],
+                  exportsCertainNames =
+                    Set.fromList
+                      [(InTerms, OpName "<+>"), (InTerms, OpName "==>")],
+                  exportsCertainMembers = Map.empty,
+                  exportsMembers =
                     Map.singleton
                       (OpName "T")
                       (Set.singleton (InTerms, OpName "A"))
                 }
-        storeExports cache "thing-1.0" "M" established
-        recallExports cache "thing-1.0" "M" `shouldReturn` Just established
+        storeExports cache "thing-1.0" "M" exports
+        recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
     describe "what the project's own modules say" $ do
       it "round-trips every kind of thing a summary holds" $ \cache -> do
@@ -491,8 +492,10 @@ tokens = around (withSystemTempDirectory "tilia-cache") $ do
       "thing-1.0"
       "M"
       mempty
-        { establishedUnsettled =
-            Map.singleton ["Below"] (Set.singleton (InTerms, OpName "==>"))
+        { exportsUnknownFixities =
+            Map.singleton
+              (otherModule "Below" [])
+              (Set.singleton (InTerms, OpName "==>"))
         }
     after' <- open dir (PlanToken "two")
     recallExports after' "thing-1.0" "M" `shouldReturn` Nothing
@@ -512,20 +515,20 @@ tokens = around (withSystemTempDirectory "tilia-cache") $ do
     recallExports again "thing-1.0" "M" `shouldReturn` Just unreadable
 
   it "keeps an answer that settles everything, whatever the token" $ \dir -> do
-    let established = declaring [((InTerms, OpName "<+>"), Fixity RightAssoc 6)]
+    let exports = declaring [((InTerms, OpName "<+>"), Fixity RightAssoc 6)]
     before' <- open dir (PlanToken "one")
-    storeExports before' "thing-1.0" "M" established
+    storeExports before' "thing-1.0" "M" exports
     after' <- open dir (PlanToken "two")
-    recallExports after' "thing-1.0" "M" `shouldReturn` Just established
+    recallExports after' "thing-1.0" "M" `shouldReturn` Just exports
 
--- | What reading a module that settles every name and declares these
--- fixities established.
-declaring :: [((Namespace, OpName), Fixity)] -> Established
-declaring fixities = mempty{establishedFixities = Map.fromList fixities}
+-- | What a module that settles every name and declares these fixities
+-- exports.
+declaring :: [((Namespace, OpName), Fixity)] -> Exports
+declaring fixities = mempty{exportsFixities = Map.fromList fixities}
 
--- | What reading a module that gave up on the way down given established.
-stoppedAt :: [Text] -> Established
-stoppedAt chain = mempty{establishedUntold = Set.singleton chain}
+-- | What a module exports where reading it gave up on the way down given.
+stoppedAt :: ModuleChain -> Exports
+stoppedAt chain = mempty{exportsUnknownNames = Set.singleton chain}
 
 -- | Remember which modules a package holds, unless the cache gives back
 -- something for it already.
@@ -549,8 +552,8 @@ recallModules ::
   IO (Maybe [Text])
 recallModules cache package = withCachedModules cache package (pure Nothing)
 
--- | Remember what reading a module established, unless the cache gives back
--- something for it already.
+-- | Remember what a module exports, unless the cache gives back something
+-- for it already.
 storeExports ::
   -- | The cache.
   Cache 'WithPlanToken ->
@@ -558,14 +561,13 @@ storeExports ::
   Text ->
   -- | The module.
   Text ->
-  -- | What reading it established.
-  Established ->
+  -- | What it exports.
+  Exports ->
   IO ()
 storeExports cache package modName =
   void . withCachedExports cache package modName . pure . Just
 
--- | What the cache gives back for what reading a module established, if
--- anything.
+-- | What the cache gives back for what a module exports, if anything.
 recallExports ::
   -- | The cache.
   Cache 'WithPlanToken ->
@@ -573,7 +575,7 @@ recallExports ::
   Text ->
   -- | The module.
   Text ->
-  IO (Maybe Established)
+  IO (Maybe Exports)
 recallExports cache package modName =
   withCachedExports cache package modName (pure Nothing)
 

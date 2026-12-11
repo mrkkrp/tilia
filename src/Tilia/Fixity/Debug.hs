@@ -15,36 +15,35 @@ import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 
 import Tilia.Fixity
-  ( Certain (..),
-    Established (..),
+  ( Exports (..),
     Fixity (..),
-    FixityScope (..),
-    Import (..),
     ModuleChain (..),
     Namespace (..),
+    NonEmptyModuleChain (..),
     OpName (..),
+    spellFixity,
+    spellModuleChain,
+  )
+import Tilia.Fixity.Scope
+  ( FixityScope (..),
     Provenance (..),
     Resolution (..),
     disagreement,
     fixityInScope,
-    importedFrom,
     lookupFixity,
-    moduleImports,
     operatorSpelling,
     operatorsUsed,
     reachIn,
     reachUnqualified,
     spellDisagreement,
-    spellFixity,
-    spellModuleChain,
     spellUnreadIn,
   )
+import Tilia.Fixity.Source (Import (..), importedFrom, moduleImports)
 import Tilia.Parser (ParsedModule (..))
 import Tilia.Terminal (hangingIndent, indent)
 import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
@@ -73,11 +72,10 @@ data ImportNote = ImportNote
     -- | How many fixities it brings in, or 'Nothing' when it could not be
     -- read at all.
     noteFixityCount :: Maybe Int,
-    -- | Where reading it went before giving up, for each way that left some
-    -- names unsettled, ending at the module that actually stopped it. Empty
-    -- for an import that settles every name; a way is empty for one unread
-    -- on its own account.
-    noteUnsettled :: [[Text]]
+    -- | Where reading it went below it before giving up, for each way that
+    -- left some names unsettled. Empty for an import that settles every
+    -- name.
+    noteUnsettled :: [ModuleChain]
   }
   deriving (Eq, Show)
 
@@ -101,9 +99,9 @@ fixityNotes ::
   -- | Whether @ImplicitPrelude@ is on, so that the Prelude is listed among
   -- the imports exactly when the module actually has it.
   Choice "implicitPrelude" ->
-  -- | What reading each module in scope established, as the resolver
-  -- answers it for what 'importedFrom' says of an import.
-  ((Maybe Text, Text) -> IO Established) ->
+  -- | What each module in scope exports, as the resolver answers it for
+  -- what 'importedFrom' says of an import.
+  ((Maybe Text, Text) -> IO Exports) ->
   -- | The scope the module was formatted under.
   FixityScope ->
   -- | The module's configurations.
@@ -123,11 +121,11 @@ fixityNotes implicitPrelude resolve scope configurations = do
   where
     alongside i = do
       answer <- resolve (importedFrom i)
-      let fixities = establishedFixities answer
+      let fixities = exportsFixities answer
           readNothing =
             Map.null fixities
-              && Set.null (certainNames (establishedCertain answer))
-              && not (Set.null (establishedUntold answer))
+              && Set.null (exportsCertainNames answer)
+              && not (Set.null (exportsUnknownNames answer))
       pure
         ImportNote
           { noteModule = importModule i,
@@ -142,8 +140,8 @@ fixityNotes implicitPrelude resolve scope configurations = do
                 else Just (Set.size (Set.map snd (Map.keysSet fixities))),
             noteUnsettled =
               Set.toList
-                ( Map.keysSet (establishedUnsettled answer)
-                    <> establishedUntold answer
+                ( Map.keysSet (exportsUnknownFixities answer)
+                    <> exportsUnknownNames answer
                 )
           }
 
@@ -217,14 +215,17 @@ aboutFile coloration notes =
             | null (noteUnsettled i) -> fixities n
             | otherwise -> fixities n <> ", incomplete" <> stops " at " i
 
-    stops lead i = case mapMaybe nonEmpty (noteUnsettled i) of
-      [] -> ""
-      below -> lead <> spellList (fmap stop below)
+    stops lead i =
+      case [way | OtherModule (NonEmptyModuleChain way) <- noteUnsettled i] of
+        [] -> ""
+        below -> lead <> spellList (fmap stop below)
     stop way =
       named (NE.last way)
         <> foldMap
           ( \path ->
-              " (via " <> spellModuleChain coloration (ModuleChain path) <> ")"
+              " (via "
+                <> spellModuleChain coloration (NonEmptyModuleChain path)
+                <> ")"
           )
           (nonEmpty (NE.init way))
 

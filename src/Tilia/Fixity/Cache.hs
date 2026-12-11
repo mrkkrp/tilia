@@ -21,10 +21,11 @@ import Data.Time.Format (defaultTimeLocale, formatTime)
 import System.Directory (getModificationTime)
 
 import Tilia.Cache
-import Tilia.Fixity (Established, ModuleSummary)
+import Tilia.Fixity (Exports)
 import Tilia.Fixity.Cache.Format.Databases
 import Tilia.Fixity.Cache.Format.Exports
 import Tilia.Fixity.Cache.Format.Summaries
+import Tilia.Fixity.Source (ModuleSummary)
 import Tilia.PackageDb (Installed (..))
 import Tilia.Utils (sha256Of, withFallback)
 
@@ -53,8 +54,8 @@ withCachedExports ::
   -- | The module, by its full dotted name.
   Text ->
   -- | Read the module, if it can be read.
-  IO (Maybe Established) ->
-  IO (Maybe Established)
+  IO (Maybe Exports) ->
+  IO (Maybe Exports)
 withCachedExports cache package modName =
   withCache (fmap Just <$> recall) (traverse_ store)
   where

@@ -1,14 +1,15 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The format of the files the cache keeps what reading a module
--- established in.
+-- | The format of the files the cache keeps what a module exports in.
 module Tilia.Fixity.Cache.Format.Exports
   ( renderExports,
     parseExports,
   )
 where
 
+import Data.Foldable (toList)
+import Data.List.NonEmpty (nonEmpty)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Set (Set)
@@ -19,30 +20,30 @@ import Data.Text qualified as T
 import Tilia.Fixity
 import Tilia.Fixity.Cache.Format
 
--- | Render what reading a module established, with what it leaves
--- unsettled tied to a plan's token.
+-- | Render what a module exports, with what it leaves unsettled tied to
+-- a plan's token.
 renderExports ::
   -- | The plan's token.
   Text ->
-  -- | What reading the module established.
-  Established ->
+  -- | What the module exports.
+  Exports ->
   Text
-renderExports token established =
+renderExports token exports =
   renderLines $
     fmap (("fixity" :) . renderFixity) (Map.toList fixities)
       <> [ ["unsettled", token]
-             <> chain
+             <> modules chain
              <> renderNamespaced names
-         | (chain, names) <- Map.toList (establishedUnsettled established)
+         | (chain, names) <- Map.toList (exportsUnknownFixities exports)
          ]
-      <> [ "untold" : token : chain
-         | chain <- Set.toList (establishedUntold established)
+      <> [ "untold" : token : modules chain
+         | chain <- Set.toList (exportsUnknownNames exports)
          ]
       <> [ "names" : fields
-         | fields <- renderByNamespace (certainNames certain)
+         | fields <- renderByNamespace (exportsCertainNames exports)
          ]
       <> [ "member" : parent : fields
-         | (OpName parent, kids) <- Map.toList (certainMembers certain),
+         | (OpName parent, kids) <- Map.toList certainMembers,
            fields <- case renderByNamespace kids of
              [] -> [[]]
              grouped -> grouped
@@ -51,12 +52,15 @@ renderExports token established =
       -- lines above already say.
       <> [ "members" : parent : renderNamespaced kids
          | (OpName parent, kids) <-
-             Map.toList (establishedMembers established),
-           Just kids /= Map.lookup (OpName parent) (certainMembers certain)
+             Map.toList (exportsMembers exports),
+           Just kids /= Map.lookup (OpName parent) certainMembers
          ]
   where
-    fixities = establishedFixities established
-    certain = establishedCertain established
+    fixities = exportsFixities exports
+    certainMembers = exportsCertainMembers exports
+    modules = \case
+      ThisModule -> []
+      OtherModule (NonEmptyModuleChain ms) -> toList ms
 
 -- | Parse what 'renderExports' rendered, or 'Nothing' where it does not
 -- parse or ties what it leaves unsettled to another plan's token.
@@ -65,7 +69,7 @@ parseExports ::
   Text ->
   -- | What was rendered.
   Text ->
-  Maybe Established
+  Maybe Exports
 parseExports token = assembled . fmap T.words . T.lines
   where
     assembled entries = do
@@ -78,23 +82,25 @@ parseExports token = assembled . fmap T.words . T.lines
       members <- traverse (memberEntry parseNamespaced) (fieldsOf "members")
       let byParent = Map.fromListWith Set.union certain
       pure
-        Established
-          { establishedFixities = Map.fromList fixities,
-            establishedUnsettled = Map.fromListWith Set.union unsettled,
-            establishedUntold = Set.fromList untold,
-            establishedCertain = Certain (Set.fromList names) byParent,
-            establishedMembers =
+        Exports
+          { exportsFixities = Map.fromList fixities,
+            exportsUnknownFixities = Map.fromListWith Set.union unsettled,
+            exportsUnknownNames = Set.fromList untold,
+            exportsCertainNames = Set.fromList names,
+            exportsCertainMembers = byParent,
+            exportsMembers =
               Map.union (Map.fromListWith Set.union members) byParent
           }
     unsettledEntry = \case
       written : fields
         | written == token ->
             let (chain, names) = break (isJust . parseNamespace) fields
-             in (chain,) . Set.fromList <$> parseNamespaced names
+             in (chainOf chain,) . Set.fromList <$> parseNamespaced names
       _ -> Nothing
     untoldEntry = \case
-      written : chain | written == token -> Just chain
+      written : chain | written == token -> Just (chainOf chain)
       _ -> Nothing
+    chainOf = maybe ThisModule (OtherModule . NonEmptyModuleChain) . nonEmpty
     memberEntry kidsOf = \case
       parent : kids -> (OpName parent,) . Set.fromList <$> kidsOf kids
       [] -> Nothing

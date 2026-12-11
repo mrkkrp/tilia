@@ -28,8 +28,7 @@ import Test.Hspec
 
 import Tilia.Cabal.Plan (BuildPlan)
 import Tilia.Fixity
-  ( Certain (..),
-    Direction (..),
+  ( Direction (..),
     Fixities,
     Fixity (..),
     Namespace (..),
@@ -321,12 +320,12 @@ disagreements declared m direct shown =
     certain i =
       Set.filter
         ((`Set.member` withFixities) . snd)
-        (certainNames (summaryCertain i))
+        (summaryCertainNames i)
     members i =
       Map.filter (not . Set.null) $
         Map.map
           (Set.filter (`Set.member` withFixities) . Set.map snd)
-          (certainMembers (summaryCertain i))
+          (summaryCertainMembers i)
     withFixities = Set.map (OpName . fst) (offered declared m direct)
 
 -- | Every fixity a module offers, its own and those of what it reexports,

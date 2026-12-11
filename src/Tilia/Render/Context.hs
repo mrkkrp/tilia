@@ -61,15 +61,8 @@ import Tilia.Comments
     CommentStyle (..),
   )
 import Tilia.Doc.Combinators
-import Tilia.Fixity
-  ( Fixity,
-    FixityScope,
-    Namespace (..),
-    Resolution (..),
-    lookupFixity,
-    opName,
-    qualifierOf,
-  )
+import Tilia.Fixity (Fixity, Namespace (..), opName, qualifierOf)
+import Tilia.Fixity.Scope (FixityScope, Resolution (..), lookupFixity)
 import Tilia.Parser (SourceType)
 import Tilia.Settings
   ( ArrowStyle (..),

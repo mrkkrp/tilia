@@ -28,13 +28,13 @@ import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Project (ProjectMarker (ProjectFile), ProjectRoot (..))
 import Tilia.Fixity
   ( Direction (..),
-    Established (..),
+    Exports (..),
     Fixities,
     Fixity (..),
     Namespace (..),
     OpName (..),
   )
-import Tilia.Fixity.Plan (Resolver (..))
+import Tilia.Fixity.Resolver (Resolver (..))
 import Tilia.Pragma (Defaults, defaultsOf, editionExtensions)
 import Tilia.Session (AstCheck (..), Session (..))
 import Tilia.Settings (Settings)
@@ -63,7 +63,7 @@ exampleSession checking settings package ownModules =
       sessionSettings = settings,
       sessionResolver =
         Resolver $ \_ (_, name) ->
-          pure mempty{establishedFixities = exportsOf name},
+          pure mempty{exportsFixities = exportsOf name},
       sessionMacros = mempty,
       sessionPackage = \_ -> pure (Right (defaultsFor package)),
       sessionCheckAst =
