@@ -12,7 +12,7 @@
 --
 -- Running the test suite implies the project was built, so the plan and the
 -- sources are there. Where they are not, each test fails and says why.
-module Tilia.Fixity.PlanSpec (spec) where
+module Tilia.Fixity.ResolverSpec (spec) where
 
 import Codec.Archive.Tar qualified as Tar
 import Codec.Archive.Tar.Entry qualified as Tar
@@ -49,7 +49,9 @@ import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cache (openCacheWithPlanToken)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.Plan
+import Tilia.Fixity.Resolver
+import Tilia.Fixity.Scope
+import Tilia.Fixity.Source
 import Tilia.Interface
   ( Interface (..),
     InterfaceExport (..),
@@ -65,7 +67,8 @@ import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils
-  ( parsed,
+  ( otherModule,
+    parsed,
     routedResolver,
     unreadOnly,
     withEnvironment,
@@ -210,13 +213,13 @@ reexports = describe "an operator a module passes on" $ do
   it "is the module's own for a constructor handed on with its type" $ do
     answer <-
       chasedModule "module M (T (..)) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
-    Map.lookup (InTerms, OpName ":+") (establishedFixities answer)
+    Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 6)
 
   it "is not the module's own for a constructor its type is handed on without" $ do
     answer <-
       chasedModule "module M (T) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
-    Map.lookup (InTerms, OpName ":+") (establishedFixities answer)
+    Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
       `shouldBe` Nothing
 
   it "is not answered at all when the module it came from cannot be read" $
@@ -273,7 +276,7 @@ reexports = describe "an operator a module passes on" $ do
       chasedModule
         "module M ((<+>), (<?>)) where\nimport No.Such.Module ((<?>))\nimport Text.PrettyPrint\n"
     unsettledThrough answer (InTerms, OpName "<?>")
-      `shouldBe` [["No.Such.Module"]]
+      `shouldBe` [otherModule "No.Such.Module" []]
     unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` []
 
   it "leaves the members of a type from an unread module unsettled, but not what it hands on besides" $ do
@@ -281,28 +284,28 @@ reexports = describe "an operator a module passes on" $ do
       chasedModule
         "module M (T (..), (<+>)) where\nimport No.Such.Module\nimport Text.PrettyPrint\n"
     unsettledThrough answer (InTerms, OpName "anything")
-      `shouldBe` [["No.Such.Module"]]
+      `shouldBe` [otherModule "No.Such.Module" []]
     unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` []
-    Map.lookup (InTerms, OpName "<+>") (establishedFixities answer)
+    Map.lookup (InTerms, OpName "<+>") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 6)
 
   it "is unsettled where nothing but a splice could have declared it" $ do
     answer <-
       chasedModule
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M ((<+>)) where\n$(pure [])\n"
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "is unsettled where it may be a member of a type only a splice declares" $ do
     answer <-
       chasedModule
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M (C (..)) where\n$(pure [])\n"
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "is unsettled where a module with no export list holds a splice" $ do
     answer <-
       chasedModule
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M where\n$(pure [])\n"
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "leaves no record field of a GADT or a pattern synonym unsettled" $ do
     answer <-
@@ -445,18 +448,18 @@ includingModules = describe "a module that includes a file" $ do
 
   it "may declare anything, where it is one of the project's own" $
     withFakeProject [("src/Ops.hs", including)] $
-      \rs -> unsettledIn rs "Ops" `shouldReturn` [[]]
+      \rs -> unsettledIn rs "Ops" `shouldReturn` [ThisModule]
 
   it "may declare anything, where it comes out of a tarball" $
     withFakeArchive [("Ops.hs", including)] $
-      \rs -> unsettledIn rs "Ops" `shouldReturn` [[]]
+      \rs -> unsettledIn rs "Ops" `shouldReturn` [ThisModule]
 
   it "may declare anything, where the file is not Haskell"
     $ withFakeProject
       [ ("src/Ops.hs", "{-# LANGUAGE CPP #-}\n#include \"Body.inc\"\n"),
         ("src/Body.inc", body)
       ]
-    $ \rs -> unsettledIn rs "Ops" `shouldReturn` [[]]
+    $ \rs -> unsettledIn rs "Ops" `shouldReturn` [ThisModule]
 
   it
     "declares what it shows, where the plan rules out the branch that includes it"
@@ -765,7 +768,7 @@ shownInterfaces = describe "a resolver over interfaces ghc --show-iface printed"
             )
         )
     unsettledThrough answer (InTerms, OpName "<|>") `shouldBe` []
-    Map.lookup (InTerms, OpName "<|>") (establishedFixities answer)
+    Map.lookup (InTerms, OpName "<|>") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 3)
 
   it "decides an operator of the Prelude over an import it cannot read" $ do
@@ -889,7 +892,7 @@ namedAlike = describe "a module another component names alike" $ do
         traverse
           canonicalizePath
           [dir </> file | LocalPackage dir <- fmap ppSource (bpPackages plan)]
-      Map.lookup (InTerms, OpName op) . establishedFixities
+      Map.lookup (InTerms, OpName op) . exportsFixities
         <$> askModule rs (listToMaybe importer) (Nothing, modName)
     components =
       [ ( "fake.cabal",
@@ -1182,12 +1185,12 @@ heldByThePlan = describe "a module of a package of the plan" $ do
           []
           packageReader
           plan
-      Map.lookup (InTerms, OpName "&") . establishedFixities
+      Map.lookup (InTerms, OpName "&") . exportsFixities
         <$> askModule rs Nothing (Nothing, "Data.Function")
         `shouldReturn` Just (Fixity LeftAssoc 1)
   where
     fixityIn rs file modName op =
-      Map.lookup (InTerms, OpName op) . establishedFixities
+      Map.lookup (InTerms, OpName op) . exportsFixities
         <$> askModule rs (Just file) (Nothing, modName)
     library name version exposed hidden =
       T.unlines $
@@ -1308,20 +1311,20 @@ fixitiesOf :: Resolver -> Text -> IO (Maybe Fixities)
 fixitiesOf resolver modName =
   settled <$> askModule resolver Nothing (Nothing, modName)
   where
-    settled established
-      | settlesEverything established = Just (establishedFixities established)
+    settled exports
+      | settlesEverything exports = Just (exportsFixities exports)
       | otherwise = Nothing
 
 -- | The members of each of a module's names, whatever their namespaces.
 membersIn :: Resolver -> Text -> IO (Map.Map OpName (Set.Set OpName))
 membersIn resolver modName =
-  Map.map (Set.map snd) . establishedMembers
+  Map.map (Set.map snd) . exportsMembers
     <$> askModule resolver Nothing (Nothing, modName)
 
 -- | Every name a module certainly brings in.
 certainNamesOf :: Resolver -> Text -> IO (Set.Set (Namespace, OpName))
 certainNamesOf resolver modName =
-  certainNames . establishedCertain
+  exportsCertainNames
     <$> askModule resolver Nothing (Nothing, modName)
 
 -- | A module of the kind @hsc2hs@ takes, declaring an operator nothing can
@@ -1345,13 +1348,13 @@ chased source = do
   answer <- chasedModule source
   pure $
     if null (unsettledThrough answer plus)
-      then Map.lookup plus (establishedFixities answer)
+      then Map.lookup plus (exportsFixities answer)
       else Nothing
   where
     plus = (InTerms, OpName "<+>")
 
 -- | What the chase makes of one module against that world.
-chasedModule :: Text -> IO Established
+chasedModule :: Text -> IO Exports
 chasedModule source =
   withReexports
     reach
@@ -1363,19 +1366,18 @@ chasedModule source =
         "Control.Arrow" -> bringing (Fixity RightAssoc 5)
         "Text.PrettyPrint" ->
           (bringing (Fixity LeftAssoc 6))
-            { establishedCertain =
-                Certain
-                  (Set.fromList [plus, doc])
-                  (Map.singleton (OpName "Doc") (Set.singleton plus)),
-              establishedMembers =
+            { exportsCertainNames = Set.fromList [plus, doc],
+              exportsCertainMembers =
+                Map.singleton (OpName "Doc") (Set.singleton plus),
+              exportsMembers =
                 Map.singleton (OpName "Doc") (Set.singleton plus)
             }
         "Prelude" -> mempty
         _ -> unreadable
     bringing fixity =
       mempty
-        { establishedFixities = Map.singleton plus fixity,
-          establishedCertain = Certain (Set.singleton plus) Map.empty
+        { exportsFixities = Map.singleton plus fixity,
+          exportsCertainNames = Set.singleton plus
         }
     plus = (InTerms, OpName "<+>")
     doc = (InTypes, OpName "Doc")
@@ -1610,7 +1612,7 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Disagree")
-        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
         unsettledThrough answer (InTerms, OpName "sort") `shouldBe` []
 
     it "reads it as cpp expands the macros it defines"
@@ -1714,7 +1716,7 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Partly")
-        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
     it "reads a branch at a time where the first ones do not parse together"
       $ withFakeProject
@@ -1737,7 +1739,7 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Apart")
-        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
     it "keeps the fixity of a name only one configuration exports"
       $ withFakeProject
@@ -1791,7 +1793,7 @@ withPlan plan = do
   describe "what a package module brings in" $
     it "names what it hands on" $ do
       answer <- askModule resolver Nothing (Nothing, "Prettyprinter")
-      certainNames (establishedCertain answer)
+      exportsCertainNames answer
         `shouldSatisfy` Set.member (InTerms, OpName "<+>")
 
   describe "the members of each of a module's names" $ do
@@ -1955,11 +1957,11 @@ withPlan plan = do
       withFakeProject [("src/Opaque.hs", opaqueSource)] $
         \rs -> do
           answer <- askModule rs Nothing (Nothing, "Opaque")
-          establishedUnsettled answer
+          exportsUnknownFixities answer
             `shouldBe` Map.singleton
-              ["No.Such.Module"]
+              (otherModule "No.Such.Module" [])
               (Set.singleton (InTerms, OpName "<+>"))
-          establishedUntold answer `shouldBe` Set.empty
+          exportsUnknownNames answer `shouldBe` Set.empty
 
     it
       "is nothing for a module that hands on a whole module it can read, whatever else it imports"
@@ -1991,7 +1993,8 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Facade")
-        establishedUntold answer `shouldBe` Set.singleton ["No.Such.Module"]
+        exportsUnknownNames answer
+          `shouldBe` Set.singleton (otherModule "No.Such.Module" [])
 
     it "is the type and its members, when a type it hands on is beyond us"
       $ withFakeProject
@@ -2002,9 +2005,9 @@ withPlan plan = do
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Facade")
         unsettledThrough answer (InTypes, OpName "T")
-          `shouldBe` [["No.Such.Module"]]
+          `shouldBe` [otherModule "No.Such.Module" []]
         unsettledThrough answer (InTerms, OpName ":|")
-          `shouldBe` [["No.Such.Module"]]
+          `shouldBe` [otherModule "No.Such.Module" []]
 
     it "comes back from two modules that hand each other on"
       $ withFakeProject
@@ -2034,9 +2037,9 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Both")
-        establishedUnsettled answer
+        exportsUnknownFixities answer
           `shouldBe` Map.singleton
-            ["No.Such.Module"]
+            (otherModule "No.Such.Module" [])
             (Set.fromList [(InTerms, OpName "<+>"), (InTerms, OpName "<?>")])
 
     it "settles an operator no unread module in scope could have declared" $
@@ -2054,14 +2057,14 @@ withPlan plan = do
           scope <- scopeFor rs Nothing (Is #implicitPrelude) (pure (pmModule m))
           lookupFixity scope InTerms Nothing (OpName "<+>")
             `shouldBe` Unresolved
-              (ModuleChain ("Opaque" :| ["No.Such.Module"]) :| [])
+              (NonEmptyModuleChain ("Opaque" :| ["No.Such.Module"]) :| [])
 
     it "names the module that stopped it rather than the import above it" $
       withFakeProject [("src/Opaque.hs", opaqueSource)] $
         \rs ->
-          Map.keys . establishedUnsettled
+          Map.keys . exportsUnknownFixities
             <$> askModule rs Nothing (Nothing, "Opaque")
-            `shouldReturn` [["No.Such.Module"]]
+            `shouldReturn` [otherModule "No.Such.Module" []]
 
     it "follows the reasons down more than one module"
       $ withFakeProject
@@ -2069,9 +2072,9 @@ withPlan plan = do
           ("src/Middle.hs", "module Middle ((<+>)) where\nimport No.Such.Module\n")
         ]
       $ \rs ->
-        Map.keys . establishedUnsettled
+        Map.keys . exportsUnknownFixities
           <$> askModule rs Nothing (Nothing, "Near")
-          `shouldReturn` [["Middle", "No.Such.Module"]]
+          `shouldReturn` [otherModule "Middle" ["No.Such.Module"]]
 
     it "has nothing to say about a module that could be read" $
       withFakeProject [("src/Opaque.hs", opaqueSource)] $
@@ -2350,7 +2353,7 @@ withPlan plan = do
                 "module C (w) where\nimport Core\nimport Tree (Tree)\nw = Leaf `Node` Leaf `Node` Leaf\n"
         scope <- scopeFor rs Nothing (Is #implicitPrelude) (pure (pmModule m))
         lookupFixity scope InTerms Nothing (OpName "Node")
-          `shouldBe` Unresolved (ModuleChain ("Core" :| ["A"]) :| [])
+          `shouldBe` Unresolved (NonEmptyModuleChain ("Core" :| ["A"]) :| [])
 
     it "brings in no operator with a type exported without its members"
       $ withFakeProject

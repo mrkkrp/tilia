@@ -25,7 +25,7 @@ import Tilia.Comments
   )
 import Tilia.Comments.Attach (attachComments)
 import Tilia.Doc.Combinators
-import Tilia.Fixity (capturedUses)
+import Tilia.Fixity.Scope (capturedUses)
 import Tilia.Parser (ParsedModule (..))
 import Tilia.Parser.AstNodes (AstNodes)
 import Tilia.Render.Context

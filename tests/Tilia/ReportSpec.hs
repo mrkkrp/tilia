@@ -16,10 +16,10 @@ import Tilia.Cpp (CppError (..))
 import Tilia.Fixity
   ( Direction (..),
     Fixity (..),
-    ModuleChain (..),
+    NonEmptyModuleChain (..),
     OpName (..),
-    Unknown (..),
   )
+import Tilia.Fixity.Scope (Unknown (..))
 import Tilia.Format (Outcome (..))
 import Tilia.Format.Error (FormatError (..))
 import Tilia.Parser (parseModule)
@@ -178,7 +178,7 @@ spec = do
             (Palette Plain Plain)
             [ ( "A.hs",
                 missingThrough
-                  [ModuleChain ("Test.Hspec" :| ["Test.QuickCheck.Property"])]
+                  [NonEmptyModuleChain ("Test.Hspec" :| ["Test.QuickCheck.Property"])]
               )
             ]
         )
@@ -501,7 +501,7 @@ missing modName = missingIn [modName]
 
 -- | The same, where more than one module could have declared it.
 missingIn :: [Text] -> Outcome
-missingIn = missingThrough . fmap (ModuleChain . (:| []))
+missingIn = missingThrough . fmap (NonEmptyModuleChain . (:| []))
 
 -- | Two operators with the one answer between them, which is said once.
 missingTwice :: Text -> Outcome
@@ -513,7 +513,7 @@ twoAnswers =
   Declined
     ( UnknownFixity
         "A.hs"
-        [ ((Nothing, OpName "<|>"), NotRead (ModuleChain ("Criterion.Main" :| []) :| [])),
+        [ ((Nothing, OpName "<|>"), NotRead (NonEmptyModuleChain ("Criterion.Main" :| []) :| [])),
           ((Nothing, OpName "<+>"), Ambiguous (leftSix :| [rightFive]))
         ]
     )
@@ -527,11 +527,11 @@ missingAll ops modName =
         [((Nothing, OpName op), NotRead names) | op <- ops]
     )
   where
-    names = ModuleChain (modName :| []) :| []
+    names = NonEmptyModuleChain (modName :| []) :| []
 
 -- | The same again, where each import is given down to the module that
 -- actually stopped the reading.
-missingThrough :: [ModuleChain] -> Outcome
+missingThrough :: [NonEmptyModuleChain] -> Outcome
 missingThrough chains =
   Declined (UnknownFixity "A.hs" [((Nothing, OpName "<|>"), NotRead names)])
   where

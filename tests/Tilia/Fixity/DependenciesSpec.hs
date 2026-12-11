@@ -6,7 +6,7 @@
 
 -- | The fixity machinery, run over every dependency this project has.
 --
--- "Tilia.Fixity.PlanSpec" checks the pipeline on a handful of modules
+-- "Tilia.Fixity.ResolverSpec" checks the pipeline on a handful of modules
 -- picked for what each one exercises. This checks it on all of them. Every
 -- module of every package in this project's build plan is read out of the
 -- package's source tarball and compared against what the compiler recorded
@@ -35,7 +35,9 @@ import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Plan
 import Tilia.Cpp (blankCpp)
 import Tilia.Fixity
-import Tilia.Fixity.Plan
+import Tilia.Fixity.Resolver
+import Tilia.Fixity.Scope
+import Tilia.Fixity.Source
 import Tilia.Interface (readInterface)
 import Tilia.Interface.Summary
   ( InterfaceSummary (..),
@@ -293,8 +295,8 @@ fixitiesThrough :: Resolver -> Text -> IO (Maybe Fixities)
 fixitiesThrough resolver modName =
   settled <$> askModule resolver Nothing (Nothing, modName)
   where
-    settled established
-      | settlesEverything established = Just (establishedFixities established)
+    settled exports
+      | settlesEverything exports = Just (exportsFixities exports)
       | otherwise = Nothing
 
 -- | Every module this project's own source imports, with each file
