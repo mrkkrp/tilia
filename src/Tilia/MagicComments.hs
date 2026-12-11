@@ -4,10 +4,15 @@
 -- | The magic comments @{- TILIA_OFF -}@ and @{- TILIA_ON -}@, and the
 -- lines they leave as written.
 module Tilia.MagicComments
-  ( MagicComment (..),
+  ( -- * Magic comments
+    MagicComment (..),
     magicCommentOf,
+
+    -- * The lines left as written
     preservedLines,
     turnedOffThroughout,
+
+    -- * Misplaced magic comments
     Misplacement (..),
     misplacedMagicComment,
   )
@@ -21,12 +26,20 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Hs (HsModule (..))
 
-import Tilia.Comments (Comment (..), CommentStyle (..), commentTrailing)
-import Tilia.Parser (ParsedModule (..), moduleHeaderSpan)
+import Tilia.Comments
+  ( Comment (..),
+    CommentStyle (..),
+    commentPragma,
+    commentTrailing,
+  )
+import Tilia.Parser (ParsedModule (..), moduleHeaderSpan, writtenInHeader)
 import Tilia.Source (Source (..))
 import Tilia.Source.Lines (commentDepthAfter, isDirective, lineTexts)
 import Tilia.Span
 import Tilia.Span.Ghc (spanOf)
+
+----------------------------------------------------------------------------
+-- Magic comments
 
 -- | A comment that turns formatting off or back on.
 data MagicComment
@@ -52,6 +65,9 @@ magicCommentWritten written = case T.strip <$> inside (T.strip written) of
   _ -> Nothing
   where
     inside t = T.stripPrefix "{-" =<< T.stripSuffix "-}" t
+
+----------------------------------------------------------------------------
+-- The lines left as written
 
 -- | The lines each @{- TILIA_OFF -}@ leaves as written, from its own line
 -- to that of the next @{- TILIA_ON -}@, or to the last line of the module.
@@ -87,6 +103,9 @@ turnedOffThroughout written
           "#" `T.isPrefixOf` T.stripStart l ->
             go depth below
         | otherwise -> maybe False (`go` below) (commentDepthAfter depth l)
+
+----------------------------------------------------------------------------
+-- Misplaced magic comments
 
 -- | Why a magic comment is not honoured.
 data Misplacement
@@ -134,10 +153,12 @@ misplacedMagicComment written configurations
           ]
         declared = mapMaybe spanOf (hsmodDecls hsMod)
         headerEnd =
-          maximum $
-            maybe 0 (subtract 1 . fst) (pmHeaderEnd parsed)
-              : fmap
-                spanEndLine
-                ( maybeToList (moduleHeaderSpan hsMod)
-                    <> mapMaybe spanOf (hsmodImports hsMod)
-                )
+          maximum . (0 :) . fmap spanEndLine $
+            fmap commentSpan pragmas
+              <> maybeToList (moduleHeaderSpan hsMod)
+              <> mapMaybe spanOf (hsmodImports hsMod)
+        pragmas =
+          filter (isJust . commentPragma) $
+            takeWhile
+              (writtenInHeader (pmHeaderEnd parsed) . commentSpan)
+              (sourceComments source)
