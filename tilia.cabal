@@ -244,6 +244,7 @@ test-suite tests
     Tilia.MemoSpec
     Tilia.NewlineSpec
     Tilia.PackageDbSpec
+    Tilia.ParserSpec
     Tilia.PragmaSpec
     Tilia.ProcessSpec
     Tilia.Render.OperatorSpec

@@ -39,7 +39,7 @@ import Tilia.Settings (Settings, defaultSettings)
 import Tilia.Source.Lines (directiveOnLine)
 import Tilia.Span (Span, mkSpan)
 import Tilia.TestUtils
-  ( defaultParserConfig,
+  ( ghc2021Defaults,
     leaves,
     linearLeaves,
     parses,
@@ -52,7 +52,7 @@ formatCpp :: Settings -> Text -> Either Text Text
 formatCpp settings =
   said
     . formatWithCpp
-      defaultParserConfig
+      ghc2021Defaults
       defaultRenderConfig{rcSettings = settings}
       "example.hs"
 
@@ -506,7 +506,7 @@ changedBy ::
 changedBy input output =
   fst
     ( rewritten
-        defaultParserConfig
+        ghc2021Defaults
         (EachCppConfiguration 64)
         (Set.singleton Cpp)
         "example.hs"
@@ -1218,7 +1218,7 @@ sameBranch (Just input, Just output) = sameProgram input output
       case syntaxDifference a b of
         Nothing -> Right ()
         Just difference -> Left ("a different program: " <> difference)
-    moduleOf text = case parseModule defaultParserConfig "<cpp>" text of
+    moduleOf text = case parseModule ghc2021Defaults "<cpp>" text of
       Left _ -> Left ("did not parse:\n" <> text)
       Right parsed -> Right (pmModule parsed)
 sameBranch _ = Left "preprocessing changed between succeeding and failing"
@@ -1236,7 +1236,7 @@ includedIn files path =
 
 -- | How many modules parsing every branch of a module comes to.
 branchesParsed :: Text -> Maybe Int
-branchesParsed = fmap length . everyBranch defaultParserConfig "example.hs"
+branchesParsed = fmap length . everyBranch ghc2021Defaults "example.hs"
 
 -- | A refusal as words, which is the only place these tests want one.
 said :: Either CppError a -> Either Text a
@@ -1267,7 +1267,7 @@ agreement source = do
       Map.intersectionWith (&&) acc (Map.intersectionWith (==) first' other)
 
 documentOf :: Text -> Either String Doc
-documentOf source = case parseModule defaultParserConfig "<cpp>" source of
+documentOf source = case parseModule ghc2021Defaults "<cpp>" source of
   Left _ -> Left ("did not parse:\n" <> T.unpack source)
   Right parsed -> Right (renderModule defaultRenderConfig parsed)
 

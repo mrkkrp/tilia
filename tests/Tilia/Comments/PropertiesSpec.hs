@@ -36,7 +36,7 @@ import Tilia.Format (describeFormatError, formattingFailed)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Terminal.Palette (Coloration (Plain))
 import Tilia.TestConfig (formatExample)
-import Tilia.TestUtils (defaultParserConfig, withEachSettings)
+import Tilia.TestUtils (ghc2021Defaults, withEachSettings)
 import Tilia.Utils (readUtf8File, tshow)
 
 spec :: Spec
@@ -102,7 +102,7 @@ placesIn ::
   Text ->
   [Place]
 placesIn path source =
-  case parseModule defaultParserConfig (takeFileName path) source of
+  case parseModule ghc2021Defaults (takeFileName path) source of
     Left _ -> []
     Right m ->
       Set.toList . Set.fromList $

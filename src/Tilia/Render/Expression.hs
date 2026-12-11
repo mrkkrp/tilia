@@ -48,7 +48,8 @@ import Prelude hiding (break)
 import Tilia.Doc (beginsWith)
 import Tilia.Doc.Combinators
 import Tilia.Fixity
-  ( Fixity,
+  ( Direction (..),
+    Fixity (..),
     Namespace (..),
   )
 import Tilia.Render.Block
@@ -583,7 +584,7 @@ operatorChain ctx outerSite mkBody isDo =
     render afterOperator steps site = \case
       Operand e -> printBody (mkBody site e)
       chain@(Chain operands@(firstOne :| _) operators) ->
-        layoutFrom ctx (chainSpan spanOf chain) $
+        layoutFrom ctx (foldMap spanOf chain) $
           if mayTrail
             then laidOut True MayBrace
             else leadingForm
@@ -595,7 +596,7 @@ operatorChain ctx outerSite mkBody isDo =
           placement
             | leadingDo && not (siteInBlock site) = Normal
             | otherwise =
-                placementOf (chainSpan spanOf firstOne) (NE.last operands)
+                placementOf (foldMap spanOf firstOne) (NE.last operands)
           placementOf leader operand
             | ledByDo operand = Normal
             | otherwise = chainPlacement hangs leader operand
@@ -604,7 +605,7 @@ operatorChain ctx outerSite mkBody isDo =
             c -> doWithinAStep ctx isDo (firstOperand c)
           firstSteps
             | any isChain (NE.tail operands),
-              not (any (isSeparator . fixityOf ctx) operators),
+              not (any (introducesOperand . fixityOf ctx) operators),
               isNothing (endingBlock (firstOperand firstOne)) =
                 steps + 1
             | otherwise = steps
@@ -657,9 +658,9 @@ operatorChain ctx outerSite mkBody isDo =
                 attachOperator
                   p
                   placing
-                  (chainSpan spanOf previous)
+                  (foldMap spanOf previous)
                   (spanOf o)
-                  (chainSpan spanOf operand)
+                  (foldMap spanOf operand)
                   (hsExpr ctx o)
                   rendered
           piece trails bracing placing (previous, o, operand, next) rest' =
@@ -683,7 +684,7 @@ operatorChain ctx outerSite mkBody isDo =
                   else operatorLine placing previous o operand rendered <> rest'
           tailPlacement isLast o operand
             | isLast,
-              not (maybe True isSingleLine (chainSpan spanOf operand)) =
+              not (maybe True isSingleLine (foldMap spanOf operand)) =
                 placementOf (spanOf o) operand
             | otherwise = Normal
           mayTrail =
@@ -691,8 +692,8 @@ operatorChain ctx outerSite mkBody isDo =
               && and (zipWith couldTrail (NE.toList operands) operators)
           endsHanging = hangs (lastOperand chain) == Hanging
           couldTrail previous o =
-            isSeparator (fixityOf ctx o)
-              && maybe False (writtenOnOneLine ctx) (chainSpan spanOf previous)
+            introducesOperand (fixityOf ctx o)
+              && maybe False (writtenOnOneLine ctx) (foldMap spanOf previous)
               && placement == Normal
               && not (isDo (lastOperand previous))
               && endingBlock (lastOperand previous) /= Just NoSemicolons
@@ -726,7 +727,7 @@ chainPlacement ::
   HasLoc a =>
   (a -> Placement) ->
   Maybe Span ->
-  OpChain a op ->
+  OpChain op a ->
   Placement
 chainPlacement placer leader operand = case operand of
   Operand x | startsTogether -> placer x
@@ -734,9 +735,16 @@ chainPlacement placer leader operand = case operand of
   _ -> Normal
   where
     startsTogether =
-      case (leader, chainSpan spanOf operand) of
+      case (leader, foldMap spanOf operand) of
         (Just a, Just b) -> spanStartLine a == spanStartLine b
         _ -> False
+
+-- | Is this the fixity of an operator like @$@, @infixr 0@, that
+-- introduces its right operand rather than combining two?
+introducesOperand :: Maybe Fixity -> Bool
+introducesOperand = \case
+  Just (Fixity RightAssoc 0) -> True
+  _ -> False
 
 -- | What is inside, however many brackets were written around it.
 unbracketed :: LHsExpr GhcPs -> LHsExpr GhcPs
@@ -1967,7 +1975,7 @@ exprHangs ctx = \case
     | otherwise -> Normal
   HsApp _ _ y -> exprHangs ctx (unLoc y)
   OpApp _ x op y
-    | isSeparator (fixityOf ctx op) -> exprHangs ctx (unLoc y)
+    | introducesOperand (fixityOf ctx op) -> exprHangs ctx (unLoc y)
     | doWithinAStep ctx isDoBlock x -> Normal
     | otherwise -> exprHangs ctx (unLoc x)
   _ -> Normal

@@ -30,7 +30,7 @@ import Data.Traversable (for)
 import Tilia.Corpus (Example (..))
 import Tilia.Cpp (usesCpp)
 import Tilia.Format (AstCheck (..), rewritten)
-import Tilia.Parser (ParserConfig (..), parseModule)
+import Tilia.Parser (parseModule)
 import Tilia.Pragma (Defaults)
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
 import Tilia.TestConfig (defaultsFor, effectiveExtensionsFor, formatExample)
@@ -273,7 +273,7 @@ subjectOf settings package ownModules isChecked name source =
             Just
               ( fst
                   . rewritten
-                    parser
+                    defaults
                     EachCppBranch
                     extensions
                     path
@@ -283,9 +283,10 @@ subjectOf settings package ownModules isChecked name source =
     }
   where
     path = T.unpack name
-    parser = ParserConfig (defaultsFor package)
+    defaults = defaultsFor package
     extensions = effectiveExtensionsFor package source
     cpp = usesCpp extensions source
     tree
       | isTrue cpp = Nothing
-      | otherwise = either (const Nothing) Just (parseModule parser path source)
+      | otherwise =
+          either (const Nothing) Just (parseModule defaults path source)
