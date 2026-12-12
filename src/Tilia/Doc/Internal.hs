@@ -441,7 +441,7 @@ data Out = Out
     outEnding :: !Ending,
     -- | What the line being built ends with, so far as a space asked for
     -- next depends on it.
-    outEdge :: !Edge,
+    outSeam :: !Seam,
     -- | The base of each referent written so far, by its region: its
     -- indentation without the steps entered on the line it begins on,
     -- which steps from it count from.
@@ -526,7 +526,7 @@ emptyOut =
       outRemark = Nothing,
       outCrowded = [],
       outEnding = Written,
-      outEdge = Bare,
+      outSeam = Bare,
       outReferents = HashMap.empty,
       outUnwritten = [],
       outVacant = [],
@@ -606,7 +606,7 @@ go env = \case
           . apartFromComment t
   DSpace -> putSpace
   DSpaceGuardAgainst clash -> \out ->
-    out{outEdge = guarding clash (outEdge out)}
+    out{outSeam = guarding clash (outSeam out)}
   DBreak -> case envLayout env of
     Broken -> endLine
     _ -> putSpace
@@ -678,7 +678,7 @@ go env = \case
                 ( fracture
                     (settingsColumnLimit (envSettings env))
                     (columnAt env out)
-                    (outEdge out)
+                    (outSeam out)
                     d
                 ) ->
                 Broken
@@ -920,20 +920,20 @@ fracture ::
   -- | The column it starts at.
   Int ->
   -- | What the line ends with where it starts.
-  Edge ->
+  Seam ->
   -- | The document.
   Doc ->
-  Maybe (Int, Edge, Bool)
-fracture limit column edge d
+  Maybe (Int, Seam, Bool)
+fracture limit column seam d
   | flat limit > limit, end <= limit || flat end > end = Just broken
   | otherwise = Nothing
   where
     flat bound =
       let (c, _, _) =
-            columnReached limit bound column edge [(Flat, True, d)]
+            columnReached limit bound column seam [(Flat, True, d)]
        in c
     broken@(end, _, _) =
-      columnReached limit maxBound column edge [(Broken, False, d)]
+      columnReached limit maxBound column seam [(Broken, False, d)]
 
 -- | The column a line reaches, or the first one past the bound, what it
 -- ends with there, and whether the line ends there rather than what is laid
@@ -946,70 +946,70 @@ columnReached ::
   -- | The column it starts at.
   Int ->
   -- | What the line ends with where it starts.
-  Edge ->
+  Seam ->
   -- | What is left to lay out, each with the layout in force and whether a
   -- flat group around it holds it, even past a broken one.
   [(Layout, Bool, Doc)] ->
-  (Int, Edge, Bool)
+  (Int, Seam, Bool)
 columnReached limit bound = walk
   where
-    walk column edge items
-      | column > bound = (column, edge, True)
+    walk column seam items
+      | column > bound = (column, seam, True)
       | otherwise = case items of
-          [] -> (column, edge, False)
-          (layout, held, x) : rest -> item column edge layout held x rest
-    item column edge layout held x rest = case x of
+          [] -> (column, seam, False)
+          (layout, held, x) : rest -> item column seam layout held x rest
+    item column seam layout held x rest = case x of
       DText t
-        | T.null t -> walk column edge rest
+        | T.null t -> walk column seam rest
         | otherwise ->
-            let spaced = if spacedBefore edge t then 1 else 0
+            let spaced = if spacedBefore seam t then 1 else 0
              in walk (column + spaced + T.length t) (afterText t) rest
-      DSpace -> space column edge rest
-      DSpaceGuardAgainst clash -> walk column (guarding clash edge) rest
+      DSpace -> space column seam rest
+      DSpaceGuardAgainst clash -> walk column (guarding clash seam) rest
       DBreak -> case layout of
-        Broken -> (column, edge, True)
-        _ -> space column edge rest
+        Broken -> (column, seam, True)
+        _ -> space column seam rest
       DBreak' -> case layout of
-        Broken -> (column, edge, True)
-        _ -> walk column edge rest
-      DCat a b -> item column edge layout held a ((layout, held, b) : rest)
+        Broken -> (column, seam, True)
+        _ -> walk column seam rest
+      DCat a b -> item column seam layout held a ((layout, held, b) : rest)
       DGroup Frangible y
-        | not held -> case fracture limit column edge y of
+        | not held -> case fracture limit column seam y of
             Just (c, s, True) -> (c, s, True)
             Just (c, s, False) -> walk c s rest
             Nothing
-              | opensUp y -> item column edge Broken held y rest
-              | otherwise -> item column edge Flat True y rest
+              | opensUp y -> item column seam Broken held y rest
+              | otherwise -> item column seam Flat True y rest
       DGroup l y
         | l /= Broken,
           opensUp y ->
-            item column edge Broken held y rest
+            item column seam Broken held y rest
       DGroup l y ->
         let settled = if l == Broken then Broken else Flat
-         in item column edge settled (held || settled == Flat) y rest
+         in item column seam settled (held || settled == Flat) y rest
       DVariant flatD brokenD -> case layout of
-        Broken -> item column edge layout held brokenD rest
-        _ -> item column edge layout held flatD rest
-      DNewline -> (column, edge, True)
-      DDeclDelimiter _ -> walk column edge rest
+        Broken -> item column seam layout held brokenD rest
+        _ -> item column seam layout held flatD rest
+      DNewline -> (column, seam, True)
+      DDeclDelimiter _ -> walk column seam rest
       DComment placement _ y -> case placement of
-        InPlace -> item column edge layout held y rest
+        InPlace -> item column seam layout held y rest
         EndsTheLine ->
           space
             column
-            edge
+            seam
             ((layout, held, y) : (layout, held, DNewline) : rest)
-        HeldBack _ -> walk column edge rest
-        OnItsOwnLines _ -> (column, edge, True)
-      DVerbatimBreak{} -> (column, edge, True)
-      DCppChoice{} -> (column, edge, True)
-      DCppDirective{} -> (column, edge, True)
-      DEmpty -> walk column edge rest
-      DDeclarationsStart -> walk column edge rest
+        HeldBack _ -> walk column seam rest
+        OnItsOwnLines _ -> (column, seam, True)
+      DVerbatimBreak{} -> (column, seam, True)
+      DCppChoice{} -> (column, seam, True)
+      DCppDirective{} -> (column, seam, True)
+      DEmpty -> walk column seam rest
+      DDeclarationsStart -> walk column seam rest
       _
-        | Just (_, y) <- unwrap x -> item column edge layout held y rest
-        | otherwise -> (column, edge, True)
-    space column edge rest = case edge of
+        | Just (_, y) <- unwrap x -> item column seam layout held y rest
+        | otherwise -> (column, seam, True)
+    space column seam rest = case seam of
       After{} -> walk (column + 1) Bare rest
       Bare -> walk column Bare rest
 
@@ -1023,9 +1023,9 @@ spacedFirst ::
   -- | The document.
   Doc ->
   Bool
-spacedFirst env out d = case outEdge out of
-  edge@(After _ (_ : _)) ->
-    case columnReached limit column column edge [(layout, held, d)] of
+spacedFirst env out d = case outSeam out of
+  seam@(After _ (_ : _)) ->
+    case columnReached limit column column seam [(layout, held, d)] of
       (reached, After t [], _) -> reached > column + T.length t
       _ -> False
   _ -> False
@@ -1037,14 +1037,14 @@ spacedFirst env out d = case outEdge out of
 
 -- | What a line ends with, so far as a space asked for next depends on
 -- it.
-data Edge
+data Seam
   = -- | Nothing, or a space, so that neither is printed.
     Bare
   | -- | A text, and the clashes guarded against since it.
     After !Text ![Clash]
 
 -- | What a line ends with once a text is written to it.
-afterText :: Text -> Edge
+afterText :: Text -> Seam
 afterText t = case T.unsnoc t of
   Just (_, ' ') -> Bare
   _ -> After t []
@@ -1052,7 +1052,7 @@ afterText t = case T.unsnoc t of
 -- | Does a text written where a line ends like this take a space before it?
 spacedBefore ::
   -- | What the line ends with.
-  Edge ->
+  Seam ->
   -- | The text.
   Text ->
   Bool
@@ -1072,7 +1072,7 @@ spacedBefore (After before cs) after = any clash cs
       Tick -> commented || before == "'" && T.take 1 (T.drop 1 after) == "'"
 
 -- | What a line ends with once a space is guarded against a clash on it.
-guarding :: Clash -> Edge -> Edge
+guarding :: Clash -> Seam -> Seam
 guarding clash = \case
   After t cs -> After t (clash : cs)
   Bare -> Bare
@@ -1125,7 +1125,7 @@ putText ::
   Out
 putText indent t out0
   | T.null t = out0
-  | spacedBefore (outEdge out0) t = putText indent t (putSpace out0)
+  | spacedBefore (outSeam out0) t = putText indent t (putSpace out0)
   | started out =
       out
         { outCurrent = t : outCurrent out,
@@ -1138,7 +1138,7 @@ putText indent t out0
           outLine = (outLine out){lineIndent = indent}
         }
   where
-    written = out0{outEnding = Written, outEdge = afterText t}
+    written = out0{outEnding = Written, outSeam = afterText t}
     out
       | opensLineHaddock t =
           written{outLine = (outLine out0){lineHaddock = True}}
@@ -1162,13 +1162,13 @@ putHeldBack indent spill t out
 
 -- | Append a space, unless the line has not started or already ends in one.
 putSpace :: Out -> Out
-putSpace out = case outEdge out of
+putSpace out = case outSeam out of
   Bare -> out
   After{} ->
     out
       { outCurrent = " " : outCurrent out,
         outColumn = outColumn out + 1,
-        outEdge = Bare
+        outSeam = Bare
       }
 
 -- | End the current line if anything is on it, and do nothing otherwise.
@@ -1195,7 +1195,7 @@ fresh out =
       outHeldBack = [],
       outRemark = Nothing,
       outEnding = Written,
-      outEdge = Bare
+      outSeam = Bare
     }
 
 -- | Finish the current line, with the held-back fragments that spill under

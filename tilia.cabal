@@ -84,6 +84,7 @@ library
     Tilia.Comments.Attach
     Tilia.Comments.Place
     Tilia.Cpp
+    Tilia.Cpp.Combine
     Tilia.Cpp.Directives
     Tilia.Cpp.Error
     Tilia.Cpp.Expansion

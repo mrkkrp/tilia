@@ -3,19 +3,24 @@
 
 -- | Merging the documents the configurations of a module printed to.
 module Tilia.Cpp.Merge
-  ( Settled (..),
+  ( -- * Merging
+    Settled (..),
     merge,
-    combine,
+
+    -- * Agreement
+    sole,
+    agree,
+    joint,
+    anchoring,
+    lcs,
   )
 where
 
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Char (isSpace)
-import Data.Function (on)
 import Data.List
   ( find,
-    groupBy,
     isPrefixOf,
     maximumBy,
     minimumBy,
@@ -60,7 +65,6 @@ import Tilia.Doc
     onlyBreaks,
     onlySpacing,
     printedFrom,
-    printedRange,
     printsNothing,
     printsOnOneLine,
     regionOf,
@@ -74,8 +78,11 @@ import Tilia.Doc.Combinators qualified as Doc
 import Tilia.Source.Lines (Lines, lineAt, offsetOf)
 import Tilia.Span (Span (..), covers, endOf, intersects, startOf)
 
+----------------------------------------------------------------------------
+-- Merging
+
 -- | A conditional other than the one asked about that answering a question
--- settles, or rules branches of out, for some answers at least.
+-- settles, or rules out branches of, for some answers at least.
 data Settled = Settled
   { -- | The conditional, as written.
     settledConditional :: Conditional,
@@ -98,7 +105,7 @@ merge ::
   [Guard] ->
   -- | The lines its answer can change.
   Varied ->
-  -- | The other conditionals its answers settle or rule branches of out.
+  -- | The other conditionals its answers settle or rule out branches of.
   [Settled] ->
   -- | One document per answer.
   [Doc] ->
@@ -280,20 +287,6 @@ merge written conditionals guards varied settledOthers = go Broken
       fmap (foldMap (varying within layout) . cutAtConditionals) ss
     woven _ _ [] _ = []
 
-    -- The trailing separator a part begins with, in the indentation it was
-    -- written in, and the rest.
-    separatorFirst = \case
-      DIndented n a d
-        | t : rest <- spine d,
-          separatorSide t == Just TrailingSeparator ->
-            Just (DIndented n a t, DIndented n a (mconcat rest))
-      _ -> Nothing
-
-    -- The leading separator a stretch ends with, spacing aside.
-    ledInto s = case dropWhile onlySpacing (reverse s) of
-      x : _ | separatorSide x == Just LeadingSeparator -> Just x
-      _ -> Nothing
-
     -- A stretch the configurations disagree over, cut where one conditional
     -- asking the question ends and the next begins, so that each comes out
     -- as a choice of its own rather than one choice printing both. Only
@@ -403,47 +396,6 @@ merge written conditionals guards varied settledOthers = go Broken
           LeadingSeparator -> TrailingSeparator
           TrailingSeparator -> LeadingSeparator
 
-    -- A spine seen with the separator by the choice it begins with, before
-    -- it or at the far end of every alternative, or of every alternative of
-    -- the choice an alternative is, past the choice instead.
-    separatorPast ahead layout = \case
-      s : rest
-        | isJust (separatorSide s),
-          (spacing, c : rest') <- span onlySpacing rest,
-          Just (_, c') <- through (Just s) layout c ->
-            Just (c' : s : spacing <> dropWhile onlySpacing rest')
-      c : rest
-        | Just (t, c') <- through Nothing layout c -> Just (c' : t : rest)
-      _ -> Nothing
-      where
-        through near l = \case
-          DCppChoice ws bs e -> do
-            (t, e') <- past near l e
-            bs' <- traverse (traverse (past near l)) bs
-            first' : more <- Just (catMaybes (t : fmap (fst . snd) bs'))
-            guard (all (same first') more)
-            Just (first', alignedOut ws (fmap (fmap snd) bs') e')
-          d -> do
-            (w, x) <- unwrap d
-            fmap (wrap w) <$> through near (layoutInside l w) x
-        past near l a
-          | printsNothing a = (Nothing, a) <$ near
-          | Just (t, a') <- through near l a = Just (Just t, a')
-          | otherwise = do
-              (t, inner) <- farEnd (spineAt l a)
-              guard (isJust (separatorSide t) && all (same t) near)
-              Just
-                ( Just t,
-                  mconcat (nearEnd (onSide ahead <$> maybeToList near) inner)
-                )
-        farEnd xs = case ahead of
-          LeadingSeparator -> (\(front, t) -> (t, front)) <$> unsnoc xs
-          TrailingSeparator -> uncons xs
-        nearEnd n inner = case ahead of
-          LeadingSeparator -> n <> inner
-          TrailingSeparator -> inner <> n
-        same x y = onSide LeadingSeparator x == onSide LeadingSeparator y
-
     sharedEnd layout ss =
       let (c, ss') = sharedAlong TrailingSeparator layout (fmap reverse ss)
        in (fmap reverse ss', reverse c)
@@ -476,26 +428,6 @@ merge written conditionals guards varied settledOthers = go Broken
             | otherwise -> x == DSpace
           [] -> False
 
-    -- The separator every stretch begins or ends with, on the side it is
-    -- written on, and what each holds besides.
-    separated side ss = do
-      views@((c, _) : more) <- traverse edgeOf ss
-      guard (all ((== c) . fst) more)
-      let rests = fmap snd views
-      guard (not (any (all onlySpacing) rests))
-      Just (c, rests)
-      where
-        edgeOf s = case side of
-          LeadingSeparator
-            | c : r <- s,
-              separatorSide c == Just LeadingSeparator ->
-                Just (c, r)
-          TrailingSeparator
-            | Just (r, c) <- unsnoc s,
-              separatorSide c == Just TrailingSeparator ->
-                Just (c, r)
-          _ -> Nothing
-
     whole _ [] = mempty
     whole layout ss@(s : rest)
       | all (alike layout s) rest = mconcat s
@@ -509,47 +441,6 @@ merge written conditionals guards varied settledOthers = go Broken
       | otherwise = apart
       where
         apart = choice layout (fmap mconcat ss)
-
-    firstPart parts = case break (not . blank) parts of
-      (spacing, x : more) -> Just (spacing, x, more)
-      _ -> Nothing
-
-    -- An alternative with the trailing separator it begins with, inside
-    -- whatever wraps its start, written leading the line it ends, past the
-    -- choices that line begins with, or with the leading separator it ends
-    -- with put at the end of the line before.
-    separatorGlued layout xs = fromMaybe (gluedEnd xs) (gluedStart layout xs)
-
-    gluedStart layout = \case
-      x : DBreak : rest
-        | separatorSide x == Just TrailingSeparator ->
-            Just (pastChoices layout (otherSide x : rest))
-      x : DIndented n a d : rest
-        | separatorSide x == Just TrailingSeparator,
-          DBreak : more <- spine d ->
-            Just (otherSide x : DIndented n a (mconcat more) : rest)
-      x : rest
-        | onlySpacing x -> (x :) <$> gluedStart layout rest
-        | separatorSide x /= Just TrailingSeparator,
-          Just (w, y) <- unwrap x ->
-            (: rest) . wrap w . mconcat
-              <$> gluedStart (layoutInside layout w) (spine y)
-      _ -> Nothing
-
-    pastChoices layout xs = case separatorPast LeadingSeparator layout xs of
-      Just (c : rest) -> c : pastChoices layout rest
-      _ -> xs
-
-    gluedEnd xs = case reverse xs of
-      x : rest
-        | separatorSide x == Just LeadingSeparator,
-          (_ : _, rest') <- span blank rest ->
-            reverse (gluedTo [otherSide x] rest')
-      _ -> xs
-
-    gluedTo glue = \case
-      d : DNewline : rest -> d : DNewline : glue <> rest
-      rest -> glue <> rest
 
     alongsideHeads layout ss = do
       heads <- traverse listToMaybe ss
@@ -574,95 +465,31 @@ merge written conditionals guards varied settledOthers = go Broken
           (d : _) -> opensWithBreak layout d
         quiet l d = weigh layout d == 0 && not (opensWithBreak l d)
 
-    onEdge edge t d = fromMaybe (beside d) (inAlternatives id d)
-      where
-        beside = case edge of
-          First -> (t <>)
-          Last -> (<> t)
-        inAlternatives aligned = \case
-          DCppChoice ws bs e
-            | not (any printsNothing (e : fmap snd bs)) ->
-                Just
-                  ( DCppChoice
-                      ws
-                      [(g, onEdge edge t (aligned b)) | (g, b) <- bs]
-                      (onEdge edge t (aligned e))
-                  )
-          DCat a b -> case edge of
-            First
-              | printsNothing a -> (a <>) <$> inAlternatives aligned b
-              | otherwise -> (<> b) <$> inAlternatives aligned a
-            Last
-              | printsNothing b -> (<> b) <$> inAlternatives aligned a
-              | otherwise -> (a <>) <$> inAlternatives aligned b
-          y -> do
-            (w, x) <- unwrap y
-            case edge of
-              First | aligning w -> do
-                guard (onlyChoice x)
-                inAlternatives (aligned . wrap w) x
-              _ -> wrap w <$> inAlternatives aligned x
-
     joined before after apart =
       case (choiceAt written Last before, choiceAt written First after) of
-        (Just (opening, ws, bs, e, gap), Just (gap', ws', cs, e', closing))
-          | fmap fst bs == fmap fst cs,
-            ws == ws',
-            (g, x) : rest <- bs,
-            (_, y) : rest' <- cs,
+        (Just c, Just c')
+          | fmap fst (choiceBranches c) == fmap fst (choiceBranches c'),
+            choiceConditionals c == choiceConditionals c',
+            (g, x) : rest <- choiceBranches c,
+            (_, y) : rest' <- choiceBranches c',
             (lead, first') <- span breaking (spine (x <> between <> y)) ->
-              opening
+              choiceBefore c
                 <> mconcat lead
                 <> Doc.cppChoice
-                  ws
+                  (choiceConditionals c)
                   ( (g, mconcat first')
                       : [ (h, z <> between <> z')
                         | ((h, z), (_, z')) <- zip rest rest'
                         ]
                   )
-                  (e <> between <> e')
-                <> closing
+                  (choiceFallback c <> between <> choiceFallback c')
+                <> choiceAfter c'
           where
-            between = gap <> gap'
+            between = choiceAfter c <> choiceBefore c'
         _ -> before <> apart
-
-    sameKind x y = case (unwrap (unreferred x), unwrap (unreferred y)) of
-      (Just (w, t), Just (v, u)) -> kin w v && t /= DEmpty && u /= DEmpty
-      _ -> False
 
     alike layout xs ys =
       length xs == length ys && and (zipWith (agree varied layout) xs ys)
-
-    hoisted layout ss =
-      ( widest [l | (l, _, _) <- speaking],
-        fmap middleOf peeled,
-        widest [r | (_, _, r) <- speaking]
-      )
-      where
-        peeled = fmap peel ss
-        speaking = case filter (not . all printsNothing . middleOf) peeled of
-          [] -> peeled
-          printing -> printing
-        middleOf (_, m, _) = m
-        widest = \case
-          [] -> []
-          runs -> maximumBy (comparing width) runs
-        width r = (spaceOf layout r, DDeclarationsStart `elem` r)
-
-    peel ds =
-      let (l, rest) = span breaking ds
-          (r, m) = span breaking (reverse rest)
-       in (l, reverse m, reverse r)
-
-    breaking = \case
-      DDeclarationsStart -> True
-      DCat a b -> breaking a && breaking b
-      DGroup _ d -> not (printsNothing d) && breaking d
-      d
-        | Just (w, x) <- unwrap d,
-          indenting w ->
-            not (printsNothing x) && breaking x
-        | otherwise -> onlyBreaks d
 
     choice layout ds
       | (d : _) <- mapMaybe (settledChoice layout ds) settledOthers = d
@@ -708,10 +535,8 @@ merge written conditionals guards varied settledOthers = go Broken
       taken <- listToMaybe [a | (a, True) <- zip alternatives taking]
       Just [if t then a else taken | (a, t) <- zip alternatives taking]
 
-    evidenced ds c = case conditionalRange c of
-      Just (from, to) ->
-        any (\(a, b) -> from < a && b < to) (concatMap printedFrom ds)
-      Nothing -> False
+----------------------------------------------------------------------------
+-- Agreement
 
 -- | The one element of a list that has one.
 sole :: [a] -> Maybe a
@@ -812,6 +637,198 @@ untouchedRegion varied = \case
   d@DCppChoice{} -> maybe False (untouched varied) (regionOf d)
   _ -> False
 
+-- | The wrapper standing for several, if each is of a kind with the first:
+-- the smallest span covering theirs for a region, for a group broken if any
+-- is, and for a relation one to the referents of all of them.
+joint :: [Wrapper] -> Maybe Wrapper
+joint = \case
+  w : ws | all (kin w) ws -> Just $ case w of
+    WLocated s -> WLocated (foldr (<>) s [t | WLocated t <- ws])
+    WFence s -> WFence (foldr (<>) s [t | WFence t <- ws])
+    WGroup _
+      | WGroup Broken `elem` (w : ws) -> WGroup Broken
+      | WGroup Frangible `elem` (w : ws) -> WGroup Frangible
+      | otherwise -> WGroup Flat
+    WIndented n p -> WIndented n (sconcat (p :| [q | WIndented _ q <- ws]))
+    _ -> w
+  _ -> Nothing
+
+-- | Could what these two wrappers hold be merged under one of them?
+kin :: Wrapper -> Wrapper -> Bool
+kin a b = case (a, b) of
+  (WLocated s, WLocated t) -> intersects s t
+  (WFence s, WFence t) -> intersects s t
+  (WGroup _, WGroup _) -> True
+  _ -> samePlacing a b
+
+-- | Do two wrappers place what they hold alike, the referents they name
+-- aside, which each configuration names by where it wrote them?
+samePlacing ::
+  -- | The first.
+  Wrapper ->
+  -- | The second.
+  Wrapper ->
+  Bool
+samePlacing a b = case (a, b) of
+  (WReferent _, WReferent _) -> True
+  (WIndented n _, WIndented m _) -> n == m
+  (WBracket x _, WBracket y _) -> x == y
+  _ -> a == b
+
+-- | Are these two elements wrappers of a kind, each holding something?
+sameKind ::
+  -- | The first.
+  Doc ->
+  -- | The second.
+  Doc ->
+  Bool
+sameKind x y = case (unwrap (unreferred x), unwrap (unreferred y)) of
+  (Just (w, t), Just (v, u)) -> kin w v && t /= DEmpty && u /= DEmpty
+  _ -> False
+
+-- | Could this element hold two spines together, if it turned up in both?
+anchoring :: Doc -> Bool
+anchoring = \case
+  DSeparator{} -> False
+  DDeclarationsStart -> False
+  DIndented _ _ d -> located d || not (blank d)
+  DAligned _ d -> located d || not (blank d)
+  DReferent _ d -> located d || not (blank d)
+  DGroup _ d -> located d || not (blank d)
+  d -> not (onlySpacing d)
+  where
+    located = \case
+      DLocated{} -> True
+      DFence{} -> True
+      DCat a b -> located a || located b
+      DIndented _ _ d -> located d
+      DAligned _ d -> located d
+      DReferent _ d -> located d
+      DGroup _ d -> located d
+      _ -> False
+
+-- | The longest run of elements two spines have in common, in order,
+-- allowing for anything either of them has that the other does not, of
+-- those that could hold them together, each with its counterpart.
+lcs :: (a -> Bool) -> (a -> b -> Bool) -> [a] -> [b] -> [(a, b)]
+lcs holds same xs ys =
+  filter (holds . fst) (zip opening ys)
+    <> table middleX middleY
+    <> filter (holds . fst) closing
+  where
+    agreeing as bs = length (takeWhile id (zipWith same as bs))
+
+    ahead = agreeing xs ys
+    (opening, xs1) = splitAt ahead xs
+    ys1 = drop ahead ys
+    behind = agreeing (reverse xs1) (reverse ys1)
+    (middleX, closingX) = splitAt (length xs1 - behind) xs1
+    (middleY, closingY) = splitAt (length ys1 - behind) ys1
+    closing = zip closingX closingY
+
+    table [] _ = []
+    table _ [] = []
+    table as bs = reverse (snd (last (foldl' (row bs) (start bs) as)))
+      where
+        start cs = replicate (length cs + 1) (0 :: Int, [])
+        row cs previous x = cells 0 [] (zip3 cs previous (drop 1 previous))
+          where
+            cells !n acc rest =
+              (n, acc) : case rest of
+                [] -> []
+                ((y, (dn, ds), (an, as')) : more)
+                  | holds x, same x y -> cells (dn + 1) ((x, y) : ds) more
+                  | n >= an -> cells n acc more
+                  | otherwise -> cells an as' more
+
+-- | A spine cut at the given positions: one stretch before each of them,
+-- and one after the last.
+cutAt :: [Int] -> [a] -> ([[a]], [a])
+cutAt = go 0
+  where
+    go _ [] s = ([s], [])
+    go i (p : ps) s = case splitAt (p - i) s of
+      (before, x : after) ->
+        let (stretches, xs) = go (p + 1) ps after
+         in (before : stretches, x : xs)
+      (before, []) -> ([before], [])
+
+----------------------------------------------------------------------------
+-- Choices
+
+-- | One end of a document.
+data Edge = First | Last
+
+-- | A choice at one end of a document, with what the document prints on
+-- either side of it.
+data ChoiceAt = ChoiceAt
+  { -- | What the document prints before the choice.
+    choiceBefore :: Doc,
+    -- | The conditionals of the input the choice was printed from.
+    choiceConditionals :: [Conditional],
+    -- | Each alternative, with the directive above it.
+    choiceBranches :: [(Text, Doc)],
+    -- | The alternative under @#else@.
+    choiceFallback :: Doc,
+    -- | What the document prints after the choice.
+    choiceAfter :: Doc
+  }
+
+-- | The choice a document has at one end, if that is where it has one.
+choiceAt ::
+  -- | The module as written.
+  Lines ->
+  -- | The end to look at.
+  Edge ->
+  -- | The document.
+  Doc ->
+  Maybe ChoiceAt
+choiceAt written edge = go Flat False
+  where
+    go layout fresh d = case span onlySpacing (inward (spine d)) of
+      (outer, x : inner) ->
+        let (before, after) = case edge of
+              First -> (mconcat outer, mconcat inner)
+              Last -> (mconcat (reverse inner), mconcat (reverse outer))
+            around w v c =
+              c
+                { choiceBefore = before <> printed w (choiceBefore c),
+                  choiceBranches = fmap (fmap (printed v)) (choiceBranches c),
+                  choiceFallback = printed v (choiceFallback c),
+                  choiceAfter = printed w (choiceAfter c) <> after
+                }
+            printed w y = if printsNothing y then y else w y
+            begins = case (edge, inner) of
+              (First, _) -> False
+              (Last, []) -> fresh
+              (Last, y : _) | Space ended _ <- spaceOf layout [y] -> ended > 0
+         in case x of
+              DCppChoice ws bs e -> Just (ChoiceAt before ws bs e after)
+              _ -> do
+                (w, y) <- unwrap x
+                guard
+                  ( not (aligning w)
+                      || beginsWithChoice y
+                      || begins && firstOnItsLine y
+                  )
+                around (wrap w) (alternatives w)
+                  <$> go (layoutInside layout w) begins y
+      _ -> Nothing
+    inward = case edge of
+      First -> id
+      Last -> reverse
+    alternatives = \case
+      WLocated _ -> id
+      WFence _ -> id
+      w -> wrap w
+    firstOnItsLine y = case regionOf y of
+      Just s ->
+        maybe
+          False
+          (\l -> T.all isSpace (T.take (offsetOf l (spanStartColumn s)) l))
+          (lineAt (spanStartLine s) written)
+      Nothing -> False
+
 -- | A choice, lined up as each of its alternatives is lined up where they
 -- all are alike.
 alignedOut ::
@@ -863,16 +880,214 @@ printedFirstAt = go Nothing
       WLocated s -> Just s
       _ -> Nothing
 
--- | A region's span, stretched over the span it prints first, which the
--- Haddock of a constructor, a field or an argument is, written above or
--- below it.
-spanWithHaddock :: Span -> Doc -> Span
-spanWithHaddock s d = maybe s (<> s) (firstMarked d)
+-- | Do these documents print something from inside a conditional's lines?
+evidenced ::
+  -- | The documents.
+  [Doc] ->
+  -- | The conditional.
+  Conditional ->
+  Bool
+evidenced ds c = case conditionalRange c of
+  Just (from, to) ->
+    any (\(a, b) -> from < a && b < to) (concatMap printedFrom ds)
+  Nothing -> False
+
+----------------------------------------------------------------------------
+-- Separators
+
+-- | The trailing separator a part begins with, in the indentation it was
+-- written in, and the rest.
+separatorFirst :: Doc -> Maybe (Doc, Doc)
+separatorFirst = \case
+  DIndented n a d
+    | t : rest <- spine d,
+      separatorSide t == Just TrailingSeparator ->
+        Just (DIndented n a t, DIndented n a (mconcat rest))
+  _ -> Nothing
+
+-- | The leading separator a stretch ends with, spacing aside.
+ledInto :: [Doc] -> Maybe Doc
+ledInto s = case dropWhile onlySpacing (reverse s) of
+  x : _ | separatorSide x == Just LeadingSeparator -> Just x
+  _ -> Nothing
+
+-- | A spine seen with the separator by the choice it begins with, before
+-- it or at the far end of every alternative, or of every alternative of
+-- the choice an alternative is, past the choice instead.
+separatorPast ::
+  -- | The side of a separator whose part lies ahead.
+  SeparatorSide ->
+  -- | The layout of the group the spine is printed in.
+  Layout ->
+  -- | The spine.
+  [Doc] ->
+  Maybe [Doc]
+separatorPast ahead layout = \case
+  s : rest
+    | isJust (separatorSide s),
+      (spacing, c : rest') <- span onlySpacing rest,
+      Just (_, c') <- through (Just s) layout c ->
+        Just (c' : s : spacing <> dropWhile onlySpacing rest')
+  c : rest
+    | Just (t, c') <- through Nothing layout c -> Just (c' : t : rest)
+  _ -> Nothing
   where
-    firstMarked = \case
-      DLocated h x -> firstMarked x <|> Just h
-      DFence h x -> firstMarked x <|> Just h
-      x -> listToMaybe (foldChildren (maybeToList . firstMarked) x)
+    through near l = \case
+      DCppChoice ws bs e -> do
+        (t, e') <- past near l e
+        bs' <- traverse (traverse (past near l)) bs
+        first' : more <- Just (catMaybes (t : fmap (fst . snd) bs'))
+        guard (all (same first') more)
+        Just (first', alignedOut ws (fmap (fmap snd) bs') e')
+      d -> do
+        (w, x) <- unwrap d
+        fmap (wrap w) <$> through near (layoutInside l w) x
+    past near l a
+      | printsNothing a = (Nothing, a) <$ near
+      | Just (t, a') <- through near l a = Just (Just t, a')
+      | otherwise = do
+          (t, inner) <- farEnd (spineAt l a)
+          guard (isJust (separatorSide t) && all (same t) near)
+          Just
+            ( Just t,
+              mconcat (nearEnd (onSide ahead <$> maybeToList near) inner)
+            )
+    farEnd xs = case ahead of
+      LeadingSeparator -> (\(front, t) -> (t, front)) <$> unsnoc xs
+      TrailingSeparator -> uncons xs
+    nearEnd n inner = case ahead of
+      LeadingSeparator -> n <> inner
+      TrailingSeparator -> inner <> n
+    same x y = onSide LeadingSeparator x == onSide LeadingSeparator y
+
+-- | The separator every stretch begins or ends with, on the side it is
+-- written on, and what each holds besides.
+separated ::
+  -- | The side.
+  SeparatorSide ->
+  -- | The stretches.
+  [[Doc]] ->
+  Maybe (Doc, [[Doc]])
+separated side ss = do
+  views@((c, _) : more) <- traverse edgeOf ss
+  guard (all ((== c) . fst) more)
+  let rests = fmap snd views
+  guard (not (any (all onlySpacing) rests))
+  Just (c, rests)
+  where
+    edgeOf s = case side of
+      LeadingSeparator
+        | c : r <- s,
+          separatorSide c == Just LeadingSeparator ->
+            Just (c, r)
+      TrailingSeparator
+        | Just (r, c) <- unsnoc s,
+          separatorSide c == Just TrailingSeparator ->
+            Just (c, r)
+      _ -> Nothing
+
+-- | An alternative with the trailing separator it begins with, inside
+-- whatever wraps its start, written leading the line it ends, past the
+-- choices that line begins with, or with the leading separator it ends
+-- with put at the end of the line before.
+separatorGlued ::
+  -- | The layout of the group it is printed in.
+  Layout ->
+  -- | The alternative.
+  [Doc] ->
+  [Doc]
+separatorGlued layout xs = fromMaybe (gluedEnd xs) (gluedStart layout xs)
+  where
+    gluedStart l = \case
+      x : DBreak : rest
+        | separatorSide x == Just TrailingSeparator ->
+            Just (pastChoices l (otherSide x : rest))
+      x : DIndented n a d : rest
+        | separatorSide x == Just TrailingSeparator,
+          DBreak : more <- spine d ->
+            Just (otherSide x : DIndented n a (mconcat more) : rest)
+      x : rest
+        | onlySpacing x -> (x :) <$> gluedStart l rest
+        | separatorSide x /= Just TrailingSeparator,
+          Just (w, y) <- unwrap x ->
+            (: rest) . wrap w . mconcat
+              <$> gluedStart (layoutInside l w) (spine y)
+      _ -> Nothing
+    pastChoices l ys = case separatorPast LeadingSeparator l ys of
+      Just (c : rest) -> c : pastChoices l rest
+      _ -> ys
+    gluedEnd ys = case reverse ys of
+      x : rest
+        | separatorSide x == Just LeadingSeparator,
+          (_ : _, rest') <- span blank rest ->
+            reverse (gluedTo [otherSide x] rest')
+      _ -> ys
+    gluedTo glue = \case
+      d : DNewline : rest -> d : DNewline : glue <> rest
+      rest -> glue <> rest
+
+-- | A separator put at one end of a document, into every alternative of
+-- the choice the document has at that end where it has one.
+onEdge ::
+  -- | The end.
+  Edge ->
+  -- | The separator.
+  Doc ->
+  -- | The document.
+  Doc ->
+  Doc
+onEdge edge t d = fromMaybe (beside d) (inAlternatives id d)
+  where
+    beside = case edge of
+      First -> (t <>)
+      Last -> (<> t)
+    inAlternatives aligned = \case
+      DCppChoice ws bs e
+        | not (any printsNothing (e : fmap snd bs)) ->
+            Just
+              ( DCppChoice
+                  ws
+                  [(g, onEdge edge t (aligned b)) | (g, b) <- bs]
+                  (onEdge edge t (aligned e))
+              )
+      DCat a b -> case edge of
+        First
+          | printsNothing a -> (a <>) <$> inAlternatives aligned b
+          | otherwise -> (<> b) <$> inAlternatives aligned a
+        Last
+          | printsNothing b -> (<> b) <$> inAlternatives aligned a
+          | otherwise -> (a <>) <$> inAlternatives aligned b
+      y -> do
+        (w, x) <- unwrap y
+        case edge of
+          First | aligning w -> do
+            guard (onlyChoice x)
+            inAlternatives (aligned . wrap w) x
+          _ -> wrap w <$> inAlternatives aligned x
+
+-- | A separator as it is written on the other side of the part it goes
+-- with.
+otherSide :: Doc -> Doc
+otherSide = \case
+  DSeparator LeadingSeparator l t -> DSeparator TrailingSeparator l t
+  DSeparator TrailingSeparator l t -> DSeparator LeadingSeparator l t
+  DIndented n a d -> DIndented n a (otherSide d)
+  DReferent k d -> DReferent k (otherSide d)
+  d -> d
+
+-- | A separator as it is written on this side of the part it goes with.
+onSide ::
+  -- | The side.
+  SeparatorSide ->
+  -- | The separator.
+  Doc ->
+  Doc
+onSide side d
+  | separatorSide d == Just side = d
+  | otherwise = otherSide d
+
+----------------------------------------------------------------------------
+-- Lines
 
 -- | What a run of space comes to on the page.
 data Space = Space !Int !Bool
@@ -915,296 +1130,6 @@ spaceOf layout = go 0 False
           DBreak -> [if inside == Broken then DNewline else DSpace]
           DBreak' -> [DNewline | inside == Broken]
           d -> maybe [d] (resolved inside) (unwrap d)
-
--- | Put several documents' differences from a baseline into one document.
---
--- Each of them is the baseline except inside one conditional's lines, and
--- those lines do not overlap, so their differences can be applied side by
--- side rather than chosen between. Which is what makes varying the
--- conditionals one at a time add up to varying them together, and so what
--- makes the cost linear.
-combine :: Layout -> Doc -> [(Varied, Doc)] -> Maybe Doc
-combine layout base ds = case filter (\(v, d) -> not (agree v layout base d)) ds of
-  [] -> Just base
-  [(_, only)] -> Just only
-  many -> case (spineAt layout base, [(v, spineAt layout d) | (v, d) <- many]) of
-    ([b], ss)
-      | Just xs <- traverse (\(v, s) -> (,) v <$> sole s) ss -> descend b xs
-    (bs, ss) -> spliced bs ss
-  where
-    descend b xs = do
-      (own, i) <- unwrap b
-      others <- traverse (traverse unwrap) xs
-      w <- joint (own : fmap (fst . snd) others)
-      wrap w <$> combine (layoutInside layout w) i (fmap (fmap snd) others)
-
-    spliced bs ss = do
-      clustered <-
-        traverse
-          (cluster bs)
-          ( overlapping
-              ( sortOn
-                  chFrom
-                  ( concat
-                      [ changesAgainst v (agree v layout) bs s
-                      | (v, s) <- ss
-                      ]
-                  )
-              )
-          )
-      pure (mconcat (applied bs (inWrittenOrder bs clustered)))
-
-    cluster _ [c] = Just c
-    cluster bs cs
-      | to - from == 1,
-        Just xs <- traverse (\c -> (,) (chVaried c) <$> sole (chWith c)) cs,
-        (b : _) <- drop from bs =
-          ( \d ->
-              Change
-                { chFrom = from,
-                  chTo = to,
-                  chWith = [d],
-                  chVaried = Varied (concatMap (variedLines . chVaried) cs)
-                }
-          )
-            <$> combine layout b xs
-      | otherwise = Nothing
-      where
-        from = minimum (fmap chFrom cs)
-        to = maximum (fmap chTo cs)
-
-    applied bs = go 0
-      where
-        go i [] = drop i bs
-        go i (c : cs) =
-          take (chFrom c - i) (drop i bs) <> chWith c <> go (chTo c) cs
-
--- | Put what changes made to one run of space in the order it was written
--- in.
---
--- Two conditionals written one after the other with nothing between them
--- but space both change that space, and where in it each change falls is a
--- matter of how each one's own space lined up with it, not of which came
--- first. Nothing but space moves when the changes trade places.
-inWrittenOrder :: [Doc] -> [Change] -> [Change]
-inWrittenOrder bs = concatMap reorder . groupBy ((==) `on` gap)
-  where
-    gap c
-      | all onlySpacing (take (chTo c - chFrom c) (drop (chFrom c) bs)) =
-          Just (length (filter (not . onlySpacing) (take (chFrom c) bs)))
-      | otherwise = Nothing
-    reorder cs = case traverse firstLine cs of
-      Just ls
-        | Just _ <- gap =<< listToMaybe cs,
-          ls /= sortOn id ls ->
-            zipWith
-              (\c w -> c{chWith = chWith w, chVaried = chVaried w})
-              cs
-              (fmap snd (sortOn fst (zip ls cs)))
-      _ -> cs
-    firstLine c = fst <$> printedRange (mconcat (chWith c))
-
--- | The wrapper standing for several, if each is of a kind with the first:
--- the smallest span covering theirs for a region, for a group broken if any
--- is, and for a relation one to the referents of all of them.
-joint :: [Wrapper] -> Maybe Wrapper
-joint = \case
-  w : ws | all (kin w) ws -> Just $ case w of
-    WLocated s -> WLocated (foldr (<>) s [t | WLocated t <- ws])
-    WFence s -> WFence (foldr (<>) s [t | WFence t <- ws])
-    WGroup _
-      | WGroup Broken `elem` (w : ws) -> WGroup Broken
-      | WGroup Frangible `elem` (w : ws) -> WGroup Frangible
-      | otherwise -> WGroup Flat
-    WIndented n p -> WIndented n (sconcat (p :| [q | WIndented _ q <- ws]))
-    _ -> w
-  _ -> Nothing
-
--- | Could what these two wrappers hold be merged under one of them?
-kin :: Wrapper -> Wrapper -> Bool
-kin a b = case (a, b) of
-  (WLocated s, WLocated t) -> intersects s t
-  (WFence s, WFence t) -> intersects s t
-  (WGroup _, WGroup _) -> True
-  _ -> samePlacing a b
-
--- | Do two wrappers place what they hold alike, the referents they name
--- aside, which each configuration names by where it wrote them?
-samePlacing ::
-  -- | The first.
-  Wrapper ->
-  -- | The second.
-  Wrapper ->
-  Bool
-samePlacing a b = case (a, b) of
-  (WReferent _, WReferent _) -> True
-  (WIndented n _, WIndented m _) -> n == m
-  (WBracket x _, WBracket y _) -> x == y
-  _ -> a == b
-
--- | A stretch of the baseline, and what one document put there instead.
-data Change = Change
-  { -- | Where the stretch begins, as an index into the baseline.
-    chFrom :: !Int,
-    -- | Where it ends, one past the last element replaced.
-    chTo :: !Int,
-    -- | What the document put there instead.
-    chWith :: [Doc],
-    -- | The lines the conditional this change came from could have reached.
-    -- Carried so that a cluster of two of them can be combined without
-    -- losing which conditional each half belongs to. See 'Varied'.
-    chVaried :: Varied
-  }
-
--- | What one document changed about the baseline, as the stretches it
--- replaced and what it put in each of their places.
-changesAgainst ::
-  -- | The lines the answer can change.
-  Varied ->
-  -- | Whether two elements print the same.
-  (Doc -> Doc -> Bool) ->
-  -- | The baseline's elements.
-  [Doc] ->
-  -- | The document's elements.
-  [Doc] ->
-  [Change]
-changesAgainst varied same bs xs =
-  go 0 0 bs xs (lcs held (same `on` snd) bs' xs')
-  where
-    bs' = zip [0 ..] bs
-    xs' = zip [0 ..] xs
-    held = anchoring . snd
-
-    go i _ b x [] = between i b x
-    go i j b x (((p, _), (q, _)) : cs) =
-      let (b', b'') = splitAt (p - i) b
-          (x', x'') = splitAt (q - j) x
-       in between i b' x' <> go (p + 1) (q + 1) (drop 1 b'') (drop 1 x'') cs
-
-    between i b x =
-      [ Change
-          { chFrom = i + shared,
-            chTo = i + shared + length b',
-            chWith = x',
-            chVaried = varied
-          }
-      | not (null b' && null x')
-      ]
-      where
-        shared = length (takeWhile id (zipWith same b x))
-        atEnd = length (takeWhile id (zipWith same (reverse b) (reverse x)))
-        kept = min atEnd (min (length b) (length x) - shared)
-        b' = take (length b - kept - shared) (drop shared b)
-        x' = take (length x - kept - shared) (drop shared x)
-
--- | Group changes that reach the same stretch of the baseline.
---
--- Ones that merely touch are left apart: a change ending where the next
--- begins has not reached into it.
-overlapping :: [Change] -> [[Change]]
-overlapping [] = []
-overlapping (c : cs) = go [c] (chTo c) cs
-  where
-    go acc _ [] = [reverse acc]
-    go acc end (x : xs)
-      | chFrom x < end = go (x : acc) (max end (chTo x)) xs
-      | otherwise = reverse acc : go [x] (chTo x) xs
-
--- | One end of a document.
-data Edge = First | Last
-
--- | The choice a document has at one end, if that is where it has one: what
--- the document prints before the choice, the choice itself, and what the
--- document prints after it.
-choiceAt ::
-  -- | The module as written.
-  Lines ->
-  -- | The end to look at.
-  Edge ->
-  -- | The document.
-  Doc ->
-  Maybe (Doc, [Conditional], [(Text, Doc)], Doc, Doc)
-choiceAt written edge = go Flat False
-  where
-    go layout fresh d = case span onlySpacing (inward (spine d)) of
-      (outer, x : inner) ->
-        let (before, after) = case edge of
-              First -> (mconcat outer, mconcat inner)
-              Last -> (mconcat (reverse inner), mconcat (reverse outer))
-            around w v (b, ws, bs, e, a) =
-              ( before <> printed w b,
-                ws,
-                fmap (fmap (printed v)) bs,
-                printed v e,
-                printed w a <> after
-              )
-            printed w y = if printsNothing y then y else w y
-            begins = case (edge, inner) of
-              (First, _) -> False
-              (Last, []) -> fresh
-              (Last, y : _) | Space ended _ <- spaceOf layout [y] -> ended > 0
-         in case x of
-              DCppChoice ws bs e -> Just (before, ws, bs, e, after)
-              _ -> do
-                (w, y) <- unwrap x
-                guard
-                  ( not (aligning w)
-                      || beginsWithChoice y
-                      || begins && firstOnItsLine y
-                  )
-                around (wrap w) (alternatives w)
-                  <$> go (layoutInside layout w) begins y
-      _ -> Nothing
-    inward = case edge of
-      First -> id
-      Last -> reverse
-    alternatives = \case
-      WLocated _ -> id
-      WFence _ -> id
-      w -> wrap w
-    firstOnItsLine y = case regionOf y of
-      Just s ->
-        maybe
-          False
-          (\l -> T.all isSpace (T.take (offsetOf l (spanStartColumn s)) l))
-          (lineAt (spanStartLine s) written)
-      Nothing -> False
-
--- | The lines a run of documents prints and the space between them, each in
--- the wrappers it is printed in, and whether that cuts an element of the
--- run.
-printedLines :: Layout -> [Doc] -> ([Doc], Bool)
-printedLines layout xs = (plain . mconcat <$> filter (not . null) ps, cut)
-  where
-    (ps, _, cut) = partsOf layout Within xs
-
--- | A line less the wrappers that make no difference to it: a group around
--- what does not depend on the layout, and a region around regions and
--- nothing else, which say where the line was written already.
-plain :: Doc -> Doc
-plain = \case
-  DGroup _ d | layoutFree d -> plain d
-  DLocated _ d | onlyRegions d -> plain d
-  DFence _ d | onlyRegions d -> plain d
-  d -> mapChildren plain d
-  where
-    onlyRegions d = isJust (regionOf d) && not (bare d)
-    bare = \case
-      DLocated{} -> False
-      DFence{} -> False
-      DText t -> not (T.null t)
-      d -> getAny (foldChildren (Any . bare) d)
-
--- | Does nothing this document prints depend on the layout of the group it
--- is printed in?
-layoutFree :: Doc -> Bool
-layoutFree = \case
-  DBreak -> False
-  DBreak' -> False
-  DVariant{} -> False
-  DCppChoice{} -> False
-  DGroup{} -> True
-  d -> getAll (foldChildren (All . layoutFree) d)
 
 -- | Where a part of a run of documents begins.
 data PartStart
@@ -1278,42 +1203,89 @@ partsOf layout = walk [[]] False
             | final = endOf s
             | otherwise = from
 
--- | Where the regions a document holds were written.
-writtenAt :: Doc -> Set Span
-writtenAt = foldRegions (\s _ -> Set.insert s)
-
--- | A separator as it is written on the other side of the part it goes
--- with.
-otherSide :: Doc -> Doc
-otherSide = \case
-  DSeparator LeadingSeparator l t -> DSeparator TrailingSeparator l t
-  DSeparator TrailingSeparator l t -> DSeparator LeadingSeparator l t
-  DIndented n a d -> DIndented n a (otherSide d)
-  DReferent k d -> DReferent k (otherSide d)
-  d -> d
-
--- | A separator as it is written on this side of the part it goes with.
-onSide ::
-  -- | The side.
-  SeparatorSide ->
-  -- | The separator.
-  Doc ->
-  Doc
-onSide side d
-  | separatorSide d == Just side = d
-  | otherwise = otherSide d
-
--- | Is this a region with nothing in it?
-emptyRegion :: Doc -> Bool
-emptyRegion = \case
-  DLocated _ x -> printsNothing x
-  _ -> False
-
--- | Does this document print nothing but space and what ends a line?
-blank :: Doc -> Bool
-blank = all spacing . spine
+-- | The lines a run of documents prints and the space between them, each in
+-- the wrappers it is printed in, and whether that cuts an element of the
+-- run.
+printedLines :: Layout -> [Doc] -> ([Doc], Bool)
+printedLines layout xs = (plain . mconcat <$> filter (not . null) ps, cut)
   where
-    spacing x = onlySpacing x || maybe False (blank . snd) (unwrap x)
+    (ps, _, cut) = partsOf layout Within xs
+
+-- | A line less the wrappers that make no difference to it: a group around
+-- what does not depend on the layout, and a region around regions and
+-- nothing else, which say where the line was written already.
+plain :: Doc -> Doc
+plain = \case
+  DGroup _ d | layoutFree d -> plain d
+  DLocated _ d | onlyRegions d -> plain d
+  DFence _ d | onlyRegions d -> plain d
+  d -> mapChildren plain d
+  where
+    onlyRegions d = isJust (regionOf d) && not (bare d)
+    bare = \case
+      DLocated{} -> False
+      DFence{} -> False
+      DText t -> not (T.null t)
+      d -> getAny (foldChildren (Any . bare) d)
+
+-- | Does nothing this document prints depend on the layout of the group it
+-- is printed in?
+layoutFree :: Doc -> Bool
+layoutFree = \case
+  DBreak -> False
+  DBreak' -> False
+  DVariant{} -> False
+  DCppChoice{} -> False
+  DGroup{} -> True
+  d -> getAll (foldChildren (All . layoutFree) d)
+
+-- | The first element of a line that prints more than space, with the
+-- space before it and the rest of the line.
+firstPart :: [Doc] -> Maybe ([Doc], Doc, [Doc])
+firstPart parts = case break (not . blank) parts of
+  (spacing, x : more) -> Just (spacing, x, more)
+  _ -> Nothing
+
+-- | The line ends a disagreement's stretches begin and end with, the
+-- widest at each end of those that print something, and what each stretch
+-- holds between them.
+hoisted ::
+  -- | The layout of the group they are printed in.
+  Layout ->
+  -- | The stretches.
+  [[Doc]] ->
+  ([Doc], [[Doc]], [Doc])
+hoisted layout ss =
+  ( widest [l | (l, _, _) <- speaking],
+    fmap middleOf peeled,
+    widest [r | (_, _, r) <- speaking]
+  )
+  where
+    peeled = fmap peel ss
+    speaking = case filter (not . all printsNothing . middleOf) peeled of
+      [] -> peeled
+      printing -> printing
+    middleOf (_, m, _) = m
+    widest = \case
+      [] -> []
+      runs -> maximumBy (comparing width) runs
+    width r = (spaceOf layout r, DDeclarationsStart `elem` r)
+    peel ds =
+      let (l, rest) = span breaking ds
+          (r, m) = span breaking (reverse rest)
+       in (l, reverse m, reverse r)
+
+-- | Does this element print nothing but what ends a line?
+breaking :: Doc -> Bool
+breaking = \case
+  DDeclarationsStart -> True
+  DCat a b -> breaking a && breaking b
+  DGroup _ d -> not (printsNothing d) && breaking d
+  d
+    | Just (w, x) <- unwrap d,
+      indenting w ->
+        not (printsNothing x) && breaking x
+    | otherwise -> onlyBreaks d
 
 -- | Does the first thing this document puts on the page end a line?
 opensWithBreak :: Layout -> Doc -> Bool
@@ -1330,17 +1302,11 @@ opensWithBreak layout d = case dropWhile (== DSpace) (spineAt layout d) of
         _ -> False
   [] -> False
 
--- | Does a wrapper indent what it holds?
-indenting :: Wrapper -> Bool
-indenting = \case
-  WIndented{} -> True
-  _ -> False
-
--- | Does a wrapper line what it holds up with the column it begins at?
-aligning :: Wrapper -> Bool
-aligning = \case
-  WAligned{} -> True
-  _ -> False
+-- | Does this document print nothing but space and what ends a line?
+blank :: Doc -> Bool
+blank = all spacing . spine
+  where
+    spacing x = onlySpacing x || maybe False (blank . snd) (unwrap x)
 
 -- | How much text this document holds, counting what a choice repeats once
 -- for each alternative that repeats it.
@@ -1358,70 +1324,38 @@ weigh layout = go
         | Just (w, x) <- unwrap d -> weigh (layoutInside layout w) x
         | otherwise -> 0
 
--- | The longest run of elements two spines have in common, in order,
--- allowing for anything either of them has that the other does not, of
--- those that could hold them together, each with its counterpart.
-lcs :: (a -> Bool) -> (a -> b -> Bool) -> [a] -> [b] -> [(a, b)]
-lcs holds same xs ys =
-  filter (holds . fst) (zip opening ys)
-    <> table middleX middleY
-    <> filter (holds . fst) closing
+----------------------------------------------------------------------------
+-- Regions and wrappers
+
+-- | Where the regions a document holds were written.
+writtenAt :: Doc -> Set Span
+writtenAt = foldRegions (\s _ -> Set.insert s)
+
+-- | Is this a region with nothing in it?
+emptyRegion :: Doc -> Bool
+emptyRegion = \case
+  DLocated _ x -> printsNothing x
+  _ -> False
+
+-- | A region's span, stretched over the span it prints first, which the
+-- Haddock of a constructor, a field or an argument is, written above or
+-- below it.
+spanWithHaddock :: Span -> Doc -> Span
+spanWithHaddock s d = maybe s (<> s) (firstMarked d)
   where
-    agreeing as bs = length (takeWhile id (zipWith same as bs))
+    firstMarked = \case
+      DLocated h x -> firstMarked x <|> Just h
+      DFence h x -> firstMarked x <|> Just h
+      x -> listToMaybe (foldChildren (maybeToList . firstMarked) x)
 
-    ahead = agreeing xs ys
-    (opening, xs1) = splitAt ahead xs
-    ys1 = drop ahead ys
-    behind = agreeing (reverse xs1) (reverse ys1)
-    (middleX, closingX) = splitAt (length xs1 - behind) xs1
-    (middleY, closingY) = splitAt (length ys1 - behind) ys1
-    closing = zip closingX closingY
+-- | Does a wrapper indent what it holds?
+indenting :: Wrapper -> Bool
+indenting = \case
+  WIndented{} -> True
+  _ -> False
 
-    table [] _ = []
-    table _ [] = []
-    table as bs = reverse (snd (last (foldl' (row bs) (start bs) as)))
-      where
-        start cs = replicate (length cs + 1) (0 :: Int, [])
-        row cs previous x = cells 0 [] (zip3 cs previous (drop 1 previous))
-          where
-            cells !n acc rest =
-              (n, acc) : case rest of
-                [] -> []
-                ((y, (dn, ds), (an, as')) : more)
-                  | holds x, same x y -> cells (dn + 1) ((x, y) : ds) more
-                  | n >= an -> cells n acc more
-                  | otherwise -> cells an as' more
-
--- | Could this element hold two spines together, if it turned up in both?
-anchoring :: Doc -> Bool
-anchoring = \case
-  DSeparator{} -> False
-  DText "|" -> False
-  DDeclarationsStart -> False
-  DIndented _ _ d -> located d || not (blank d)
-  DAligned _ d -> located d || not (blank d)
-  DReferent _ d -> located d || not (blank d)
-  DGroup _ d -> located d || not (blank d)
-  d -> not (onlySpacing d)
-  where
-    located = \case
-      DLocated{} -> True
-      DFence{} -> True
-      DCat a b -> located a || located b
-      DIndented _ _ d -> located d
-      DAligned _ d -> located d
-      DReferent _ d -> located d
-      DGroup _ d -> located d
-      _ -> False
-
--- | A spine cut at the given positions: one stretch before each of them,
--- and one after the last.
-cutAt :: [Int] -> [a] -> ([[a]], [a])
-cutAt = go 0
-  where
-    go _ [] s = ([s], [])
-    go i (p : ps) s = case splitAt (p - i) s of
-      (before, x : after) ->
-        let (stretches, xs) = go (p + 1) ps after
-         in (before : stretches, x : xs)
-      (before, []) -> ([before], [])
+-- | Does a wrapper line what it holds up with the column it begins at?
+aligning :: Wrapper -> Bool
+aligning = \case
+  WAligned{} -> True
+  _ -> False
