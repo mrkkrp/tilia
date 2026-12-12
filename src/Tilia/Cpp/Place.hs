@@ -36,14 +36,18 @@ import Tilia.Comments
 import Tilia.Comments.Attach (Margin (..), attachScopedComments)
 import Tilia.Cpp.Directives
   ( CppError (..),
-    Directive (..),
     GroupSpec (..),
     Guard (..),
     allGroups,
-    dSpan,
-    directives,
     opaqueDirectives,
     readConditionals,
+  )
+import Tilia.Cpp.Expansion
+  ( Directive (..),
+    dSpan,
+    directiveWrittenOnLine,
+    directives,
+    isDirective,
   )
 import Tilia.Doc
   ( Conditional (..),
@@ -68,15 +72,7 @@ import Tilia.Doc.Combinators
     includeWhen,
     newline,
   )
-import Tilia.Source.Lines
-  ( Lines,
-    blankAt,
-    directiveWrittenOnLine,
-    isDirective,
-    lineAt,
-    lineTextsFrom,
-    linesOf,
-  )
+import Tilia.Source.Lines (Lines, blankAt, lineAt, lineTextsFrom, linesOf)
 import Tilia.Span (Span (..), farRight, mkSpan, startPoint)
 
 -- | What the configurations of a module had besides their code.

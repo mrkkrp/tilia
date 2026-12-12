@@ -60,6 +60,7 @@ import Tilia.Comments
   ( Comment (..),
     CommentStyle (..),
   )
+import Tilia.Cpp.Expansion (directivePresentOnLine)
 import Tilia.Doc.Combinators
 import Tilia.Fixity (Fixity, Namespace (..), opName, qualifierOf)
 import Tilia.Fixity.Scope (FixityScope, Resolution (..), lookupFixity)
@@ -71,7 +72,7 @@ import Tilia.Settings
     defaultSettings,
   )
 import Tilia.Source (Source (..), quoteEndingFrom)
-import Tilia.Source.Lines (blankAt, directivePresentOnLine, lineAt, offsetOf)
+import Tilia.Source.Lines (blankAt, lineAt, offsetOf)
 import Tilia.Span
 import Tilia.Span.Ghc
 

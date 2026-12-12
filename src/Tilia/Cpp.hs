@@ -68,7 +68,17 @@ import GHC.Types.Name.Reader (rdrNameOcc)
 import GHC.Types.SrcLoc (GenLocated (..))
 
 import Tilia.Cpp.Directives
-import Tilia.Cpp.Expansion (Macro (..))
+import Tilia.Cpp.Expansion
+  ( Directive (..),
+    Macro (..),
+    blanking,
+    definedMacros,
+    directivePresentOnLine,
+    endsInBackslash,
+    macroArguments,
+    macroLines,
+    usesCpp,
+  )
 import Tilia.Cpp.Fragment
   ( bodyOf,
     fragmentLines,
@@ -111,13 +121,7 @@ import Tilia.Pragma (Defaults)
 import Tilia.Render (RenderConfig (..), renderConfiguration)
 import Tilia.Render.Haddock (haddockSpans)
 import Tilia.Source (Source (..))
-import Tilia.Source.Lines
-  ( Lines,
-    directivePresentOnLine,
-    dropping,
-    endsInBackslash,
-    linesOf,
-  )
+import Tilia.Source.Lines (Lines, dropping, linesOf)
 import Tilia.Span (spanEndLine, spanStartLine, startPoint)
 import Tilia.Span.Ghc (spanOf)
 

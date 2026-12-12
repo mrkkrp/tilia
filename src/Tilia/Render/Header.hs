@@ -52,6 +52,7 @@ import Tilia.Comments
     isDivider,
     withoutGaps,
   )
+import Tilia.Cpp.Expansion (directivePresentOnLine)
 import Tilia.Doc.Combinators
 import Tilia.Imports (normalizeImports, travellingComments)
 import Tilia.MagicComments (preservedLines)
@@ -71,7 +72,7 @@ import Tilia.Render.Literal (writtenString)
 import Tilia.Render.Name
 import Tilia.Render.Pragma (warningAt, warningSquares, warningTxt)
 import Tilia.Source (Source (..))
-import Tilia.Source.Lines (Lines, blankAt, directivePresentOnLine, lineAt)
+import Tilia.Source.Lines (Lines, blankAt, lineAt)
 import Tilia.Span
 import Tilia.Span.Ghc
 

@@ -2,15 +2,15 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Reading the preprocessor directives of a module, and blanking lines.
+-- | A module's conditionals, and the configurations they split it into.
 module Tilia.Cpp.Directives
   ( -- * Reading a module
-    usesCpp,
     blankCpp,
     withIncluded,
     includes,
     withoutRuledOut,
     withoutOpaque,
+    opaqueDirectives,
     CppError (..),
     Malformation,
     describeCppError,
@@ -36,10 +36,7 @@ module Tilia.Cpp.Directives
     answeredLeaves,
     answeredLinearLeaves,
 
-    -- * The directives themselves
-    Directive (..),
-    dSpan,
-    directives,
+    -- * Conditionals
     readConditionals,
     scanConditionals,
     GroupSpec (..),
@@ -47,72 +44,41 @@ module Tilia.Cpp.Directives
     gsCount,
     nestedIn,
     allGroups,
-    blanking,
     blankingFor,
     droppedFor,
-    opaqueDirectives,
-    definedMacros,
-    macroLines,
-    macroArguments,
   )
 where
 
-import Data.Char (isSpace)
 import Data.Choice (Choice, fromBool, isTrue)
-import Data.List (isSuffixOf, sortOn, tails)
+import Data.List (isSuffixOf)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe, isJust, listToMaybe, maybeToList)
-import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import GHC.LanguageExtensions.Type (Extension (..))
 
 import Tilia.Cpp.Expansion
-  ( Macro (..),
-    argumentLists,
-    cppExpansion,
-    definition,
-    joinedTo,
-  )
-import Tilia.Cpp.Macros (Macros, guardHolds, impliedBy, isNameChar, questionOf)
-import Tilia.Doc (Conditional (..))
-import Tilia.Parser (ParseError, describeParseError)
-import Tilia.Source.Lines
-  ( blankAt,
-    columnOf,
+  ( Directive (..),
+    blanking,
     conditionalKeywords,
-    contentColumn,
     continuesGroup,
-    directiveOnLine,
-    endsInBackslash,
-    isDirective,
-    linesOf,
+    cppExpansion,
+    definedMacros,
+    directives,
+    macroLines,
     opaqueKeywords,
     opensGroup,
-    opensLineComment,
   )
-import Tilia.Span
-  ( Span,
-    mkSpan,
-    spanEndLine,
-    spanStartLine,
-  )
+import Tilia.Cpp.Macros (Macros, guardHolds, impliedBy, questionOf)
+import Tilia.Doc (Conditional (..))
+import Tilia.Parser (ParseError, describeParseError)
+import Tilia.Source.Lines (blankAt, linesOf)
+import Tilia.Span (Span, spanEndLine, spanStartLine)
 import Tilia.Utils (tshow)
 
 ----------------------------------------------------------------------------
 -- Reading a module
-
--- | Is CPP enabled and there is at least one CPP directive present?
-usesCpp ::
-  -- | The extensions in force.
-  Set Extension ->
-  -- | The module.
-  Text ->
-  Choice "cppUsed"
-usesCpp extensions source =
-  fromBool (Set.member Cpp extensions && any isDirective (T.lines source))
 
 -- | Blank out the directive lines and the macro lines, keeping every
 -- branch.
@@ -203,6 +169,10 @@ branchFor holds = go 0 . gsGuards
         Just True -> Just i
         Just False -> go (i + 1) rest
         Nothing -> Nothing
+
+-- | The directives that do not introduce configurations.
+opaqueDirectives :: Text -> [Directive]
+opaqueDirectives = filter ((`elem` opaqueKeywords) . dKeyword) . directives
 
 -- | A configuration of a module with its opaque directives and the
 -- module's macro lines blanked out.
@@ -739,47 +709,7 @@ answeredLeaf answers source
   | otherwise = Right []
 
 ----------------------------------------------------------------------------
--- The directives themselves
-
--- | One preprocessor directive, as written.
-data Directive = Directive
-  { dLine :: !Int,
-    -- | The last line the directive is written on, which is its first unless
-    -- a line of it ends in a backslash.
-    dLastLine :: !Int,
-    dKeyword :: !Text,
-    -- | What follows its hash, on every line it is written on.
-    dText :: !Text
-  }
-  deriving (Eq, Show)
-
--- | The lines a directive was written on, as a span.
-dSpan :: Directive -> Span
-dSpan d = mkSpan (dLine d, 1) (dLastLine d, 1)
-
--- | Every directive in a module, in the order they are written.
-directives :: Text -> [Directive]
-directives = go 1 "" . T.lines
-  where
-    go !n above = \case
-      [] -> []
-      l : ls
-        | Just (keyword, body) <- directiveOnLine l,
-          not (endsInBackslash above) ->
-            case joinedTo l ls of
-              (continued, rest) ->
-                let next = n + 1 + length continued
-                 in Directive
-                      { dLine = n,
-                        dLastLine = next - 1,
-                        dKeyword = keyword,
-                        dText =
-                          T.intercalate
-                            "\n"
-                            (fmap T.stripEnd (body : continued))
-                      }
-                      : go next "" rest
-        | otherwise -> go (n + 1) l ls
+-- Conditionals
 
 -- | A module's conditionals, each with the ones inside its branches, or why
 -- they do not make sense.
@@ -909,17 +839,6 @@ allGroups :: [GroupSpec] -> [GroupSpec]
 allGroups =
   concat . takeWhile (not . null) . iterate (concatMap (concat . gsNested))
 
--- | Replace the given line ranges with empty lines, keeping every other line
--- where it was.
-blanking :: [(Int, Int)] -> Text -> Text
-blanking ranges = T.unlines . go (sortOn fst ranges) . zip [1 ..] . T.lines
-  where
-    go rs = \case
-      [] -> []
-      (n, l) : ls -> case dropWhile ((< n) . snd) rs of
-        rs'@((from, _) : _) | from <= n -> "" : go rs' ls
-        rs' -> l : go rs' ls
-
 -- | The lines to blank so that configuration @i@ of a group is what is left.
 --
 -- The branches this configuration does not take, and the directives
@@ -934,104 +853,3 @@ droppedFor gs i
   | i < length (gsGuards gs) || gsHasElse gs =
       [r | (k, r) <- zip [0 :: Int ..] (gsBranches gs), k /= i]
   | otherwise = gsBranches gs
-
--- | The directives that do not introduce configurations.
-opaqueDirectives :: Text -> [Directive]
-opaqueDirectives = filter ((`elem` opaqueKeywords) . dKeyword) . directives
-
--- | The macros a module defines, in whichever configuration, each with its
--- name.
-definedMacros :: Text -> [(Text, Macro)]
-definedMacros source =
-  [ macro
-  | d <- directives source,
-    dKeyword d == "define",
-    Just macro <- [definition (dText d)]
-  ]
-
--- | Where the argument list of each use of a function-like macro the module
--- defines was written, where it was written on one line and holds no
--- comment: cpp pastes the arguments into the macro's body as they were
--- written.
-macroArguments ::
-  -- | The macros the module defines, as 'definedMacros' reads them.
-  [(Text, Macro)] ->
-  -- | The module.
-  Text ->
-  [Span]
-macroArguments defined source =
-  [ mkSpan (n, columnOf l from) (n, columnOf l to)
-  | (n, l, from, to) <- argumentListsIn defined (undirectedLines source),
-    let list = T.take (to - from) (T.drop from l),
-    not ("--" `T.isInfixOf` list || "{-" `T.isInfixOf` list)
-  ]
-
--- | The lines that hold nothing but a use of a function-like macro the
--- module defines, each with what is written on it.
---
--- Only a use written with its parenthesis right after the name counts, since
--- the printer never writes one so, and what formatting produces must not
--- become such a line. A use indented other than the code under it, or than
--- the margin at the end of the module, carries on the code above or is
--- carried on by the code under it, which a line put back at the level of
--- that code cannot, unless that code closes a bracket, as the printer
--- closes a record under its fields.
-macroLines ::
-  -- | The macros the module defines, as 'definedMacros' reads them.
-  [(Text, Macro)] ->
-  -- | The module.
-  Text ->
-  [(Int, Text)]
-macroLines defined source
-  | Set.null alone = []
-  | otherwise =
-      [ (n, T.strip l)
-      | (n, l) : below <- tails (zip [1 ..] written),
-        Set.member n alone,
-        case take 1 (filter code below) of
-          (_, l') : _ -> indentation l == indentation l' || closing l'
-          [] -> indentation l == 0
-      ]
-  where
-    written = undirectedLines source
-    alone =
-      Set.fromList
-        [ n
-        | (n, l, from, to) <- argumentListsIn defined written,
-          let name = T.stripStart (T.take from l),
-          not (T.null name),
-          T.all isNameChar name,
-          T.all isSpace (T.drop to l)
-        ]
-    code (n, l) =
-      not (T.null t || opensLineComment t || Set.member n alone)
-      where
-        t = T.strip l
-    indentation l = contentColumn l - 1
-    closing =
-      maybe False ((`elem` ("})]" :: String)) . fst) . T.uncons . T.stripStart
-
--- | The lines of a module with its directives blanked.
-undirectedLines :: Text -> [Text]
-undirectedLines source =
-  T.lines (blanking [(dLine d, dLastLine d) | d <- directives source] source)
-
--- | Each use of a function-like macro a module defines whose argument list
--- is written on one line: the number of that line, what it holds, and where
--- the list begins and ends in it, brackets included.
-argumentListsIn ::
-  -- | The macros the module defines, as 'definedMacros' reads them.
-  [(Text, Macro)] ->
-  -- | The module's lines, with no directive among them.
-  [Text] ->
-  [(Int, Text, Int, Int)]
-argumentListsIn defined ls
-  | Set.null names = []
-  | otherwise =
-      [ (n + 1, l, from, to)
-      | (n, from, to) <- argumentLists names ls,
-        Just l <- [Map.lookup n numbered]
-      ]
-  where
-    names = Set.fromList [name | (name, Macro (Just _) _) <- defined]
-    numbered = Map.fromDistinctAscList (zip [0 ..] ls)

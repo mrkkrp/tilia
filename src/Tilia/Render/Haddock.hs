@@ -38,11 +38,11 @@ import Tilia.Comments
     triggerOn,
   )
 import Tilia.Comments.Attach (Margin (..), commentText, joinedLine)
+import Tilia.Cpp.Expansion (directiveWrittenOnLine)
 import Tilia.Doc.Combinators
 import Tilia.Parser.AstNodes (AstNodes (..))
 import Tilia.Render.Context
 import Tilia.Source (Source (..))
-import Tilia.Source.Lines (directiveWrittenOnLine)
 import Tilia.Span
 import Tilia.Span.Ghc
 

@@ -55,14 +55,13 @@ import Data.Text qualified as T
 import GHC.Parser.Lexer qualified as GHC
 import GHC.Types.SrcLoc qualified as GHC
 
+import Tilia.Cpp.Expansion (endsInBackslash, isDirective)
 import Tilia.Pragma (Pragma, pragmaOf)
 import Tilia.Source.Lines
   ( Lines,
     blankAt,
     columnOf,
     contentColumn,
-    endsInBackslash,
-    isDirective,
     lineAt,
     lineTextsFrom,
     offsetOf,

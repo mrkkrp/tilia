@@ -21,13 +21,8 @@ import Data.Maybe (isJust, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 
-import Tilia.Cpp.Directives
-  ( GroupSpec (..),
-    allGroups,
-    blanking,
-    blankingFor,
-    droppedFor,
-  )
+import Tilia.Cpp.Directives (GroupSpec (..), allGroups, blankingFor, droppedFor)
+import Tilia.Cpp.Expansion (blanking, isDirective)
 import Tilia.Doc
   ( DeclDelimiterStyle (..),
     Doc (..),
@@ -38,7 +33,7 @@ import Tilia.Doc
     spineAt,
   )
 import Tilia.Doc.Combinators (declarationsStart)
-import Tilia.Source.Lines (isDirective, offsetOf)
+import Tilia.Source.Lines (offsetOf)
 import Tilia.Span (Span (..), endPoint, mkSpan, startPoint)
 
 -- | A module's document, taken apart where its declarations begin.
