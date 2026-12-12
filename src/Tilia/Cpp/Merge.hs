@@ -61,6 +61,7 @@ import Tilia.Doc
     onlyBreaks,
     onlySpacing,
     printedFrom,
+    printedRange,
     printsNothing,
     printsOnOneLine,
     referentIn,
@@ -1007,9 +1008,7 @@ inWrittenOrder bs = concatMap reorder . groupBy ((==) `on` gap)
               cs
               (fmap snd (sortOn fst (zip ls cs)))
       _ -> cs
-    firstLine c = case concatMap printedFrom (chWith c) of
-      [] -> Nothing
-      ls -> Just (minimum (fmap fst ls))
+    firstLine c = fst <$> printedRange (mconcat (chWith c))
 
 -- | The wrapper standing for several, if each is of a kind with the first:
 -- the smallest span covering theirs for a region, for a group broken if any
