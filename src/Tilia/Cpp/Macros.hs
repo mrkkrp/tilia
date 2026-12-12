@@ -5,12 +5,20 @@
 -- @cpp-options@ and the answers a configuration gives, and the guards that
 -- ask about them, read.
 module Tilia.Cpp.Macros
-  ( Macros (..),
+  ( -- * What is known about macros
+    Macros (..),
     versionMacros,
     underscored,
+
+    -- * Guards
+    Guard (..),
+    guardOf,
+    GuardCondition (..),
+    conditionOf,
     guardHolds,
     impliedBy,
-    questionOf,
+
+    -- * Preprocessor names
     isNameStart,
     isNameChar,
   )
@@ -27,6 +35,9 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
+
+----------------------------------------------------------------------------
+-- What is known about macros
 
 -- | What is known about macros: from the build, from a component's
 -- @cpp-options@, or implied by the answers a configuration gives its
@@ -132,28 +143,6 @@ versionMacros given versions =
 underscored :: Text -> Text
 underscored = T.map (\c -> if c == '-' then '_' else c)
 
--- | Does a conditional's guard hold, where what is known settles it?
--- 'Nothing' is no answer rather than a negative one.
-guardHolds :: Macros -> Text -> Maybe Bool
-guardHolds macros written = (/= 0) <$> (valueOf macros =<< expressionOf written)
-
--- | What a guard holding, or failing, implies about the macros.
-impliedBy :: Bool -> Text -> Macros
-impliedBy holds = maybe mempty (go holds) . expressionOf
-  where
-    go h = \case
-      Not e -> go (not h) e
-      And a b | h -> go h a <> go h b
-      Or a b | not h -> go h a <> go h b
-      Defined n
-        | h -> mempty{macroDefined = Set.singleton n}
-        | otherwise -> mempty{macroUndefined = Set.singleton n}
-      Reaches n v
-        | h -> mempty{macroLowerBounds = Map.singleton n (trimmed v)}
-        | otherwise -> mempty{macroUpperBounds = Map.singleton n (trimmed v)}
-      Macro n | h -> mempty{macroDefined = Set.singleton n}
-      _ -> mempty
-
 -- | Whether a macro is defined, where that is known.
 --
 -- A macro is not defined where another of its 'family' is, which makes two
@@ -213,17 +202,43 @@ reaches macros n wanted = case held of
 trimmed :: [Integer] -> [Integer]
 trimmed = dropWhileEnd (== 0)
 
--- | The expression of a guard, where we read it.
-expressionOf :: Text -> Maybe Expr
-expressionOf written = case orExpr =<< guardTokens written of
-  Just (e, []) -> Just e
-  _ -> Nothing
+----------------------------------------------------------------------------
+-- Guards
 
--- | What a guard asks: its tokens apart by single spaces, with every test
--- of whether a macro is defined spelled alike, or else what is written.
-questionOf :: Text -> Either Text Text
-questionOf written =
-  maybe (Left written) (Right . T.unwords . fmap spelled . alike) $
+-- | One conditional directive, as written after its hash, equal to another
+-- with the same condition.
+data Guard = Guard
+  { -- | The directive as written after its hash, keyword and all.
+    guardText :: Text,
+    -- | Its condition.
+    guardCondition :: GuardCondition
+  }
+  deriving (Show)
+
+instance Eq Guard where
+  a == b = guardCondition a == guardCondition b
+
+instance Ord Guard where
+  compare a b = compare (guardCondition a) (guardCondition b)
+
+-- | The guard a conditional directive is written with.
+guardOf :: Text -> Guard
+guardOf written = Guard written (conditionOf written)
+
+-- | The condition a guard tests, by which two guards are the same.
+data GuardCondition
+  = -- | What a guard that cannot be read says, as written.
+    AsWritten Text
+  | -- | The condition of a guard that can be read: its tokens apart by
+    -- single spaces, with every test of whether a macro is defined spelled
+    -- alike.
+    AsRead Text
+  deriving (Eq, Ord, Show)
+
+-- | The condition a guard tests.
+conditionOf :: Text -> GuardCondition
+conditionOf written =
+  maybe (AsWritten written) (AsRead . T.unwords . fmap spelled . alike) $
     guardTokens written
   where
     alike = \case
@@ -235,6 +250,34 @@ questionOf written =
       Name n -> n
       Number n -> T.pack (show n)
       Punct p -> p
+
+-- | Does a conditional's guard hold, where what is known settles it?
+-- 'Nothing' is no answer rather than a negative one.
+guardHolds :: Macros -> Text -> Maybe Bool
+guardHolds macros written = (/= 0) <$> (valueOf macros =<< expressionOf written)
+
+-- | What a guard holding, or failing, implies about the macros.
+impliedBy :: Bool -> Text -> Macros
+impliedBy holds = maybe mempty (go holds) . expressionOf
+  where
+    go h = \case
+      Not e -> go (not h) e
+      And a b | h -> go h a <> go h b
+      Or a b | not h -> go h a <> go h b
+      Defined n
+        | h -> mempty{macroDefined = Set.singleton n}
+        | otherwise -> mempty{macroUndefined = Set.singleton n}
+      Reaches n v
+        | h -> mempty{macroLowerBounds = Map.singleton n (trimmed v)}
+        | otherwise -> mempty{macroUpperBounds = Map.singleton n (trimmed v)}
+      Macro n | h -> mempty{macroDefined = Set.singleton n}
+      _ -> mempty
+
+-- | The expression of a guard, where we read it.
+expressionOf :: Text -> Maybe Expr
+expressionOf written = case orExpr =<< guardTokens written of
+  Just (e, []) -> Just e
+  _ -> Nothing
 
 -- | A guard as the tokens of the expression of an @#if@, with @#ifdef X@ as
 -- @defined X@ and @#ifndef X@ as @! defined X@, where we read it.
@@ -421,6 +464,9 @@ argumentList ts = do
 -- is never taken for @<@.
 punctuation :: [Text]
 punctuation = ["&&", "||", "==", "!=", "<=", ">=", "(", ")", ",", "!", "<", ">"]
+
+----------------------------------------------------------------------------
+-- Preprocessor names
 
 -- | Can a preprocessor name begin with a character?
 isNameStart :: Char -> Bool
