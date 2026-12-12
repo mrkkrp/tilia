@@ -90,10 +90,10 @@ import Tilia.Cpp.Expansion (cppExpansion)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
 import Tilia.Fixity.Cache
+import Tilia.Fixity.Interface (Interface, primopFixities, readInterface)
+import Tilia.Fixity.Interface.Summary
 import Tilia.Fixity.Scope
 import Tilia.Fixity.Source
-import Tilia.Interface (Interface, primopFixities, readInterface)
-import Tilia.Interface.Summary
 import Tilia.Memo (Flights, memoized, newFlights, newMemo)
 import Tilia.PackageDb
 import Tilia.Parser

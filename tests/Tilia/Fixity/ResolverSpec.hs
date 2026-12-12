@@ -49,15 +49,15 @@ import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cache (openCacheWithPlanToken)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.Resolver
-import Tilia.Fixity.Scope
-import Tilia.Fixity.Source
-import Tilia.Interface
+import Tilia.Fixity.Interface
   ( Interface (..),
     InterfaceExport (..),
     InterfaceName (..),
     shownInterface,
   )
+import Tilia.Fixity.Resolver
+import Tilia.Fixity.Scope
+import Tilia.Fixity.Source
 import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),

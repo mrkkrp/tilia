@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | What fixity resolution takes from a module's interface.
-module Tilia.Interface.SummarySpec (spec) where
+module Tilia.Fixity.Interface.SummarySpec (spec) where
 
 import Control.Monad ((<=<))
 import Data.Map.Strict qualified as Map
@@ -10,13 +10,13 @@ import Data.Text (Text)
 import Test.Hspec
 
 import Tilia.Fixity
-import Tilia.Interface
+import Tilia.Fixity.Interface
   ( Interface (..),
     InterfaceExport (..),
     InterfaceName (..),
     shownInterface,
   )
-import Tilia.Interface.Summary
+import Tilia.Fixity.Interface.Summary
 import Tilia.TestUtils (inM, shownHeader)
 
 spec :: Spec

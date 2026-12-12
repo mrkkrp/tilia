@@ -46,9 +46,9 @@ import Tilia.Cache
     openCacheWithPlanToken,
   )
 import Tilia.Corpus (Corpus (..), Source (..), corpusCache, hackagePackages)
+import Tilia.Fixity.Interface (decodeInterface)
+import Tilia.Fixity.Interface.Summary (summarizeInterface)
 import Tilia.Fixity.Resolver
-import Tilia.Interface (decodeInterface)
-import Tilia.Interface.Summary (summarizeInterface)
 import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),

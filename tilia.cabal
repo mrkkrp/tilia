@@ -103,6 +103,11 @@ library
     Tilia.Fixity.Cache.Format.Exports
     Tilia.Fixity.Cache.Format.Summaries
     Tilia.Fixity.Debug
+    Tilia.Fixity.Interface
+    Tilia.Fixity.Interface.KnownKeys.Ghc910
+    Tilia.Fixity.Interface.KnownKeys.Ghc912
+    Tilia.Fixity.Interface.KnownKeys.Ghc914
+    Tilia.Fixity.Interface.Summary
     Tilia.Fixity.Resolver
     Tilia.Fixity.Scope
     Tilia.Fixity.Source
@@ -110,11 +115,6 @@ library
     Tilia.Format.Error
     Tilia.Ignore
     Tilia.Imports
-    Tilia.Interface
-    Tilia.Interface.KnownKeys.Ghc910
-    Tilia.Interface.KnownKeys.Ghc912
-    Tilia.Interface.KnownKeys.Ghc914
-    Tilia.Interface.Summary
     Tilia.MagicComments
     Tilia.Memo
     Tilia.Newline
@@ -240,6 +240,8 @@ test-suite tests
     Tilia.Fixity.CacheSpec
     Tilia.Fixity.DebugSpec
     Tilia.Fixity.DependenciesSpec
+    Tilia.Fixity.Interface.SummarySpec
+    Tilia.Fixity.InterfaceSpec
     Tilia.Fixity.ResolverSpec
     Tilia.Fixity.ScopeSpec
     Tilia.Fixity.SourceSpec
@@ -247,8 +249,6 @@ test-suite tests
     Tilia.FormatSpec
     Tilia.Gen
     Tilia.IgnoreSpec
-    Tilia.Interface.SummarySpec
-    Tilia.InterfaceSpec
     Tilia.MagicCommentsSpec
     Tilia.MemoSpec
     Tilia.NewlineSpec

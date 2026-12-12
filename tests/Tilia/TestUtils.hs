@@ -97,10 +97,10 @@ import Tilia.Fixity
     NonEmptyModuleChain (..),
     OpName (..),
   )
+import Tilia.Fixity.Interface (InterfaceName (..))
 import Tilia.Fixity.Resolver (Resolver, Route, newResolverVia)
 import Tilia.Format (Outcome (..))
 import Tilia.Format.Error (FormatError (..))
-import Tilia.Interface (InterfaceName (..))
 import Tilia.Parser
   ( ParsedModule (..),
     describeParseError,
