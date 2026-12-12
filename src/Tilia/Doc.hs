@@ -1,5 +1,4 @@
 {-# LANGUAGE LambdaCase #-}
-{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ViewPatterns #-}
 
@@ -12,6 +11,7 @@ module Tilia.Doc
     Layout (..),
     SeparatorSide (..),
     BracketSide (..),
+    Clash (..),
     DeclDelimiterStyle (..),
     CommentPlacement (..),
     Spill (..),
@@ -44,18 +44,15 @@ module Tilia.Doc
     printedRange,
     onlySpacing,
     onlyBreaks,
-    edgeTexts,
-    beginsWith,
   )
 where
 
 import Data.Maybe (mapMaybe)
 import Data.Monoid (Any (..))
-import Data.Text (Text)
-import Data.Text qualified as T
 
 import Tilia.Doc.Internal
   ( BracketSide (..),
+    Clash (..),
     CommentPlacement (..),
     Conditional (..),
     DeclDelimiterStyle (..),
@@ -249,7 +246,10 @@ printedRange d = case printedFrom d of
 
 -- | Nothing but the whitespace that separates one thing from the next.
 onlySpacing :: Doc -> Bool
-onlySpacing d = d == DSpace || onlyBreaks d
+onlySpacing = \case
+  DSpace -> True
+  DSpaceGuardAgainst _ -> True
+  d -> onlyBreaks d
 
 -- | Nothing but what ends a line, in a broken group at least.
 onlyBreaks :: Doc -> Bool
@@ -260,39 +260,3 @@ onlyBreaks = \case
   DNewline -> True
   DDeclDelimiter _ -> True
   _ -> False
-
--- | The texts a document may print first, or last, counting each layout of
--- a variant and each branch of a choice, with a space or a break as @\" \"@
--- and an empty text for printing nothing.
-edgeTexts ::
-  -- | The edge: the opening one for the first text, the closing one for the
-  -- last.
-  BracketSide ->
-  -- | The document.
-  Doc ->
-  [Text]
-edgeTexts side = \case
-  DText t -> [t]
-  DSpace -> [" "]
-  DBreak -> [" "]
-  DCat a b -> inOrder a b
-  DIndented _ a b | not (namesOnly a) -> inOrder a b
-  DVariant flatD brokenD -> go flatD <> go brokenD
-  DCppChoice _ bs e -> foldMap (go . snd) bs <> go e
-  d -> maybe [""] (go . snd) (unwrap d)
-  where
-    go = edgeTexts side
-    inOrder a b = case side of
-      OpeningBracket -> past (go a) (go b)
-      ClosingBracket -> past (go b) (go a)
-    past xs ys = filter (not . T.null) xs <> if any T.null xs then ys else []
-
--- | Can a document print first a character that satisfies the predicate?
-beginsWith ::
-  -- | The predicate.
-  (Char -> Bool) ->
-  -- | The document.
-  Doc ->
-  Bool
-beginsWith p =
-  any (maybe False (p . fst) . T.uncons) . edgeTexts OpeningBracket

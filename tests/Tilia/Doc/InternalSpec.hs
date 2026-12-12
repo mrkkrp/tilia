@@ -14,6 +14,7 @@ import Prelude hiding (break)
 import Tilia.Doc
 import Tilia.Doc.Combinators
 import Tilia.Gen
+import Tilia.Settings (Settings (..))
 import Tilia.Span
 import Tilia.TestUtils (indentedBy, withEachSettings)
 
@@ -35,6 +36,39 @@ spec = withEachSettings $ \settings -> do
       out (space <> txt "a") `shouldBe` "a\n"
     it "ignores an empty fragment" $
       out (txt "a" <> txt "" <> txt "b") `shouldBe` "ab\n"
+    it "puts a space guard against a clash the texts either side make" $
+      out (txt "(" <> spaceGuardAgainst UnboxedOpening <> txt "#x")
+        `shouldBe` "( #x\n"
+    it "puts no space guard against a clash the texts either side do not make" $
+      out (txt "x" <> spaceGuardAgainst UnboxedClosing <> txt "#)")
+        `shouldBe` "x#)\n"
+    it "holds a comment off a text a space guard against an operator follows" $
+      out (txt "-" <> spaceGuardAgainst OneOperator <> txt "{- c -}")
+        `shouldBe` "- {- c -}\n"
+    it "puts no space guard against a clash after a space" $
+      out (txt "-" <> space <> spaceGuardAgainst OneOperator <> txt "{- c -}")
+        `shouldBe` "- {- c -}\n"
+    it "aligns to the text a space guard against a clash holds off" $
+      out
+        ( txt "\\"
+            <> spaceGuardAgainst OneOperator
+            <> align (txt "!x" <> newline <> txt "!y")
+        )
+        `shouldBe` "\\ !x\n  !y\n"
+    it "counts a space guard against a clash toward the column limit" $ do
+      let limit = settingsColumnLimit settings
+          line end =
+            frangible $
+              txt "x"
+                <> break
+                <> txt (T.replicate (limit - 4) "a")
+                <> txt end
+                <> spaceGuardAgainst OneOperator
+                <> txt "+"
+      out (line "a")
+        `shouldBe` "x " <> T.replicate (limit - 3) "a" <> "+\n"
+      out (line "-")
+        `shouldBe` "x\n" <> T.replicate (limit - 4) "a" <> "- +\n"
 
   describe "blank lines" $ do
     it "collapses runs" $

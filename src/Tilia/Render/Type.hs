@@ -54,7 +54,6 @@ import GHC.Types.SrcLoc (GenLocated (..), getLoc, unLoc)
 import GHC.Types.Var (Specificity (..))
 import Prelude hiding (break)
 
-import Tilia.Doc (beginsWith)
 import Tilia.Doc.Combinators
 import Tilia.Fixity (typeOperatorNamespace)
 import Tilia.Render.Context
@@ -98,7 +97,7 @@ typeBody ctx documented here = \case
         HsQualTy{} -> recur (unLoc t)
         HsFunTy{} -> hsType ctx t
         _ -> signaturePart ctx recurAt t
-  HsTyVar tok promoted n -> promotion (spanOf tok) promoted n <> name ctx n
+  HsTyVar tok promoted n -> promotion (spanOf tok) promoted <> name ctx n
   HsAppTy _ f x ->
     let (func, args) = gatherAppArgs f [x]
      in align $
@@ -178,20 +177,20 @@ typeBody ctx documented here = \case
         "]"
         ( insideBrackets
             here
-            (quoteGap promoted items <> items)
+            ( quoteGap promoted
+                <> commaSepAligned ctx (fmap (hsType ctx) xs)
+            )
         )
-    where
-      items = commaSepAligned ctx (fmap (hsType ctx) xs)
   HsExplicitTupleTy (tok, open, close) promoted xs ->
     ticked (spanOf tok) promoted (spanOf open <> spanOf close) $
       parens
         (spanOf open, spanOf close)
         ( insideBrackets
             here
-            (quoteGap promoted items <> items)
+            ( quoteGap promoted
+                <> commaSepAligned ctx (fmap (hsType ctx) xs)
+            )
         )
-    where
-      items = commaSepAligned ctx (fmap (hsType ctx) xs)
   HsTyLit _ t -> case t of
     HsStrTy (SourceText s) _ -> stringLiteral s
     other -> outputable other
@@ -312,28 +311,16 @@ promotion ::
   Maybe Span ->
   -- | Whether there is one.
   PromotionFlag ->
-  -- | The name.
-  LocatedN RdrName ->
   Doc
-promotion _ NotPromoted _ = mempty
-promotion here IsPromoted n =
-  keywordAt here "'"
-    <> includeWhen (beginsWithTick (showGhc (unLoc n))) space
-  where
-    beginsWithTick shown = case T.uncons (T.drop 1 shown) of
-      Just ('\'', _) -> True
-      _ -> False
+promotion _ NotPromoted = mempty
+promotion here IsPromoted = keywordAt here "'" <> spaceGuardAgainst Tick
 
--- | The space after the tick of a promoted list or tuple whose items begin
--- with a tick too, or @'['a]@ would begin with a character literal.
-quoteGap ::
-  -- | Whether the list or tuple is promoted.
-  PromotionFlag ->
-  -- | Its items.
-  Doc ->
-  Doc
-quoteGap promoted items =
-  includeWhen (promoted == IsPromoted && beginsWith (== '\'') items) space
+-- | The space inside the opening bracket of a promoted list or tuple whose
+-- items begin with a tick too, or @'['a]@ would begin with a character
+-- literal.
+quoteGap :: PromotionFlag -> Doc
+quoteGap promoted =
+  includeWhen (promoted == IsPromoted) (spaceGuardAgainst CharacterLiteral)
 
 -- | The pragma asking for a field to be unpacked, or not to be.
 unpackPragma :: SrcUnpackedness -> Doc
