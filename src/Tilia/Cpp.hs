@@ -63,6 +63,7 @@ import GHC.Types.Name.Occurrence (occNameString)
 import GHC.Types.Name.Reader (rdrNameOcc)
 import GHC.Types.SrcLoc (GenLocated (..))
 
+import Tilia.Cpp.Combine (combine)
 import Tilia.Cpp.Directives
 import Tilia.Cpp.Error (CppError (..), describeCppError)
 import Tilia.Cpp.Expansion
@@ -84,7 +85,7 @@ import Tilia.Cpp.Fragment
     reassembled,
   )
 import Tilia.Cpp.Macros (Guard (..))
-import Tilia.Cpp.Merge (Settled (..), combine, merge)
+import Tilia.Cpp.Merge (Settled (..), merge)
 import Tilia.Cpp.Place
   ( CommentSummary,
     carriedBetween,
@@ -962,7 +963,7 @@ settling given =
       let ks = possibleBranches known gs
        in (gs, ks) : concatMap (concatMap (visit known) . nestedIn gs) ks
 
--- | The conditionals some answer settles or rules branches of out, given
+-- | The conditionals some answer settles or rules out branches of, given
 -- the branches each answer can take of them.
 settledAcross :: [[(GroupSpec, [Int])]] -> [Settled]
 settledAcross perAnswer =
