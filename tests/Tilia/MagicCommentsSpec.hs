@@ -7,9 +7,9 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Test.Hspec
 
+import Tilia.Cpp.Expansion (isDirective)
 import Tilia.MagicComments
 import Tilia.Parser (pmSource)
-import Tilia.Source.Lines (isDirective)
 import Tilia.TestUtils (parsed)
 
 spec :: Spec

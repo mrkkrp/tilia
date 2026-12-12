@@ -32,9 +32,10 @@ import Tilia.Comments
     commentPragma,
     commentTrailing,
   )
+import Tilia.Cpp.Expansion (isDirective)
 import Tilia.Parser (ParsedModule (..), moduleHeaderSpan, writtenInHeader)
 import Tilia.Source (Source (..))
-import Tilia.Source.Lines (commentDepthAfter, isDirective, lineTexts)
+import Tilia.Source.Lines (commentDepthAfter, lineTexts)
 import Tilia.Span
 import Tilia.Span.Ghc (spanOf)
 
