@@ -4,23 +4,35 @@
 
 -- | The module header, and the module as a whole.
 module Tilia.Render.Header
-  ( HeaderPragma (..),
+  ( -- * Pragmas
+    HeaderPragma (..),
     takeHeaderPragmas,
     takeStackHeader,
+
+    -- * Comments around the header and the imports
+    heldOffModuleDoc,
+    carryingOnSorted,
     ModuleCtx (..),
+    moduleCtx,
+
+    -- * The module
     hsModule,
   )
 where
 
 import Control.Applicative ((<|>))
+import Control.Monad (guard)
+import Data.Char (isSpace)
 import Data.Choice (fromBool)
 import Data.Function (on)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
+import Data.IntSet (IntSet)
+import Data.IntSet qualified as IntSet
 import Data.List (delete, insert, minimumBy, sortOn, tails)
 import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NE
-import Data.Maybe (isJust, isNothing)
+import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Ord (comparing)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -31,10 +43,20 @@ import GHC.Types.PkgQual (RawPkgQual (..))
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 import Prelude hiding (break)
 
-import Tilia.Comments (Comment (..), commentPragma)
+import Tilia.Comments
+  ( Comment (..),
+    bracketed,
+    commentPragma,
+    commentRuns,
+    commentTrailing,
+    isDivider,
+    withoutGaps,
+  )
+import Tilia.Cpp.Expansion (directivePresentOnLine)
 import Tilia.Doc.Combinators
-import Tilia.Imports (normalizeImports)
-import Tilia.Parser (writtenInHeader)
+import Tilia.Imports (normalizeImports, travellingComments)
+import Tilia.MagicComments (preservedLines)
+import Tilia.Parser (ParsedModule (..), writtenInHeader)
 import Tilia.Pragma
   ( Pragma (..),
     commute,
@@ -48,11 +70,14 @@ import Tilia.Render.Declaration (topLevelDecls)
 import Tilia.Render.Haddock
 import Tilia.Render.Literal (writtenString)
 import Tilia.Render.Name
-import Tilia.Render.Pragma (warningSquares, warningTxt)
-import Tilia.Source (Source, directivePresentOnLine, sourceLines)
-import Tilia.Source qualified as Source
+import Tilia.Render.Pragma (warningAt, warningSquares, warningTxt)
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (Lines, blankAt, lineAt)
 import Tilia.Span
 import Tilia.Span.Ghc
+
+----------------------------------------------------------------------------
+-- Pragmas
 
 -- | A pragma of the file header.
 data HeaderPragma = HeaderPragma
@@ -88,7 +113,7 @@ takeHeaderPragmas ::
   -- | The module as written.
   Source ->
   -- | Where the header ends.
-  Maybe Span ->
+  Maybe (Int, Int) ->
   -- | The comment stream.
   [Comment] ->
   ([HeaderPragma], [Comment])
@@ -97,7 +122,7 @@ takeHeaderPragmas src headerEnd comments = (pragmas, plain)
     recognised = [(c, headerPragma c) | c <- comments]
     pragmas = [entry c p | (c, Just p) <- recognised]
     plain =
-      [ if rightAbovePragma c then airless c else c
+      [ if rightAbovePragma c then withoutGaps c else c
       | (c, Nothing) <- recognised
       ]
     rightAbovePragma c =
@@ -106,7 +131,6 @@ takeHeaderPragmas src headerEnd comments = (pragmas, plain)
       if directivePresentOnLine n (sourceLines src) then below (n + 1) else n
     pragmaStarts =
       Set.fromList [spanStartLine (commentSpan c) | (c, Just _) <- recognised]
-    airless c = c{commentGapAbove = False, commentGapBelow = False}
     directivesAbove n =
       length [k | k <- [1 .. n - 1], directivePresentOnLine k (sourceLines src)]
     entry c p =
@@ -207,19 +231,80 @@ pragmaBlock =
           ]
       | otherwise = [p]
 
-    render p = located (hpSpan p) (written p) <> newline
+    render p = located (Just (hpSpan p)) (written p) <> newline
     written p = case hpWritten p of
       Nothing ->
         txt "{-# "
           <> txt (hpName p)
           <> includeUnless (T.null (hpBody p)) (space <> txt (hpBody p))
           <> txt " #-}"
-      Just ls -> verbatim (T.intercalate "\n" (NE.toList ls))
+      Just ls -> verbatimLines AtMargin KeepWhitespace (NE.toList ls)
 
 -- | Does this name a whole edition of the language rather than one
 -- extension of it?
 namesAnEdition :: Text -> Bool
 namesAnEdition = isJust . lookupEdition
+
+----------------------------------------------------------------------------
+-- Comments around the header and the imports
+
+-- | Hold the comment that comes out right under the module's own Haddock
+-- off it unless it is a divider: the first one between the Haddock and the
+-- module line with no pragma after it, since one with a pragma after it is
+-- placed with that pragma, above the Haddock.
+heldOffModuleDoc ::
+  -- | The module.
+  HsModule GhcPs ->
+  -- | The Haddocks of the module, the module's own among them.
+  [Comment] ->
+  -- | The pragmas the header is about to hoist.
+  [HeaderPragma] ->
+  -- | The comments.
+  [Comment] ->
+  [Comment]
+heldOffModuleDoc hsMod haddocks pragmas cs
+  | Just ended <- endOfModuleDoc,
+    Just began <- startOfModuleLine,
+    (before', c : after') <- span (not . uncoveredBetween ended began) cs,
+    not (isDivider (NE.head (commentBody c))) =
+      before' <> (c{commentGapAbove = True} : after')
+  | otherwise = cs
+  where
+    uncoveredBetween ended began c =
+      ended < spanStartLine here
+        && spanStartLine here < began
+        && not (any (\p -> spanEndLine here < p && p < began) pragmaStarts)
+      where
+        here = commentSpan c
+    pragmaStarts = fmap (spanStartLine . hpSpan) pragmas
+    endOfModuleDoc = do
+      s <- moduleDoc
+      c <-
+        lookup (startPoint s) [(startPoint (commentSpan h), h) | h <- haddocks]
+      if bracketed c then Nothing else Just (spanEndLine s)
+    moduleDoc = case hsmodExt hsMod of
+      XModulePs{hsmodHaddockModHeader = Just d} -> spanOf d
+      _ -> Nothing
+    startOfModuleLine = spanStartLine <$> (spanOf =<< hsmodName hsMod)
+
+-- | Leave the empty line under a comment that carries on the remark of a
+-- header pragma or an import to the lines sorting puts in order, which keep
+-- none of their own, rather than carry it along when sorting moves the line.
+carryingOnSorted ::
+  -- | The last line of every header pragma and every import.
+  IntSet ->
+  -- | The line whose remark a comment carries on, and the column that
+  -- remark begins at.
+  (Comment -> Maybe (Int, Int)) ->
+  -- | The comment.
+  Comment ->
+  Comment
+carryingOnSorted sorted carryingOn c
+  | Just (line, remark) <- carryingOn c,
+    IntSet.member line sorted,
+    remark <= spanStartColumn (commentSpan c) =
+      c{commentGapBelow = False}
+  | otherwise = c
 
 -- | What printing the top level of a module takes beyond 'Ctx'.
 data ModuleCtx = ModuleCtx
@@ -240,6 +325,149 @@ data ModuleCtx = ModuleCtx
     -- as written.
     mcMagicCommentRanges :: [(Int, Int)]
   }
+
+-- | What printing the top level needs to know of the comments the syntax
+-- tree does not carry, and those comments with the empty lines that stay.
+moduleCtx ::
+  -- | How to render it.
+  RenderConfig ->
+  -- | The configuration, parsed.
+  ParsedModule ->
+  -- | The comments neither its syntax tree nor its header carries.
+  [Comment] ->
+  (ModuleCtx, [Comment])
+moduleCtx render parsed held =
+  ( ModuleCtx
+      { mcOpening = opening,
+        mcHeadings = Set.toList (Set.fromList (mapMaybe heading held)),
+        mcUnderImports = maybe id IntMap.delete final underImports,
+        mcBelowImports = (`IntMap.lookup` underImports) =<< final,
+        mcMagicCommentRanges = magicCommentRanges
+      },
+    [ if among c && isNothing (heading c) || IntSet.member (line c) travellers
+        then withoutGaps c'
+        else c'
+    | c <- held,
+      not (leftAlone c),
+      let c' = belowOpening opening c
+    ]
+  )
+  where
+    hsMod = pmModule parsed
+    ls = sourceLines (pmSource parsed)
+    opening = importsOpening ls held (fst <$> bounds (listToMaybe starts))
+    imports = mapMaybe spanOf (hsmodImports hsMod)
+    among c = amongImports (bounds (Just (line c))) imports c
+    final = snd <$> (bounds . Just . NE.last =<< NE.nonEmpty starts)
+    bounds having = rcImportBounds render having <|> own
+    own = (\ss -> (NE.head ss, NE.last ss)) <$> NE.nonEmpty starts
+    starts = fmap spanStartLine imports
+    blocks =
+      commentRuns (filter (\c -> among c && not (commentTrailing c)) held)
+    heading c = do
+      guard (among c)
+      (top, bottom) <- IntMap.lookup (spanStartLine (commentSpan c)) blocks
+      let edges =
+            ( spanStartLine (commentSpan top) - 1,
+              spanEndLine (commentSpan bottom) + 1
+            )
+      guard $
+        headsImports
+          (rcImportBarriers render)
+          ls
+          imports
+          (spanStartColumn (commentSpan c))
+          edges
+      pure (snd edges)
+    travelling = travellingComments ls held hsMod
+    underImports = fmap ((+ 1) . spanEndLine . commentSpan . NE.last) travelling
+    travellers = IntSet.fromList (line <$> foldMap NE.toList travelling)
+    line = spanStartLine . commentSpan
+    leftAlone c = any (holds (spanStartLine (commentSpan c))) magicCommentRanges
+    holds n (from, to) = from <= n && n <= to
+    magicCommentRanges = preservedLines (pmSource parsed)
+
+-- | The empty line right above the first import, or above the comments
+-- written on top of it and the lines that hold only semicolons.
+importsOpening ::
+  -- | The module as written.
+  Lines ->
+  -- | Its comments.
+  [Comment] ->
+  -- | The line the first import begins on in the configurations that have
+  -- the line of this one's first import, or in any where it has none.
+  Maybe Int ->
+  Maybe Int
+importsOpening ls cs first = climb . pred =<< first
+  where
+    climb n
+      | blankAt n ls = Just n
+      | maybe False (T.all (\ch -> ch == ';' || isSpace ch)) (lineAt n ls) =
+          climb (pred n)
+      | otherwise = climb . pred =<< IntMap.lookup n onTheirOwnLines
+    onTheirOwnLines =
+      IntMap.fromList
+        [ (spanEndLine s, spanStartLine s)
+        | c <- cs,
+          not (commentTrailing c),
+          let s = commentSpan c
+        ]
+
+-- | Leave the empty line above the comments written on top of the first
+-- import at the top of the imports, rather than carry it along when sorting
+-- moves that import.
+belowOpening :: Maybe Int -> Comment -> Comment
+belowOpening opening c
+  | Just l <- opening,
+    spanStartLine (commentSpan c) == l + 1 =
+      c{commentGapAbove = False}
+  | otherwise = c
+
+-- | Does a block of comments head the imports under it: is it written at
+-- their indentation, with empty lines right above and right under it, and
+-- no line they must not be sorted across between it and the first of them?
+headsImports ::
+  -- | The lines the imports are not sorted across.
+  [Int] ->
+  -- | The module as written.
+  Lines ->
+  -- | Where the imports are.
+  [Span] ->
+  -- | The column the block begins at.
+  Int ->
+  -- | The lines right above and right under the block.
+  (Int, Int) ->
+  Bool
+headsImports barriers ls imports column (above, under) =
+  blankAt above ls
+    && blankAt under ls
+    && case dropWhile ((< under) . spanStartLine) imports of
+      next : _ ->
+        spanStartColumn next == column
+          && not (any (\b -> under < b && b < spanStartLine next) barriers)
+      [] -> False
+
+-- | Is a comment written between imports rather than inside one?
+amongImports ::
+  -- | The first and the last line an import begins on in any configuration
+  -- that has the comment, where they have imports.
+  Maybe (Int, Int) ->
+  -- | Where the imports of this configuration are.
+  [Span] ->
+  -- | The comment.
+  Comment ->
+  Bool
+amongImports bounds imports c = case bounds of
+  Just (first, final) ->
+    (first < spanStartLine s || first == spanStartLine s && commentTrailing c)
+      && spanEndLine s < final
+      && not (any (`covers` s) imports)
+  Nothing -> False
+  where
+    s = commentSpan c
+
+----------------------------------------------------------------------------
+-- The module
 
 -- | A whole module.
 hsModule ::
@@ -272,10 +500,10 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
     imports =
       normalizeImports
         (fromBool (extensionOn ctx ImplicitPrelude))
-        (rcOwnModules (ctxRender ctx))
-        (foldr insert (rcImportBarriers (ctxRender ctx)) mcHeadings)
-        (rcDirectiveLines (ctxRender ctx))
-        (Source.comments (ctxSource ctx))
+        (rcOwnModules (ctxRenderConfig ctx))
+        (foldr insert (rcImportBarriers (ctxRenderConfig ctx)) mcHeadings)
+        (rcDirectiveLines (ctxRenderConfig ctx))
+        (sourceComments (ctxSource ctx))
         hsmodImports
     importLines pending later = \case
       [] -> mempty
@@ -296,7 +524,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
           endings = case written of
             _ : _ : _ -> foldMap ending written
             _ -> mempty
-    anchor l = located (mkSpan (l, 1) (l, 2)) mempty
+    anchor l = emptyAnchor (mkSpan (l, 1) (l, 2))
     ending s =
       emptyAnchor (mkSpan (spanEndLine s, farRight) (spanEndLine s, farRight))
     declarationLayout = case (hsmodDecls, spansOf hsmodDecls) of
@@ -308,8 +536,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
         <> foldMap spanOf hsmodExports
     headerLayout
       | any (isDocEntry . unLoc) exports = id
-      | maybe True isSingleLine headerSpan = frangible
-      | otherwise = id
+      | otherwise = layoutFrom ctx headerSpan
     moduleLine = case hsmodName of
       Nothing -> mempty
       Just modName ->
@@ -323,7 +550,7 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
           <> keywordAt (spanOf (am_where (anns hsmodAnn))) "where"
           <> newline
     documentation =
-      foldMap ((<> newline) . haddock ctx Pipe) hsmodHaddockModHeader
+      haddockAbove ctx hsmodHaddockModHeader
     warning modName w =
       at
         ctx
@@ -440,7 +667,7 @@ ieItem ctx here = \case
   IEVar warning n _ -> plain warning n
   IEThingAbs warning n _ -> plain warning n
   IEThingAll (warning, (open, dots, close)) n _ ->
-    region $
+    located here $
       exportWarning warning
         <> at ctx n (wrappedName ctx)
         <> space
@@ -448,7 +675,7 @@ ieItem ctx here = \case
         <> keywordAt (spanOf dots) ".."
         <> closingAt (spanOf close) ")"
   IEThingWith (warning, (open, dots, _, close)) n wildcard members _ ->
-    region . align $
+    located here . align $
       ( exportWarning warning
           <> ( at ctx n (wrappedName ctx)
                  >+> layoutFrom
@@ -462,17 +689,19 @@ ieItem ctx here = \case
              )
       )
     where
-      listed = commaSep (ctxCommaStyle ctx) (align <$> withWildcard)
+      listed = commaSepAligned ctx withWildcard
       rendered = fmap (at_ ctx (wrappedName ctx)) members
       withWildcard = case wildcard of
         NoIEWildcard -> rendered
         IEWildcard n' ->
           let (before, after) = splitAt n' rendered
            in before <> [keywordAt (spanOf dots) ".."] <> after
-  IEModuleContents (warning, _) m ->
-    region $
+  IEModuleContents (warning, moduleToken) m ->
+    located here $
       exportWarning warning
-        <> at ctx m (\n -> txt "module" <> space <> outputable n)
+        <> keywordAt (spanOf moduleToken) "module"
+        <> space
+        <> at ctx m outputable
   IEGroup NoExtField n str -> haddock ctx (Section n) str
   IEDoc NoExtField str -> haddock ctx Pipe str
   IEDocNamed NoExtField n -> case writtenHaddock ctx here of
@@ -481,11 +710,11 @@ ieItem ctx here = \case
   where
     plain warning n = case warning of
       Nothing -> at ctx n (wrappedName ctx)
-      Just _ -> region (exportWarning warning <> at ctx n (wrappedName ctx))
-    region = maybe id located here
+      Just _ ->
+        located here (exportWarning warning <> at ctx n (wrappedName ctx))
     exportWarning =
       foldMap
-        (\w -> at ctx w (warningTxt ctx (warningSquares w)) <> break)
+        ((<> break) . warningAt ctx)
 
 -- | The documentation written with an export list item, if any.
 itemDoc :: IE GhcPs -> Maybe (ExportDoc GhcPs)
@@ -513,7 +742,9 @@ importDecl ctx ImportDecl{..} =
       1
       (ptr keyword)
       ( space
-          <> includeWhen (ideclSource == IsBoot) (txt "{-# SOURCE #-}")
+          <> includeWhen
+            (ideclSource == IsBoot)
+            (keywordAt sourceSpan "{-# SOURCE #-}")
           <> space
           <> includeWhen
             ideclSafe
@@ -546,6 +777,14 @@ importDecl ctx ImportDecl{..} =
   where
     keyword = keywordAt (spanOf (importDeclAnnImport annotation)) "import"
     annotation = anns (ideclAnn ideclExt)
+    sourceSpan =
+      foldMap
+        (\(open, close) -> spanOf open <> spanOf close)
+        (importDeclAnnPragma annotation)
+    levelSpan =
+      importDeclAnnLevel annotation >>= \case
+        EpAnnLevelSplice t -> spanOf t
+        EpAnnLevelQuote t -> spanOf t
     qualified =
       keywordAt (spanOf =<< importDeclAnnQualified annotation) "qualified"
     qualifiedLast = extensionOn ctx ImportQualifiedPost
@@ -554,17 +793,17 @@ importDecl ctx ImportDecl{..} =
       NoRawPkgQual -> mempty
       RawPkgQual literal -> writtenString literal
     levelBefore = case ideclLevelSpec of
-      LevelStylePre l -> declLevel l
+      LevelStylePre l -> declLevel levelSpan l
       _ -> mempty
     levelAfter = case ideclLevelSpec of
-      LevelStylePost l -> declLevel l
+      LevelStylePost l -> declLevel levelSpan l
       _ -> mempty
     importList = flip fmap ideclImportList $ \(interpretation, L listLoc xs) ->
       let hidden = case interpretation of
             Exactly -> mempty
             EverythingBut ->
               keywordAt (spanOf (fst (al_rest (anns listLoc)))) "hiding"
-          listSpan = spanOfSrcSpan (locA listLoc)
+          listSpan = spanOf listLoc
           parensSpan = bracketsSpan (al_brackets (anns listLoc)) <|> listSpan
        in layoutFrom ctx parensSpan $
             hidden
@@ -577,7 +816,13 @@ importDecl ctx ImportDecl{..} =
                 )
 
 -- | The keyword an import's level is written with.
-declLevel :: ImportDeclLevel -> Doc
-declLevel = \case
-  ImportDeclSplice -> txt "splice"
-  ImportDeclQuote -> txt "quote"
+declLevel ::
+  -- | Where it was written.
+  Maybe Span ->
+  -- | The level.
+  ImportDeclLevel ->
+  Doc
+declLevel s =
+  keywordAt s . \case
+    ImportDeclSplice -> "splice"
+    ImportDeclQuote -> "quote"

@@ -1,13 +1,10 @@
-{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Finding the project a file belongs to.
 module Tilia.Cabal.Project
   ( ProjectRoot (..),
-    Marker (..),
-    markerFile,
+    ProjectMarker (..),
     findProjectRoot,
-    startingDirectory,
     cabalFilesIn,
     projectConfigFiles,
   )
@@ -39,34 +36,28 @@ import System.Directory
   )
 import System.FilePath (takeDirectory, takeFileName, (</>))
 
-import Tilia.Utils (quietly, tshow)
+import Tilia.Utils (tshow, withFallback)
 
 -- | A project, and what marked it out.
 data ProjectRoot = ProjectRoot
   { -- | The directory.
     prPath :: FilePath,
     -- | What identified it.
-    prMarker :: Marker
+    prMarker :: ProjectMarker
   }
   deriving (Eq, Show)
 
 -- | What a project was recognised by.
-data Marker
+data ProjectMarker
   = -- | A @cabal.project@, which names the packages.
     ProjectFile
   | -- | A @.cabal@ file, by its name: a package with no project around it.
     PackageFile FilePath
   deriving (Eq, Show)
 
--- | The file a marker stands for, for reporting.
-markerFile :: Marker -> FilePath
-markerFile = \case
-  ProjectFile -> "cabal.project"
-  PackageFile named -> named
-
 -- | Walk upwards from a file or directory looking for a project.
 findProjectRoot :: FilePath -> IO (Maybe ProjectRoot)
-findProjectRoot start = quietly Nothing $ do
+findProjectRoot start = withFallback Nothing $ do
   from <- startingDirectory =<< canonicalizePath start
   found <- traverse markersIn (from : ancestorsOf from)
   pure (listToMaybe (concatMap fst found <> concatMap snd found))
@@ -75,7 +66,7 @@ findProjectRoot start = quietly Nothing $ do
       let parent = takeDirectory directory
        in if parent == directory then [] else parent : ancestorsOf parent
 
-    markersIn directory = quietly ([], []) $ do
+    markersIn directory = withFallback ([], []) $ do
       entries <- listDirectory directory
       packages <- cabalFilesAmong directory entries
       pure
@@ -89,13 +80,13 @@ findProjectRoot start = quietly Nothing $ do
 -- directory, else the directory holding it.
 startingDirectory :: FilePath -> IO FilePath
 startingDirectory path = do
-  isDirectory <- quietly False (doesDirectoryExist path)
+  isDirectory <- withFallback False (doesDirectoryExist path)
   pure (if isDirectory then path else takeDirectory path)
 
 -- | The @.cabal@ files sitting directly in a directory, in order.
 cabalFilesIn :: FilePath -> IO [FilePath]
 cabalFilesIn directory =
-  quietly [] (cabalFilesAmong directory =<< listDirectory directory)
+  withFallback [] (cabalFilesAmong directory =<< listDirectory directory)
 
 -- | The @.cabal@ files among a directory's entries, in order.
 cabalFilesAmong :: FilePath -> [FilePath] -> IO [FilePath]
@@ -120,8 +111,8 @@ projectConfigFiles directory =
   where
     go _ [] = pure []
     go seen (given : rest) = do
-      file <- quietly given (canonicalizePath given)
-      contents <- quietly Nothing (Just <$> BS.readFile file)
+      file <- withFallback given (canonicalizePath given)
+      contents <- withFallback Nothing (Just <$> BS.readFile file)
       case contents of
         Just bytes | Set.notMember file seen -> do
           let fields = first tshow (readFields bytes)

@@ -12,17 +12,15 @@
 --
 -- Running the test suite implies the project was built, so the plan and the
 -- sources are there. Where they are not, each test fails and says why.
-module Tilia.Fixity.PlanSpec (spec) where
+module Tilia.Fixity.ResolverSpec (spec) where
 
 import Codec.Archive.Tar qualified as Tar
 import Codec.Archive.Tar.Entry qualified as Tar
 import Codec.Compression.GZip qualified as GZip
-import Control.Exception (bracket)
 import Control.Monad (forM_)
 import Data.ByteString.Lazy qualified as BL
-import Data.Choice (pattern Do, pattern Don't, pattern Is)
+import Data.Choice (pattern Don't, pattern Is)
 import Data.Foldable (for_, traverse_)
-import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf)
 import Data.List qualified
 import Data.List.NonEmpty (NonEmpty ((:|)))
@@ -34,7 +32,6 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Distribution.PackageDescription (mkFlagAssignment)
 import System.Directory (canonicalizePath, createDirectoryIfMissing)
-import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath
   ( dropExtension,
     takeBaseName,
@@ -45,7 +42,6 @@ import System.IO.Temp (withSystemTempDirectory)
 import System.Timeout (timeout)
 import Test.Hspec
 
-import Tilia.Cabal.Fetch (fetchUninstalledWith)
 import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.PackageCache
 import Tilia.Cabal.Plan
@@ -53,19 +49,25 @@ import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cache (openCacheWithPlanToken)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.HiFile (HiExport (..), HiFile (..), HiName (..))
-import Tilia.Fixity.Interface (shownHiFile)
-import Tilia.Fixity.PackageDb
+import Tilia.Fixity.Interface
+  ( Interface (..),
+    InterfaceExport (..),
+    InterfaceName (..),
+    shownInterface,
+  )
+import Tilia.Fixity.Resolver
+import Tilia.Fixity.Scope
+import Tilia.Fixity.Source
+import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
     compilerIdentity,
     readInstalledPackages,
   )
-import Tilia.Fixity.Plan
 import Tilia.Parser
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils
-  ( installedPlanned,
+  ( otherModule,
     parsed,
     routedResolver,
     unreadOnly,
@@ -90,8 +92,6 @@ spec = do
   namedAlike
   heldByThePlan
   gitDependencies
-  packageCache
-  fetching
   withProjectPlan withPlan
 
 -- | What a cached failure is filed under.
@@ -213,13 +213,13 @@ reexports = describe "an operator a module passes on" $ do
   it "is the module's own for a constructor handed on with its type" $ do
     answer <-
       chasedModule "module M (T (..)) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
-    Map.lookup (InTerms, OpName ":+") (establishedFixities answer)
+    Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 6)
 
   it "is not the module's own for a constructor its type is handed on without" $ do
     answer <-
       chasedModule "module M (T) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
-    Map.lookup (InTerms, OpName ":+") (establishedFixities answer)
+    Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
       `shouldBe` Nothing
 
   it "is not answered at all when the module it came from cannot be read" $
@@ -276,7 +276,7 @@ reexports = describe "an operator a module passes on" $ do
       chasedModule
         "module M ((<+>), (<?>)) where\nimport No.Such.Module ((<?>))\nimport Text.PrettyPrint\n"
     unsettledThrough answer (InTerms, OpName "<?>")
-      `shouldBe` [["No.Such.Module"]]
+      `shouldBe` [otherModule "No.Such.Module" []]
     unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` []
 
   it "leaves the members of a type from an unread module unsettled, but not what it hands on besides" $ do
@@ -284,28 +284,28 @@ reexports = describe "an operator a module passes on" $ do
       chasedModule
         "module M (T (..), (<+>)) where\nimport No.Such.Module\nimport Text.PrettyPrint\n"
     unsettledThrough answer (InTerms, OpName "anything")
-      `shouldBe` [["No.Such.Module"]]
+      `shouldBe` [otherModule "No.Such.Module" []]
     unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` []
-    Map.lookup (InTerms, OpName "<+>") (establishedFixities answer)
+    Map.lookup (InTerms, OpName "<+>") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 6)
 
   it "is unsettled where nothing but a splice could have declared it" $ do
     answer <-
       chasedModule
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M ((<+>)) where\n$(pure [])\n"
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "is unsettled where it may be a member of a type only a splice declares" $ do
     answer <-
       chasedModule
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M (C (..)) where\n$(pure [])\n"
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "is unsettled where a module with no export list holds a splice" $ do
     answer <-
       chasedModule
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M where\n$(pure [])\n"
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "leaves no record field of a GADT or a pattern synonym unsettled" $ do
     answer <-
@@ -448,18 +448,18 @@ includingModules = describe "a module that includes a file" $ do
 
   it "may declare anything, where it is one of the project's own" $
     withFakeProject [("src/Ops.hs", including)] $
-      \rs -> unsettledIn rs "Ops" `shouldReturn` [[]]
+      \rs -> unsettledIn rs "Ops" `shouldReturn` [ThisModule]
 
   it "may declare anything, where it comes out of a tarball" $
     withFakeArchive [("Ops.hs", including)] $
-      \rs -> unsettledIn rs "Ops" `shouldReturn` [[]]
+      \rs -> unsettledIn rs "Ops" `shouldReturn` [ThisModule]
 
   it "may declare anything, where the file is not Haskell"
     $ withFakeProject
       [ ("src/Ops.hs", "{-# LANGUAGE CPP #-}\n#include \"Body.inc\"\n"),
         ("src/Body.inc", body)
       ]
-    $ \rs -> unsettledIn rs "Ops" `shouldReturn` [[]]
+    $ \rs -> unsettledIn rs "Ops" `shouldReturn` [ThisModule]
 
   it
     "declares what it shows, where the plan rules out the branch that includes it"
@@ -482,112 +482,6 @@ includingModules = describe "a module that includes a file" $ do
     unsettledIn rs modName =
       (`unsettledThrough` (InTerms, OpName "|+|"))
         <$> askModule rs Nothing (Nothing, modName)
-
--- | Where the package cache is looked for.
---
--- @cabal@ answers this differently on each platform and has answered it two
--- ways on this one, so the rule is to look everywhere it could be and take
--- whichever place holds an index. These drive the search by moving the
--- directories it derives from, which on Unix are these two variables.
-packageCache :: Spec
-packageCache = describe "where the package cache is looked for" $ do
-  it "is the one the project's own configuration names" $
-    withSystemTempDirectory "tilia-own-cache" $ \dir -> do
-      writeUtf8File (dir </> "cabal.project") . T.pack $
-        "packages: .\nremote-repo-cache: " <> (dir </> "packages") <> "\n"
-      writeUtf8File (dir </> "thing.cabal") $
-        "cabal-version: 3.0\nname: thing\nversion: 1.0\n\nlibrary\n"
-      packageCacheRoot dir `shouldReturn` (dir </> "packages")
-
-  describe "and where it is guessed, where no configuration names it" $ do
-    it "is what CABAL_DIR says, above all else" $
-      withSystemTempDirectory "tilia-cabal-dir" $ \dir ->
-        withEnvironment [("CABAL_DIR", dir)] $
-          guessedPackageCacheRoot `shouldReturn` (dir </> "packages")
-
-    it "is the XDG cache where the index is there" $
-      withLayouts $ \xdg _ -> do
-        withIndexIn xdg
-        guessedPackageCacheRoot `shouldReturn` xdg
-
-    it "is still the old directory where the index is there instead" $
-      withLayouts $ \_ legacy -> do
-        withIndexIn legacy
-        guessedPackageCacheRoot `shouldReturn` legacy
-
-    it "is the platform's own default where there is no index anywhere" $
-      withLayouts $
-        \xdg _ -> guessedPackageCacheRoot `shouldReturn` xdg
-
--- | Fetching the sources a plan is short of.
-fetching :: Spec
-fetching = describe "fetching what a plan is short of" $ do
-  it "fetches nothing where every dependency is installed" $ do
-    installed <- installedPackages <$> readInstalledPackages
-    case installed of
-      [] -> expectationFailure "nothing installed where this runs"
-      p : _ ->
-        withFetching $ \fetchedFor ->
-          fetchedFor [fromHackage (ipName p) (ipVersion p)] `shouldReturn` []
-
-  it "fetches what is not installed" $
-    withFetching $ \fetchedFor ->
-      Data.List.sort
-        <$> fetchedFor [unavailable, fromHackage "tilia-nowhere-either" "1.0"]
-        `shouldReturn` ["tilia-nowhere-either", "tilia-nowhere-installed"]
-
-  it "fetches again what an earlier fetch did not bring in" $
-    withFetching $ \fetchedFor -> do
-      fetchedFor [unavailable] `shouldReturn` ["tilia-nowhere-installed"]
-      fetchedFor [unavailable] `shouldReturn` ["tilia-nowhere-installed"]
-  where
-    unavailable = fromHackage "tilia-nowhere-installed" "1.0"
-    fromHackage name version =
-      PlanPackage name version (RepoPackage Nothing) mempty
-
--- | Run something given a way to see which packages fetching what a plan
--- of the packages given is short of asks for, failing to bring them in,
--- with a package cache and a cache of its own.
-withFetching :: (([PlanPackage] -> IO [Text]) -> Expectation) -> Expectation
-withFetching act =
-  withSystemTempDirectory "tilia-fetching" $ \dir ->
-    withEnvironment
-      [("CABAL_DIR", dir), ("XDG_CACHE_HOME", dir </> "cache")]
-      (act (fetchedFor dir))
-  where
-    fetchedFor dir packages = do
-      asked <- newIORef []
-      let fetch p _ = modifyIORef' asked (ppName p :)
-      fetchUninstalledWith
-        fetch
-        (Do #useCache)
-        dir
-        (BuildPlan "ghc-0.0" packages)
-        noProgressReporting
-      readIORef asked
-
--- | Run something against a home and an XDG cache directory of its own,
--- handing it both of the places a cache could then be in.
-withLayouts :: (FilePath -> FilePath -> Expectation) -> Expectation
-withLayouts act =
-  withSystemTempDirectory "tilia-home" $ \home ->
-    withSystemTempDirectory "tilia-xdg" $ \cache ->
-      withEnvironment [("HOME", home), ("XDG_CACHE_HOME", cache)] $
-        bracket
-          (lookupEnv "CABAL_DIR" <* unsetEnv "CABAL_DIR")
-          (traverse_ (setEnv "CABAL_DIR"))
-          ( const
-              ( act
-                  (cache </> "cabal" </> "packages")
-                  (home </> ".cabal" </> "packages")
-              )
-          )
-
--- | Put a Hackage index where a cache directory would have one.
-withIndexIn :: FilePath -> IO ()
-withIndexIn root = do
-  createDirectoryIfMissing True (root </> hackageDir)
-  writeUtf8File (root </> hackageDir </> indexArchiveFile) ""
 
 -- | A dependency that arrived as a @source-repository-package@.
 --
@@ -795,61 +689,65 @@ givenInterfaces = describe "a resolver over the interfaces it is given" $ do
     interfaces =
       Map.fromList
         [ ( "Ops",
-            HiFile
-              { hiModule = "Ops",
-                hiExports = [Avail (HiName "Ops" InTerms (OpName "<+>"))],
-                hiFixities = [(InTerms, OpName "<+>", Fixity RightAssoc 5)]
+            Interface
+              { interfaceModule = "Ops",
+                interfaceExports =
+                  [Avail (InterfaceName "Ops" InTerms (OpName "<+>"))],
+                interfaceFixities =
+                  [(InTerms, OpName "<+>", Fixity RightAssoc 5)]
               }
           ),
           ( "Facade",
-            HiFile
-              { hiModule = "Facade",
-                hiExports = [Avail (HiName "Ops" InTerms (OpName "<+>"))],
-                hiFixities = []
+            Interface
+              { interfaceModule = "Facade",
+                interfaceExports =
+                  [Avail (InterfaceName "Ops" InTerms (OpName "<+>"))],
+                interfaceFixities = []
               }
           ),
           ( "Classes",
-            HiFile
-              { hiModule = "Classes",
-                hiExports =
+            Interface
+              { interfaceModule = "Classes",
+                interfaceExports =
                   [ AvailTC
                       (inClasses InTypes ":<:")
                       [inClasses InTypes ":<:", inClasses InTerms "inj"]
                   ],
-                hiFixities = [(InTypes, OpName ":<:", Fixity RightAssoc 4)]
+                interfaceFixities =
+                  [(InTypes, OpName ":<:", Fixity RightAssoc 4)]
               }
           ),
           ( "Methods",
-            HiFile
-              { hiModule = "Methods",
-                hiExports =
+            Interface
+              { interfaceModule = "Methods",
+                interfaceExports =
                   [AvailTC (inClasses InTypes ":<:") [inClasses InTerms "inj"]],
-                hiFixities = []
+                interfaceFixities = []
               }
           ),
           ( "Both",
-            HiFile
-              { hiModule = "Both",
-                hiExports =
+            Interface
+              { interfaceModule = "Both",
+                interfaceExports =
                   [ Avail (inBoth InTerms "+++"),
                     AvailTC (inBoth InTypes "+++") [inBoth InTypes "+++"]
                   ],
-                hiFixities =
+                interfaceFixities =
                   [ (InTerms, OpName "+++", Fixity RightAssoc 5),
                     (InTypes, OpName "+++", Fixity LeftAssoc 6)
                   ]
               }
           ),
           ( "Terms",
-            HiFile
-              { hiModule = "Terms",
-                hiExports = [Avail (inBoth InTerms "+++")],
-                hiFixities = []
+            Interface
+              { interfaceModule = "Terms",
+                interfaceExports = [Avail (inBoth InTerms "+++")],
+                interfaceFixities = []
               }
           )
         ]
-    inClasses namespace = HiName "Classes" namespace . OpName
-    inBoth namespace = HiName "Both" namespace . OpName
+    inClasses namespace = InterfaceName "Classes" namespace . OpName
+    inBoth namespace = InterfaceName "Both" namespace . OpName
 
 -- | A resolver over interfaces read off what @ghc --show-iface@ printed
 -- under GHC 9.6, as every interface of GHC 9.8 and older is read.
@@ -870,7 +768,7 @@ shownInterfaces = describe "a resolver over interfaces ghc --show-iface printed"
             )
         )
     unsettledThrough answer (InTerms, OpName "<|>") `shouldBe` []
-    Map.lookup (InTerms, OpName "<|>") (establishedFixities answer)
+    Map.lookup (InTerms, OpName "<|>") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 3)
 
   it "decides an operator of the Prelude over an import it cannot read" $ do
@@ -881,7 +779,7 @@ shownInterfaces = describe "a resolver over interfaces ghc --show-iface printed"
     lookupFixity scope InTerms Nothing (OpName "mappend")
       `shouldBe` Resolved defaultFixity ReportDefault
   where
-    shown m = shownHiFile =<< Map.lookup m printed
+    shown m = shownInterface =<< Map.lookup m printed
     printed =
       Map.fromList
         [ ( "Control.Applicative",
@@ -994,7 +892,7 @@ namedAlike = describe "a module another component names alike" $ do
         traverse
           canonicalizePath
           [dir </> file | LocalPackage dir <- fmap ppSource (bpPackages plan)]
-      Map.lookup (InTerms, OpName op) . establishedFixities
+      Map.lookup (InTerms, OpName op) . exportsFixities
         <$> askModule rs (listToMaybe importer) (Nothing, modName)
     components =
       [ ( "fake.cabal",
@@ -1287,12 +1185,12 @@ heldByThePlan = describe "a module of a package of the plan" $ do
           []
           packageReader
           plan
-      Map.lookup (InTerms, OpName "&") . establishedFixities
+      Map.lookup (InTerms, OpName "&") . exportsFixities
         <$> askModule rs Nothing (Nothing, "Data.Function")
         `shouldReturn` Just (Fixity LeftAssoc 1)
   where
     fixityIn rs file modName op =
-      Map.lookup (InTerms, OpName op) . establishedFixities
+      Map.lookup (InTerms, OpName op) . exportsFixities
         <$> askModule rs (Just file) (Nothing, modName)
     library name version exposed hidden =
       T.unlines $
@@ -1364,7 +1262,7 @@ withProject own fetched act =
     for_ fetched $ \(name, version, inside) -> do
       let held = T.unpack (name <> "-" <> version)
           tarball =
-            tarballFile (root </> packageCacheDir </> hackageDir) name version
+            tarballFile (repositoryIn root) name version
       createDirectoryIfMissing True (takeDirectory tarball)
       writeTarball tarball [(held </> path, text) | (path, text) <- inside]
     installed <- installedPlanned [name | (name, _, _) <- fetched]
@@ -1413,20 +1311,20 @@ fixitiesOf :: Resolver -> Text -> IO (Maybe Fixities)
 fixitiesOf resolver modName =
   settled <$> askModule resolver Nothing (Nothing, modName)
   where
-    settled established
-      | settlesEverything established = Just (establishedFixities established)
+    settled exports
+      | settlesEverything exports = Just (exportsFixities exports)
       | otherwise = Nothing
 
 -- | The members of each of a module's names, whatever their namespaces.
 membersIn :: Resolver -> Text -> IO (Map.Map OpName (Set.Set OpName))
 membersIn resolver modName =
-  Map.map (Set.map snd) . establishedMembers
+  Map.map (Set.map snd) . exportsMembers
     <$> askModule resolver Nothing (Nothing, modName)
 
 -- | Every name a module certainly brings in.
 certainNamesOf :: Resolver -> Text -> IO (Set.Set (Namespace, OpName))
 certainNamesOf resolver modName =
-  certainNames . establishedCertain
+  exportsCertainNames
     <$> askModule resolver Nothing (Nothing, modName)
 
 -- | A module of the kind @hsc2hs@ takes, declaring an operator nothing can
@@ -1450,13 +1348,13 @@ chased source = do
   answer <- chasedModule source
   pure $
     if null (unsettledThrough answer plus)
-      then Map.lookup plus (establishedFixities answer)
+      then Map.lookup plus (exportsFixities answer)
       else Nothing
   where
     plus = (InTerms, OpName "<+>")
 
 -- | What the chase makes of one module against that world.
-chasedModule :: Text -> IO Established
+chasedModule :: Text -> IO Exports
 chasedModule source =
   withReexports
     reach
@@ -1468,19 +1366,18 @@ chasedModule source =
         "Control.Arrow" -> bringing (Fixity RightAssoc 5)
         "Text.PrettyPrint" ->
           (bringing (Fixity LeftAssoc 6))
-            { establishedCertain =
-                Certain
-                  (Set.fromList [plus, doc])
-                  (Map.singleton (OpName "Doc") (Set.singleton plus)),
-              establishedMembers =
+            { exportsCertainNames = Set.fromList [plus, doc],
+              exportsCertainMembers =
+                Map.singleton (OpName "Doc") (Set.singleton plus),
+              exportsMembers =
                 Map.singleton (OpName "Doc") (Set.singleton plus)
             }
         "Prelude" -> mempty
         _ -> unreadable
     bringing fixity =
       mempty
-        { establishedFixities = Map.singleton plus fixity,
-          establishedCertain = Certain (Set.singleton plus) Map.empty
+        { exportsFixities = Map.singleton plus fixity,
+          exportsCertainNames = Set.singleton plus
         }
     plus = (InTerms, OpName "<+>")
     doc = (InTypes, OpName "Doc")
@@ -1519,13 +1416,6 @@ withPlan plan = do
       locals
         `shouldSatisfy` all
           (\s' -> case s' of LocalPackage path -> not (null path); _ -> False)
-
-    it "puts every package in exactly one of the three kinds" $ do
-      let kinds p =
-            length (filter id [isPreExisting p, isFetchable p, isLocal p])
-          isPreExisting p = ppSource p == PreExisting
-          isLocal p = case ppSource p of LocalPackage _ -> True; _ -> False
-      filter ((/= 1) . kinds) (bpPackages plan) `shouldBe` []
 
   describe "resolving a module that declares its own operators" $ do
     it "finds <+> in prettyprinter, with the right fixity" $
@@ -1722,7 +1612,7 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Disagree")
-        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
         unsettledThrough answer (InTerms, OpName "sort") `shouldBe` []
 
     it "reads it as cpp expands the macros it defines"
@@ -1826,7 +1716,7 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Partly")
-        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
     it "reads a branch at a time where the first ones do not parse together"
       $ withFakeProject
@@ -1849,7 +1739,7 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Apart")
-        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [[]]
+        unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
     it "keeps the fixity of a name only one configuration exports"
       $ withFakeProject
@@ -1903,7 +1793,7 @@ withPlan plan = do
   describe "what a package module brings in" $
     it "names what it hands on" $ do
       answer <- askModule resolver Nothing (Nothing, "Prettyprinter")
-      certainNames (establishedCertain answer)
+      exportsCertainNames answer
         `shouldSatisfy` Set.member (InTerms, OpName "<+>")
 
   describe "the members of each of a module's names" $ do
@@ -2067,11 +1957,11 @@ withPlan plan = do
       withFakeProject [("src/Opaque.hs", opaqueSource)] $
         \rs -> do
           answer <- askModule rs Nothing (Nothing, "Opaque")
-          establishedUnsettled answer
+          exportsUnknownFixities answer
             `shouldBe` Map.singleton
-              ["No.Such.Module"]
+              (otherModule "No.Such.Module" [])
               (Set.singleton (InTerms, OpName "<+>"))
-          establishedUntold answer `shouldBe` Set.empty
+          exportsUnknownNames answer `shouldBe` Set.empty
 
     it
       "is nothing for a module that hands on a whole module it can read, whatever else it imports"
@@ -2103,7 +1993,8 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Facade")
-        establishedUntold answer `shouldBe` Set.singleton ["No.Such.Module"]
+        exportsUnknownNames answer
+          `shouldBe` Set.singleton (otherModule "No.Such.Module" [])
 
     it "is the type and its members, when a type it hands on is beyond us"
       $ withFakeProject
@@ -2114,9 +2005,9 @@ withPlan plan = do
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Facade")
         unsettledThrough answer (InTypes, OpName "T")
-          `shouldBe` [["No.Such.Module"]]
+          `shouldBe` [otherModule "No.Such.Module" []]
         unsettledThrough answer (InTerms, OpName ":|")
-          `shouldBe` [["No.Such.Module"]]
+          `shouldBe` [otherModule "No.Such.Module" []]
 
     it "comes back from two modules that hand each other on"
       $ withFakeProject
@@ -2146,9 +2037,9 @@ withPlan plan = do
         ]
       $ \rs -> do
         answer <- askModule rs Nothing (Nothing, "Both")
-        establishedUnsettled answer
+        exportsUnknownFixities answer
           `shouldBe` Map.singleton
-            ["No.Such.Module"]
+            (otherModule "No.Such.Module" [])
             (Set.fromList [(InTerms, OpName "<+>"), (InTerms, OpName "<?>")])
 
     it "settles an operator no unread module in scope could have declared" $
@@ -2166,14 +2057,14 @@ withPlan plan = do
           scope <- scopeFor rs Nothing (Is #implicitPrelude) (pure (pmModule m))
           lookupFixity scope InTerms Nothing (OpName "<+>")
             `shouldBe` Unresolved
-              (ModuleChain ("Opaque" :| ["No.Such.Module"]) :| [])
+              (NonEmptyModuleChain ("Opaque" :| ["No.Such.Module"]) :| [])
 
     it "names the module that stopped it rather than the import above it" $
       withFakeProject [("src/Opaque.hs", opaqueSource)] $
         \rs ->
-          Map.keys . establishedUnsettled
+          Map.keys . exportsUnknownFixities
             <$> askModule rs Nothing (Nothing, "Opaque")
-            `shouldReturn` [["No.Such.Module"]]
+            `shouldReturn` [otherModule "No.Such.Module" []]
 
     it "follows the reasons down more than one module"
       $ withFakeProject
@@ -2181,9 +2072,9 @@ withPlan plan = do
           ("src/Middle.hs", "module Middle ((<+>)) where\nimport No.Such.Module\n")
         ]
       $ \rs ->
-        Map.keys . establishedUnsettled
+        Map.keys . exportsUnknownFixities
           <$> askModule rs Nothing (Nothing, "Near")
-          `shouldReturn` [["Middle", "No.Such.Module"]]
+          `shouldReturn` [otherModule "Middle" ["No.Such.Module"]]
 
     it "has nothing to say about a module that could be read" $
       withFakeProject [("src/Opaque.hs", opaqueSource)] $
@@ -2462,7 +2353,7 @@ withPlan plan = do
                 "module C (w) where\nimport Core\nimport Tree (Tree)\nw = Leaf `Node` Leaf `Node` Leaf\n"
         scope <- scopeFor rs Nothing (Is #implicitPrelude) (pure (pmModule m))
         lookupFixity scope InTerms Nothing (OpName "Node")
-          `shouldBe` Unresolved (ModuleChain ("Core" :| ["A"]) :| [])
+          `shouldBe` Unresolved (NonEmptyModuleChain ("Core" :| ["A"]) :| [])
 
     it "brings in no operator with a type exported without its members"
       $ withFakeProject
@@ -2625,7 +2516,7 @@ needs resolve modName assertion =
 endToEnd ::
   Resolver ->
   Text ->
-  (Scope -> Expectation) ->
+  (FixityScope -> Expectation) ->
   Expectation
 endToEnd resolver source assertion =
   scopeFor
@@ -2761,7 +2652,7 @@ withFakeArchive sources act =
   withSystemTempDirectory "tilia-archive" $ \dir -> do
     let held = T.unpack (name <> "-" <> version)
         tarball =
-          tarballFile (dir </> packageCacheDir </> hackageDir) name version
+          tarballFile (repositoryIn dir) name version
     createDirectoryIfMissing True (takeDirectory tarball)
     writeTarball tarball $
       (held </> T.unpack name <> ".cabal", cabal)
@@ -2798,3 +2689,14 @@ writeTarball path entries =
       Left why -> error why
       Right tarPath ->
         pure (Tar.fileEntry tarPath (BL.fromStrict (T.encodeUtf8 text)))
+
+-- | Every package the compiler can see as a package of a plan, but for
+-- those named.
+installedPlanned :: [Text] -> IO [PlanPackage]
+installedPlanned others = do
+  installed <- installedPackages <$> readInstalledPackages
+  pure
+    [ PlanPackage (ipName i) (ipVersion i) PreExisting mempty
+    | i <- installed,
+      ipName i `notElem` others
+    ]

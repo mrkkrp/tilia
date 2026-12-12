@@ -20,7 +20,7 @@ import Tilia.Equivalence (syntaxDifference)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Render (RenderConfig (..), defaultRenderConfig)
 import Tilia.Settings (CommaStyle (..), Settings)
-import Tilia.TestUtils (defaultParserConfig, parses, withEachSettings)
+import Tilia.TestUtils (ghc2021Defaults, parses, withEachSettings)
 import Tilia.Utils (tshow)
 
 spec :: Spec
@@ -116,7 +116,7 @@ format settings source = case result of
   where
     result =
       formatWithCpp
-        defaultParserConfig
+        ghc2021Defaults
         defaultRenderConfig{rcSettings = settings}
         "M.hs"
         source
@@ -143,9 +143,9 @@ formatted settings m k = case format settings (sourceOf m) of
 difference :: Text -> Text -> Maybe Text
 difference before after = do
   b <-
-    either (const Nothing) Just (parseModule defaultParserConfig "M.hs" before)
+    either (const Nothing) Just (parseModule ghc2021Defaults "M.hs" before)
   a <-
-    either (const Nothing) Just (parseModule defaultParserConfig "M.hs" after)
+    either (const Nothing) Just (parseModule ghc2021Defaults "M.hs" after)
   syntaxDifference (pmModule b) (pmModule a)
 
 diffed :: Text -> Text -> Text

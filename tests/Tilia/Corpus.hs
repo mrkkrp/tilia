@@ -47,7 +47,6 @@ import System.Directory
     getXdgDirectory,
     removePathForcibly,
     renameDirectory,
-    renameFile,
   )
 import System.Environment (lookupEnv)
 import System.FilePath (splitDirectories, takeDirectory, (</>))
@@ -62,7 +61,7 @@ import Tilia.Cabal.Target
   )
 import Tilia.Pragma (Defaults)
 import Tilia.TestUtils (haskellFilesIn)
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback, writeByRename)
 
 ----------------------------------------------------------------------------
 -- Corpora
@@ -72,10 +71,9 @@ data Reference
   = -- | It does not, so only the properties that hold of any input can be
     -- checked.
     NoReference
-  | -- | It does, in a file whose name is the input's with the given mark
-    -- put before the extension, for 'alternativeSettings' as well, in that
-    -- file unless they give something else, which is in a file with a
-    -- prime after the mark.
+  | -- | It does, in a file named after the input with the mark before the
+    -- extension, and in one with a prime after the mark where
+    -- 'alternativeSettings' give something else.
     ReferenceMarked String
   deriving (Eq, Show)
 
@@ -102,8 +100,8 @@ data Lists = Lists
   { -- | Examples GHC's own parser cannot read, run all the same to check
     -- that it still cannot.
     expectUnreadable :: [FilePath],
-    -- | Examples the formatter is supposed to refuse, each with the exit
-    -- code it refuses with.
+    -- | Examples the formatter is supposed to decline, each with the exit
+    -- code it declines with.
     expectDeclined :: [(FilePath, Int)]
   }
 
@@ -189,7 +187,7 @@ ghcTestSuite =
       corpusInPackages = False
     }
 
--- | GHC test suite files the formatter is right to refuse.
+-- | GHC test suite files the formatter is right to decline.
 ghcDeclined :: [(FilePath, Int)]
 ghcDeclined =
   [ ("driver" </> "T17786.hs", 14),
@@ -216,6 +214,7 @@ hackagePackages =
       corpusInPackages = True
     }
 
+-- | The releases the Hackage corpus takes in, by name and version.
 hackageReleases :: [String]
 hackageReleases =
   [ "Agda-2.8.0",
@@ -733,7 +732,13 @@ obtain corpus = case corpusSource corpus of
 -- Fetching happens once and unpacking happens once, and either step already
 -- done is skipped.
 fetch ::
-  (Url 'Https, Option 'Https) -> FilePath -> FilePath -> IO (Either Text ())
+  -- | Where the archive is fetched from.
+  (Url 'Https, Option 'Https) ->
+  -- | Where the archive is kept.
+  FilePath ->
+  -- | Where its contents go.
+  FilePath ->
+  IO (Either Text ())
 fetch url archive unpacked =
   doesDirectoryExist unpacked >>= \case
     True -> pure (Right ())
@@ -756,9 +761,6 @@ corpusCache =
     Just dir -> pure dir
     Nothing -> (</> "corpus") <$> getXdgDirectory XdgCache "tilia"
 
-----------------------------------------------------------------------------
--- Fetching
-
 -- | Fetch an archive.
 --
 -- Written to a temporary name and moved into place. Anything that leaves a
@@ -767,17 +769,20 @@ corpusCache =
 --
 -- 'Left' says why the fetch failed. Only the fetch is caught: a file that
 -- cannot be written is a fault worth hearing about.
-download :: (Url 'Https, Option 'Https) -> FilePath -> IO (Either Text ())
+download ::
+  -- | Where the archive is fetched from.
+  (Url 'Https, Option 'Https) ->
+  -- | Where it is written.
+  FilePath ->
+  IO (Either Text ())
 download (url, query) dest =
   try get >>= \case
     Left (e :: HttpException) -> pure (Left (explain e))
     Right bytes
       | not (gzipped bytes) -> pure (Left "the answer was not an archive")
-      | otherwise -> do
-          BL.writeFile partial bytes
-          Right <$> renameFile partial dest
+      | otherwise ->
+          Right () <$ writeByRename dest (`BL.hPut` bytes) (const (pure True))
   where
-    partial = dest <> ".part"
     -- The two bytes every gzip stream opens with.
     gzipped = (== [0x1f, 0x8b]) . BL.unpack . BL.take 2
     get =
@@ -792,10 +797,15 @@ download (url, query) dest =
 
 -- | Unpack the Haskell files of an archive, dropping its top-level
 -- directory.
-unpackTo :: FilePath -> FilePath -> IO (Either Text ())
+unpackTo ::
+  -- | The archive.
+  FilePath ->
+  -- | Where its contents go.
+  FilePath ->
+  IO (Either Text ())
 unpackTo archive dest = do
   removePathForcibly staging
-  outcome <- quietly (Left "could not unpack") $ do
+  outcome <- withFallback (Left "could not unpack") $ do
     bytes <- BL.readFile archive
     Tar.foldEntries
       write
@@ -828,9 +838,6 @@ unpackTo archive dest = do
       (_ : rest@(_ : _)) | all safe rest -> Just (foldr1 (</>) rest)
       _ -> Nothing
     safe part = part /= ".." && not ("/" `isPrefixOf` part)
-
-----------------------------------------------------------------------------
--- Enumerating
 
 -- | Every example in these directories of an unpacked corpus, named from
 -- its root, in a settled order.

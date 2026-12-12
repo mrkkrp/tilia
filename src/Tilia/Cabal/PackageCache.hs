@@ -4,11 +4,11 @@
 -- | The package cache, where @cabal@ keeps a directory per repository with
 -- the repository's index and the tarballs of the releases it downloads.
 module Tilia.Cabal.PackageCache
-  ( packageCacheRoot,
-    guessedPackageCacheRoot,
-    packageCacheDir,
-    hackageDir,
+  ( hackageRepository,
+    guessedHackageRepository,
+    repositoryIn,
     indexArchiveFile,
+    indexTableFile,
     tarballFile,
   )
 where
@@ -36,17 +36,17 @@ import System.FilePath ((</>))
 import System.Info qualified
 
 import Tilia.Cabal.Project (projectConfigFiles)
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback)
 
--- | Where @cabal@ keeps the package sources it downloads for the project in
--- the directory given, one directory per repository it downloads from: where
--- the project's configuration or the user's names, or else where it keeps
--- them by default.
-packageCacheRoot :: FilePath -> IO FilePath
-packageCacheRoot projectDir = do
+-- | Where @cabal@ keeps Hackage's index and the tarballs it downloads from
+-- it for the project in the directory given: in the package cache the
+-- project's configuration or the user's names, or else where it keeps it by
+-- default.
+hackageRepository :: FilePath -> IO FilePath
+hackageRepository projectDir = do
   project <- concat . rights . fmap snd <$> projectConfigFiles projectDir
   user <- userConfiguration
-  maybe guessedPackageCacheRoot pure . listToMaybe $
+  maybe guessedHackageRepository (pure . (</> hackageDir)) . listToMaybe $
     [ T.unpack (T.strip (T.decodeUtf8Lenient value))
     | Field (Name _ "remote-repo-cache") [FieldLine _ value] <- project <> user
     ]
@@ -54,10 +54,10 @@ packageCacheRoot projectDir = do
 -- | The fields of the user's configuration of @cabal@, none where it has
 -- none or it does not parse.
 userConfiguration :: IO [Field Position]
-userConfiguration = quietly [] $ do
+userConfiguration = withFallback [] $ do
   given <- lookupEnv "CABAL_CONFIG"
   cabalDir <- lookupEnv "CABAL_DIR"
-  xdg <- quietly Nothing (Just <$> getXdgDirectory XdgConfig "cabal")
+  xdg <- withFallback Nothing (Just <$> getXdgDirectory XdgConfig "cabal")
   appData <- getAppUserDataDirectory "cabal"
   let places = case (given, cabalDir) of
         (Just file, _) -> [file]
@@ -67,27 +67,26 @@ userConfiguration = quietly [] $ do
     [] -> pure []
     file : _ -> fromRight [] . readFields <$> BS.readFile file
 
--- | Where @cabal@ probably keeps its downloaded packages.
-guessedPackageCacheRoot :: IO FilePath
-guessedPackageCacheRoot =
+-- | Where @cabal@ probably keeps Hackage's repository.
+guessedHackageRepository :: IO FilePath
+guessedHackageRepository =
   lookupEnv "CABAL_DIR" >>= \case
-    Just dir -> pure (dir </> packageCacheDir)
+    Just dir -> pure (repositoryIn dir)
     Nothing -> do
-      places <- cabalDirs
+      places <- possibleRepositories
       found <- filterM holdsAnIndex (toList places)
       pure (fromMaybe (NE.head places) (listToMaybe found))
   where
-    holdsAnIndex dir =
-      quietly False $
-        doesFileExist (dir </> hackageDir </> indexArchiveFile)
+    holdsAnIndex repo =
+      withFallback False (doesFileExist (repo </> indexArchiveFile))
 
--- | Every directory @cabal@ could be keeping a package cache in, the
+-- | Every directory @cabal@ could be keeping Hackage's repository in, the
 -- platform's own default first.
-cabalDirs :: IO (NonEmpty FilePath)
-cabalDirs = do
+possibleRepositories :: IO (NonEmpty FilePath)
+possibleRepositories = do
   appData <- getAppUserDataDirectory "cabal"
-  xdg <- quietly Nothing (Just <$> getXdgDirectory XdgCache "cabal")
-  pure . fmap (</> packageCacheDir) $ case xdg of
+  xdg <- withFallback Nothing (Just <$> getXdgDirectory XdgCache "cabal")
+  pure . fmap repositoryIn $ case xdg of
     Just dir | not onWindows -> dir :| [appData]
     Just dir -> appData :| [dir]
     Nothing -> appData :| []
@@ -95,6 +94,10 @@ cabalDirs = do
 -- | Whether this is a Windows build, for the places that differ there.
 onWindows :: Bool
 onWindows = System.Info.os == "mingw32"
+
+-- | Hackage's repository in a directory of @cabal@'s, such as @CABAL_DIR@.
+repositoryIn :: FilePath -> FilePath
+repositoryIn dir = dir </> packageCacheDir </> hackageDir
 
 -- | The directory of the package cache in a directory of @cabal@'s, such as
 -- @CABAL_DIR@.
@@ -109,6 +112,11 @@ hackageDir = "hackage.haskell.org"
 -- | The archive of the index in a repository's directory.
 indexArchiveFile :: FilePath
 indexArchiveFile = "01-index.tar"
+
+-- | The table of the entries of the index's archive, which hackage-security
+-- keeps beside it.
+indexTableFile :: FilePath
+indexTableFile = indexArchiveFile <> ".idx"
 
 -- | Where a release's tarball is in a repository's directory.
 tarballFile ::

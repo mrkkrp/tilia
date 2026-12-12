@@ -24,7 +24,7 @@ import Data.Text qualified as T
 import Data.Text.IO qualified as T
 import System.IO (hFlush, hIsTerminalDevice, stderr)
 
-import Tilia.Terminal (indent, lineWidth, marker)
+import Tilia.Terminal (indent, marker, outputWidth)
 import Tilia.Terminal.Palette
   ( Color (..),
     Coloration,
@@ -195,7 +195,7 @@ progressLine ::
   Text
 progressLine coloration frame Progress{..} =
   foldMap (\(color, t) -> maybe t (\c -> paint coloration c t) color) pieces
-    <> fitted (lineWidth - sum (fmap (T.length . snd) pieces)) progressLast
+    <> fitted (outputWidth - sum (fmap (T.length . snd) pieces)) progressLast
   where
     pieces =
       [ (Nothing, indent 1 <> "["),

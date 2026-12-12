@@ -1626,7 +1626,7 @@ formatted       934950fa3a2b  cryptonite-0.30/Crypto/Cipher/Blowfish/Primitive.h
 formatted       1bf95c7957cf  cryptonite-0.30/Crypto/Cipher/CAST5.hs
 formatted       ecdcf2fed85c  cryptonite-0.30/Crypto/Cipher/CAST5/Primitive.hs
 formatted       c818f5ccfd4a  cryptonite-0.30/Crypto/Cipher/Camellia.hs
-formatted       bc6e3ed6c79a  cryptonite-0.30/Crypto/Cipher/Camellia/Primitive.hs
+formatted       6a58c910af15  cryptonite-0.30/Crypto/Cipher/Camellia/Primitive.hs
 formatted       bb8978f969c7  cryptonite-0.30/Crypto/Cipher/ChaCha.hs
 formatted       0fd9151f3564  cryptonite-0.30/Crypto/Cipher/ChaChaPoly1305.hs
 formatted       38aad5361d3b  cryptonite-0.30/Crypto/Cipher/DES.hs
@@ -4403,7 +4403,7 @@ formatted       1be0856e3dfc  shake-0.19.9/src/Test/Util.hs
 formatted       6649fd7b7e4a  shake-0.19.9/src/Test/Verbosity.hs
 formatted       f062d6f30f44  shake-0.19.9/src/Test/Version.hs
 formatted       e865ae48f11b  singletons-3.0.4/Setup.hs
-partly-checked  962c7fb47600  singletons-3.0.4/src/Data/Singletons.hs
+partly-checked  9a662c14f2ce  singletons-3.0.4/src/Data/Singletons.hs
 formatted       1f43c1784c08  singletons-3.0.4/src/Data/Singletons/Decide.hs
 formatted       0e190cc5ffa2  singletons-3.0.4/src/Data/Singletons/ShowSing.hs
 formatted       4413e3203cbd  singletons-3.0.4/src/Data/Singletons/Sigma.hs

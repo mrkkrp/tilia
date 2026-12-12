@@ -6,7 +6,7 @@
 
 -- | The fixity machinery, run over every dependency this project has.
 --
--- "Tilia.Fixity.PlanSpec" checks the pipeline on a handful of modules
+-- "Tilia.Fixity.ResolverSpec" checks the pipeline on a handful of modules
 -- picked for what each one exercises. This checks it on all of them. Every
 -- module of every package in this project's build plan is read out of the
 -- package's source tarball and compared against what the compiler recorded
@@ -19,6 +19,8 @@ import Data.ByteString qualified as BS
 import Data.Choice (pattern Is)
 import Data.Foldable (for_)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe)
+import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -26,21 +28,27 @@ import Data.Text.Encoding qualified as T
 import GHC.Hs (HsModule)
 import GHC.Hs.Extension (GhcPs)
 import System.Directory (canonicalizePath, doesFileExist)
+import System.FilePath (takeDirectory)
 import Test.Hspec
 
 import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Plan
 import Tilia.Cpp (blankCpp)
 import Tilia.Fixity
-import Tilia.Fixity.Interface (Interface (..), readInterface)
-import Tilia.Fixity.PackageDb
-import Tilia.Fixity.Plan
-import Tilia.Gathered (gathered)
+import Tilia.Fixity.Interface (readInterface)
+import Tilia.Fixity.Interface.Summary
+  ( InterfaceSummary (..),
+    summarizeInterface,
+  )
+import Tilia.Fixity.Resolver
+import Tilia.Fixity.Scope
+import Tilia.Fixity.Source
+import Tilia.PackageDb
 import Tilia.Parser
-import Tilia.TestUtils (defaultParserConfig, haskellFilesIn, routedResolver)
+import Tilia.Parser.AstNodes (collectAstNodes)
+import Tilia.TestUtils (ghc2021Defaults, haskellFilesIn, routedResolver)
 import Tilia.WithProjectPlan
   ( Dependency (..),
-    compilerShipped,
     dependenciesOf,
     testsFor,
     withProjectPlan,
@@ -61,7 +69,7 @@ withPlan plan = do
   let isShippedModule m = Map.member m bootFixities
   dependencies <- runIO (dependenciesOf (not . isShippedModule) plan installed)
   preloaded <- runIO (dependenciesOf isShippedModule plan installed)
-  shippedPackages <- runIO compilerShipped
+  let shippedPackages = shippedIn installed
   let modules = concatMap depModules dependencies
       readFromSourcePackages =
         Set.fromList (fmap depPackage dependencies)
@@ -170,7 +178,7 @@ withPlan plan = do
 -- says the answer has not moved underneath the table.
 contradicts :: (Text, FilePath) -> IO [String]
 contradicts (modName, interfaceFile) =
-  readInterface modName interfaceFile >>= \case
+  (summarizeInterface modName =<<) <$> readInterface interfaceFile >>= \case
     Nothing -> pure []
     Just interface ->
       pure
@@ -182,7 +190,7 @@ contradicts (modName, interfaceFile) =
             <> " per the compiler, "
             <> show ours
             <> " in the table"
-        | (op, declared) <- Map.toList (interfaceDeclares interface),
+        | (op, declared) <- Map.toList (summaryDeclares interface),
           Just ours <- [Map.lookup op table],
           ours /= declared
         ]
@@ -198,7 +206,7 @@ undeclared ::
   (Text, FilePath) ->
   IO [String]
 undeclared fromSource (modName, interfaceFile) =
-  readInterface modName interfaceFile >>= \case
+  (summarizeInterface modName =<<) <$> readInterface interfaceFile >>= \case
     Nothing -> pure []
     Just interface ->
       fromSource modName >>= \case
@@ -213,7 +221,7 @@ undeclared fromSource (modName, interfaceFile) =
                 <> " per the compiler, "
                 <> show (Map.lookup op fixities)
                 <> " from source"
-            | (op, declared) <- Map.toList (interfaceDeclares interface),
+            | (op, declared) <- Map.toList (summaryDeclares interface),
               writable declared,
               Map.lookup op fixities /= Just declared
             ]
@@ -277,7 +285,7 @@ ownModules = do
       source <- T.decodeUtf8Lenient <$> BS.readFile path
       pure
         ( path,
-          case parseModule defaultParserConfig path (blankCpp source) of
+          case parseModule ghc2021Defaults path (blankCpp source) of
             Left _ -> Nothing
             Right pm -> Just (pmModule pm)
         )
@@ -287,8 +295,8 @@ fixitiesThrough :: Resolver -> Text -> IO (Maybe Fixities)
 fixitiesThrough resolver modName =
   settled <$> askModule resolver Nothing (Nothing, modName)
   where
-    settled established
-      | settlesEverything established = Just (establishedFixities established)
+    settled exports
+      | settlesEverything exports = Just (exportsFixities exports)
       | otherwise = Nothing
 
 -- | Every module this project's own source imports, with each file
@@ -322,5 +330,23 @@ unsettledIn resolver (path, hsModule) = do
         <> " "
         <> show why
     | ((qualifier, op), why) <-
-        unknownOperators scope (pure (gathered hsModule))
+        unknownOperators scope (pure (collectAstNodes hsModule))
     ]
+
+-- | The packages that came with the compiler rather than from a release of
+-- their own, by the directory they are installed beside @ghc@ in.
+shippedIn :: Installed -> Set Text
+shippedIn installed = case compilerDir of
+  Nothing -> Set.empty
+  Just dir ->
+    Set.fromList
+      [ipName p | p <- installedPackages installed, beside p == Just dir]
+  where
+    beside p = takeDirectory <$> listToMaybe (ipImportDirs p)
+    compilerDir =
+      listToMaybe
+        [ dir
+        | p <- installedPackages installed,
+          ipName p == "ghc",
+          Just dir <- [beside p]
+        ]

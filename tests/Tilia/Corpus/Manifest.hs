@@ -45,9 +45,9 @@ data Outcome
     Formatted
   | -- | Nothing was found wrong with it, and one of the things worth asking
     -- went unasked because it could not be afforded. See
-    -- 'Tilia.TestConfig.configurationsToCheck'.
+    -- 'Tilia.Corpus.Session.configurationsToCheck'.
     PartlyChecked
-  | -- | The input is Haskell, and the formatter refuses to rewrite it.
+  | -- | The input is Haskell, and the formatter declines to rewrite it.
     Declined
   | -- | GHC's own parser could not read it. Common in a corpus of real
     -- releases, which carry files that are Haskell templates, files written
@@ -79,7 +79,7 @@ outcomeNamed name =
 
 -- | What one example did, and what it produced.
 data Entry = Entry
-  { -- | Expected outcome
+  { -- | The outcome it is recorded with.
     entryOutcome :: Outcome,
     -- | A digest of what the formatter wrote, or 'noDigest' where it wrote
     -- nothing.
@@ -95,6 +95,7 @@ digestOf = T.take 12 . T.decodeUtf8 . B16.encode . SHA256.hash . T.encodeUtf8
 noDigest :: Text
 noDigest = "-"
 
+-- | What each example of a corpus did, by its name.
 type Manifest = Map FilePath Entry
 
 -- | Read a manifest.
@@ -119,7 +120,12 @@ readManifest path =
 
 -- | Write a manifest, sorted by name so that a regeneration diff shows what
 -- changed rather than what moved.
-writeManifest :: FilePath -> Manifest -> IO ()
+writeManifest ::
+  -- | Where the manifest goes.
+  FilePath ->
+  -- | The manifest.
+  Manifest ->
+  IO ()
 writeManifest path manifest = do
   createDirectoryIfMissing True (takeDirectory path)
   writeUtf8File path $
@@ -178,7 +184,12 @@ readReport path =
     ruled line = not (T.null line) && T.all (== '=') line
 
 -- | Write the reasons beside the record.
-writeReport :: FilePath -> [(FilePath, Outcome, Text)] -> IO ()
+writeReport ::
+  -- | Where the report goes.
+  FilePath ->
+  -- | Each example, with its outcome and the reason for it.
+  [(FilePath, Outcome, Text)] ->
+  IO ()
 writeReport path entries = do
   createDirectoryIfMissing True (takeDirectory path)
   writeUtf8File path $

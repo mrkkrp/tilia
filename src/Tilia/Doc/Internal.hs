@@ -10,6 +10,7 @@ module Tilia.Doc.Internal
     Layout (..),
     SeparatorSide (..),
     BracketSide (..),
+    Clash (..),
     DeclDelimiterStyle (..),
     CommentPlacement (..),
     Spill (..),
@@ -36,12 +37,19 @@ import Data.List (unsnoc)
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
+import GHC.Parser.CharClass (is_symbol)
 
-import Tilia.Comments (continuesHaddock, holdsOff, isDivider, opensHaddock)
+import Tilia.Comments
+  ( continuesHaddock,
+    isDivider,
+    opensHaddock,
+    opensLineHaddock,
+    triggered,
+  )
+import Tilia.Cpp.Expansion (endsInBackslash)
 import Tilia.Settings (Settings (..), indentationColumns)
-import Tilia.Source.Lines (endsInBackslash)
+import Tilia.Source.Lines (commentDepthAfter, opensLineComment)
 import Tilia.Span (Span)
-import Tilia.Utils (commentsOnly, opensLineComment)
 
 ----------------------------------------------------------------------------
 -- Documents
@@ -57,6 +65,9 @@ data Doc
     DText !Text
   | -- | A space. Repeats collapse, and one at the end of a line is dropped.
     DSpace
+  | -- | A space only where the texts printed either side of it would lex as
+    -- one, as the clash says, and nothing otherwise.
+    DSpaceGuardAgainst !Clash
   | -- | A space when the enclosing group is flat, a line break when it is
     -- broken.
     DBreak
@@ -183,6 +194,26 @@ data BracketSide
     OpeningBracket
   | -- | The one that closes it.
     ClosingBracket
+  deriving (Eq, Show)
+
+-- | Two texts printed next to each other that would lex as one, which a
+-- 'DSpaceGuardAgainst' between them keeps apart.
+data Clash
+  = -- | A text ending in @(@ and one beginning with @#@, which read as the
+    -- opening of an unboxed tuple.
+    UnboxedOpening
+  | -- | The operator @#@ and a text beginning with @)@, which read as the
+    -- closing of an unboxed tuple.
+    UnboxedClosing
+  | -- | A text ending in a symbol and one beginning with a symbol, which
+    -- read as one operator; a comment between them is held off both.
+    OneOperator
+  | -- | A ticked bracket's @[@ or @(@ and a text beginning with a tick,
+    -- which read as a character literal.
+    CharacterLiteral
+  | -- | A tick and a text whose second character is a tick, which read as
+    -- a character literal; a comment between them is held off both.
+    Tick
   deriving (Eq, Show)
 
 -- | What a boundary between two declarations does.
@@ -423,6 +454,9 @@ data Out = Out
     -- | What the line being built ends with, so far as what is written
     -- next depends on it.
     outEnding :: !Ending,
+    -- | What the line being built ends with, so far as a space asked for
+    -- next depends on it.
+    outEdge :: !Edge,
     -- | The base of each referent written so far, by its region: its
     -- indentation without the steps entered on the line it begins on,
     -- which steps from it count from.
@@ -470,7 +504,7 @@ data Line = Line
     -- | Whether a Haddock written as @--@ lines runs to its end, so that
     -- the lexer reads a line under it that 'continuesHaddock' as more of it.
     lineHaddock :: !Bool,
-    -- | Whether a comment that 'holdsOffHaddock' ends it, other than a
+    -- | Whether a comment that 'plainLineComment' ends it, other than a
     -- remark held back for its end.
     lineComment :: !Bool
   }
@@ -495,6 +529,7 @@ lineText l
   | T.null (lineBody l) = ""
   | otherwise = T.replicate (lineIndent l) " " <> lineBody l
 
+-- | Output with nothing in it.
 emptyOut :: Out
 emptyOut =
   Out
@@ -506,6 +541,7 @@ emptyOut =
       outRemark = Nothing,
       outCrowded = [],
       outEnding = Written,
+      outEdge = Bare,
       outReferents = HashMap.empty,
       outUnwritten = [],
       outVacant = [],
@@ -582,8 +618,10 @@ go env = \case
         placed
           . putText (envIndent env) t
           . noting (envNote env)
-          . heldOffComment t
+          . apartFromComment t
   DSpace -> putSpace
+  DSpaceGuardAgainst clash -> \out ->
+    out{outEdge = guarding clash (outEdge out)}
   DBreak -> case envLayout env of
     Broken -> endLine
     _ -> putSpace
@@ -646,8 +684,9 @@ go env = \case
           d
           aliased
   DAligned n d -> \out ->
-    let column = columnAt env out + n
-     in go env{envIndent = column, envBase = column, envWithin = -1} d out
+    let spaced = if spacedFirst env out d then putSpace out else out
+        column = columnAt env spaced + n
+     in go env{envIndent = column, envBase = column, envWithin = -1} d spaced
   DCppMarginNote d -> \out ->
     go env{envNote = not (hasContent out)} d out
   DGroup l d -> \out ->
@@ -655,11 +694,13 @@ go env = \case
           Frangible
             | not (envHeldFlat env),
               not (envHolding env),
-              fracturesFrom
-                (settingsColumnLimit (envSettings env))
-                out
-                (envIndent env)
-                d ->
+              isJust
+                ( fracture
+                    (settingsColumnLimit (envSettings env))
+                    (columnAt env out)
+                    (outEdge out)
+                    d
+                ) ->
                 Broken
           _ | l /= Broken, opensUp d -> Broken
           _ -> l
@@ -685,9 +726,9 @@ go env = \case
           . putSpace
           . crowding True
           . endedByComment c d
-          . heldOffHaddock c d
+          . apartFromHaddock c d
       HeldBack spill -> \out ->
-        let begun = heldOffHaddock c d out
+        let begun = apartFromHaddock c d out
             held =
               foldl
                 ( \o (s, t) ->
@@ -705,7 +746,8 @@ go env = \case
               | outEnding out == Opened && null (outHeldBack out) = putSpace out
               | gap = emptyLine (endLine out)
               | otherwise = endLine out
-         in endLine (go env d (endedByComment c d (heldOffHaddock c d begun)))
+         in endLine
+              (go env d (endedByComment c d (apartFromHaddock c d begun)))
   DCppChoice cs branches fallback -> \out ->
     let afterElse = foldMap conditionalElse (listToMaybe cs)
         afterEndif = foldMap conditionalEndif (listToMaybe cs)
@@ -753,7 +795,7 @@ go env = \case
 -- | Leave an empty line where a comment is about to begin a line right
 -- under the end of a Haddock written as @--@ lines, which the lexer would
 -- read it as more of.
-heldOffHaddock ::
+apartFromHaddock ::
   -- | Where the comment was written.
   Span ->
   -- | The comment.
@@ -761,7 +803,7 @@ heldOffHaddock ::
   -- | The output so far.
   Out ->
   Out
-heldOffHaddock c d out
+apartFromHaddock c d out
   | not (hasContent out),
     outComment out /= Just c,
     l : _ <- outLines out,
@@ -770,7 +812,7 @@ heldOffHaddock c d out
       completing TrimWhitespace out
   | otherwise = out
 
--- | Note that a comment that 'holdsOffHaddock' ends the line being built,
+-- | Note that a comment that 'plainLineComment' ends the line being built,
 -- where nothing but an opener is on it yet.
 endedByComment ::
   -- | Where the comment was written.
@@ -783,25 +825,25 @@ endedByComment ::
 endedByComment c d out
   | not (hasContent out) || outEnding out == Opened,
     outComment out /= Just c,
-    maybe False holdsOffHaddock (firstText d) =
+    maybe False plainLineComment (firstText d) =
       out{outLine = (outLine out){lineComment = True}}
   | otherwise = out
 
 -- | Does this text begin a comment written as @--@ lines, other than a
--- divider or a Haddock, which a Haddock under it is held off?
-holdsOffHaddock :: Text -> Bool
-holdsOffHaddock t =
+-- divider or a Haddock, which a Haddock under it is kept apart from?
+plainLineComment :: Text -> Bool
+plainLineComment t =
   "--" `T.isPrefixOf` t && not (isDivider t) && not (opensHaddock t)
 
 -- | Leave an empty line where a Haddock is about to begin a line right
 -- under one that a comment ends.
-heldOffComment ::
+apartFromComment ::
   -- | The text about to be written.
   Text ->
   -- | The output so far.
   Out ->
   Out
-heldOffComment t out
+apartFromComment t out
   | not (hasContent out),
     l : _ <- outLines out,
     lineComment l,
@@ -881,24 +923,6 @@ columnAt env out
 current :: Out -> Int
 current out = if started out then outBegun out else -1
 
--- | Does a frangible document break where it is about to be printed?
-fracturesFrom ::
-  -- | The column limit.
-  Int ->
-  -- | The output so far.
-  Out ->
-  -- | The indentation in force.
-  Int ->
-  -- | The document.
-  Doc ->
-  Bool
-fracturesFrom limit out indent =
-  isJust
-    . fracture
-      limit
-      (if started out then outColumn out else indent)
-      (started out && not (endsWithSpace out))
-
 -- | Where the first line of a frangible document laid out broken stops, if
 -- it breaks from this column: if it runs past the column limit flat and
 -- stops sooner broken.
@@ -907,25 +931,25 @@ fracture ::
   Int ->
   -- | The column it starts at.
   Int ->
-  -- | Whether a space asked for first is printed.
-  Bool ->
+  -- | What the line ends with where it starts.
+  Edge ->
   -- | The document.
   Doc ->
-  Maybe (Int, Bool, Bool)
-fracture limit column spaceFirst d
-  | flat limit > limit, flat end > end = Just broken
+  Maybe (Int, Edge, Bool)
+fracture limit column edge d
+  | flat limit > limit, end <= limit || flat end > end = Just broken
   | otherwise = Nothing
   where
     flat bound =
       let (c, _, _) =
-            columnReached limit bound column spaceFirst [(Flat, True, d)]
+            columnReached limit bound column edge [(Flat, True, d)]
        in c
     broken@(end, _, _) =
-      columnReached limit maxBound column spaceFirst [(Broken, False, d)]
+      columnReached limit maxBound column edge [(Broken, False, d)]
 
--- | The column a line reaches, or the first one past the bound, whether a
--- space asked for next is printed there, and whether the line ends there
--- rather than what is laid out on it.
+-- | The column a line reaches, or the first one past the bound, what it
+-- ends with there, and whether the line ends there rather than what is laid
+-- out on it.
 columnReached ::
   -- | The column limit.
   Int ->
@@ -933,76 +957,148 @@ columnReached ::
   Int ->
   -- | The column it starts at.
   Int ->
-  -- | Whether a space asked for first is printed.
-  Bool ->
+  -- | What the line ends with where it starts.
+  Edge ->
   -- | What is left to lay out, each with the layout in force and whether a
   -- flat group around it holds it, even past a broken one.
   [(Layout, Bool, Doc)] ->
-  (Int, Bool, Bool)
+  (Int, Edge, Bool)
 columnReached limit bound = walk
   where
-    walk column spaceDue items
-      | column > bound = (column, spaceDue, True)
+    walk column edge items
+      | column > bound = (column, edge, True)
       | otherwise = case items of
-          [] -> (column, spaceDue, False)
-          (layout, held, x) : rest -> item column spaceDue layout held x rest
-    item column spaceDue layout held x rest = case x of
+          [] -> (column, edge, False)
+          (layout, held, x) : rest -> item column edge layout held x rest
+    item column edge layout held x rest = case x of
       DText t
-        | T.null t -> walk column spaceDue rest
-        | otherwise -> walk (column + T.length t) True rest
-      DSpace -> space column spaceDue rest
+        | T.null t -> walk column edge rest
+        | otherwise ->
+            let spaced = if spacedBefore edge t then 1 else 0
+             in walk (column + spaced + T.length t) (afterText t) rest
+      DSpace -> space column edge rest
+      DSpaceGuardAgainst clash -> walk column (guarding clash edge) rest
       DBreak -> case layout of
-        Broken -> (column, spaceDue, True)
-        _ -> space column spaceDue rest
+        Broken -> (column, edge, True)
+        _ -> space column edge rest
       DBreak' -> case layout of
-        Broken -> (column, spaceDue, True)
-        _ -> walk column spaceDue rest
-      DCat a b -> item column spaceDue layout held a ((layout, held, b) : rest)
+        Broken -> (column, edge, True)
+        _ -> walk column edge rest
+      DCat a b -> item column edge layout held a ((layout, held, b) : rest)
       DIndented _ a b ->
-        item column spaceDue layout held a ((layout, held, b) : rest)
+        item column edge layout held a ((layout, held, b) : rest)
       DGroup Frangible y
-        | not held -> case fracture limit column spaceDue y of
+        | not held -> case fracture limit column edge y of
             Just (c, s, True) -> (c, s, True)
             Just (c, s, False) -> walk c s rest
             Nothing
-              | opensUp y -> item column spaceDue Broken held y rest
-              | otherwise -> item column spaceDue Flat True y rest
+              | opensUp y -> item column edge Broken held y rest
+              | otherwise -> item column edge Flat True y rest
       DGroup l y
         | l /= Broken,
           opensUp y ->
-            item column spaceDue Broken held y rest
+            item column edge Broken held y rest
       DGroup l y ->
         let settled = if l == Broken then Broken else Flat
-         in item column spaceDue settled (held || settled == Flat) y rest
+         in item column edge settled (held || settled == Flat) y rest
       DVariant flatD brokenD -> case layout of
-        Broken -> item column spaceDue layout held brokenD rest
-        _ -> item column spaceDue layout held flatD rest
-      DNewline -> (column, spaceDue, True)
-      DDeclDelimiter _ -> walk column spaceDue rest
+        Broken -> item column edge layout held brokenD rest
+        _ -> item column edge layout held flatD rest
+      DNewline -> (column, edge, True)
+      DDeclDelimiter _ -> walk column edge rest
       DComment placement _ y -> case placement of
-        InPlace -> item column spaceDue layout held y rest
+        InPlace -> item column edge layout held y rest
         EndsTheLine ->
           space
             column
-            spaceDue
+            edge
             ((layout, held, y) : (layout, held, DNewline) : rest)
-        HeldBack _ -> walk column spaceDue rest
-        OnItsOwnLines _ -> (column, spaceDue, True)
-      DVerbatimBreak{} -> (column, spaceDue, True)
-      DCppChoice{} -> (column, spaceDue, True)
-      DCppDirective{} -> (column, spaceDue, True)
-      DEmpty -> walk column spaceDue rest
-      DDeclarationsStart -> walk column spaceDue rest
+        HeldBack _ -> walk column edge rest
+        OnItsOwnLines _ -> (column, edge, True)
+      DVerbatimBreak{} -> (column, edge, True)
+      DCppChoice{} -> (column, edge, True)
+      DCppDirective{} -> (column, edge, True)
+      DEmpty -> walk column edge rest
+      DDeclarationsStart -> walk column edge rest
       _
-        | Just (_, y) <- unwrap x -> item column spaceDue layout held y rest
-        | otherwise -> (column, spaceDue, True)
-    space column spaceDue rest
-      | spaceDue = walk (column + 1) False rest
-      | otherwise = walk column spaceDue rest
+        | Just (_, y) <- unwrap x -> item column edge layout held y rest
+        | otherwise -> (column, edge, True)
+    space column edge rest = case edge of
+      After{} -> walk (column + 1) Bare rest
+      Bare -> walk column Bare rest
+
+-- | Does the first text a document prints here take a space guarded
+-- against a clash before it?
+spacedFirst ::
+  -- | What is in force.
+  Env ->
+  -- | The output so far.
+  Out ->
+  -- | The document.
+  Doc ->
+  Bool
+spacedFirst env out d = case outEdge out of
+  edge@(After _ (_ : _)) ->
+    case columnReached limit column column edge [(layout, held, d)] of
+      (reached, After t [], _) -> reached > column + T.length t
+      _ -> False
+  _ -> False
+  where
+    limit = settingsColumnLimit (envSettings env)
+    column = columnAt env out
+    layout = envLayout env
+    held = envHeldFlat env || envHolding env
+
+-- | What a line ends with, so far as a space asked for next depends on
+-- it.
+data Edge
+  = -- | Nothing, or a space, so that neither is printed.
+    Bare
+  | -- | A text, and the clashes guarded against since it.
+    After !Text ![Clash]
+
+-- | What a line ends with once a text is written to it.
+afterText :: Text -> Edge
+afterText t = case T.unsnoc t of
+  Just (_, ' ') -> Bare
+  _ -> After t []
+
+-- | Does a text written where a line ends like this take a space before it?
+spacedBefore ::
+  -- | What the line ends with.
+  Edge ->
+  -- | The text.
+  Text ->
+  Bool
+spacedBefore Bare _ = False
+spacedBefore (After before cs) after = any clash cs
+  where
+    commented = "-}" `T.isSuffixOf` before || "{-" `T.isPrefixOf` after
+    clash = \case
+      UnboxedOpening -> "(" `T.isSuffixOf` before && "#" `T.isPrefixOf` after
+      UnboxedClosing -> before == "#" && ")" `T.isPrefixOf` after
+      OneOperator ->
+        commented
+          || maybe False (is_symbol . snd) (T.unsnoc before)
+            && maybe False (is_symbol . fst) (T.uncons after)
+      CharacterLiteral ->
+        any (`T.isSuffixOf` before) ["[", "("] && "'" `T.isPrefixOf` after
+      Tick -> commented || before == "'" && T.take 1 (T.drop 1 after) == "'"
+
+-- | What a line ends with once a space is guarded against a clash on it.
+guarding :: Clash -> Edge -> Edge
+guarding clash = \case
+  After t cs -> After t (clash : cs)
+  Bare -> Bare
 
 -- | Record whether the line holds nothing but a note, given whether what is
 -- about to be written to it is one.
-noting :: Bool -> Out -> Out
+noting ::
+  -- | Is what is about to be written a note?
+  Bool ->
+  -- | The output so far.
+  Out ->
+  Out
 noting note out
   | note' == lineNote l = out
   | otherwise = out{outLine = l{lineNote = note'}}
@@ -1032,7 +1128,7 @@ directive ends t =
       (_, rest) -> rest
 
 -- | Append a fragment, starting the line at the indentation if this is the
--- first thing on it, and noting a Haddock it opens that 'holdsOff'.
+-- first thing on it, and noting a Haddock it opens that 'opensLineHaddock'.
 putText ::
   -- | The indentation in force.
   Int ->
@@ -1043,6 +1139,7 @@ putText ::
   Out
 putText indent t out0
   | T.null t = out0
+  | spacedBefore (outEdge out0) t = putText indent t (putSpace out0)
   | started out =
       out
         { outCurrent = t : outCurrent out,
@@ -1055,16 +1152,23 @@ putText indent t out0
           outLine = (outLine out){lineIndent = indent}
         }
   where
+    written = out0{outEnding = Written, outEdge = afterText t}
     out
-      | holdsOff t =
-          out0
-            { outEnding = Written,
-              outLine = (outLine out0){lineHaddock = True}
-            }
-      | otherwise = out0{outEnding = Written}
+      | opensLineHaddock t =
+          written{outLine = (outLine out0){lineHaddock = True}}
+      | otherwise = written
 
 -- | Hold a fragment back until the line ends.
-putHeldBack :: Int -> Spill -> Text -> Out -> Out
+putHeldBack ::
+  -- | The indentation in force.
+  Int ->
+  -- | Where it goes if it spills under the line.
+  Spill ->
+  -- | The fragment.
+  Text ->
+  -- | The output so far.
+  Out ->
+  Out
 putHeldBack indent spill t out
   | started out || not (null (outHeldBack out)) =
       out{outHeldBack = outHeldBack out <> [(spill, t)], outEnding = Written}
@@ -1072,20 +1176,14 @@ putHeldBack indent spill t out
 
 -- | Append a space, unless the line has not started or already ends in one.
 putSpace :: Out -> Out
-putSpace out
-  | not (started out) = out
-  | endsWithSpace out = out
-  | otherwise =
-      out
-        { outCurrent = " " : outCurrent out,
-          outColumn = outColumn out + 1
-        }
-
--- | Does the current line already end in a space?
-endsWithSpace :: Out -> Bool
-endsWithSpace out = case outCurrent out of
-  (t : _) -> maybe False ((== ' ') . snd) (T.unsnoc t)
-  [] -> False
+putSpace out = case outEdge out of
+  Bare -> out
+  After{} ->
+    out
+      { outCurrent = " " : outCurrent out,
+        outColumn = outColumn out + 1,
+        outEdge = Bare
+      }
 
 -- | End the current line if anything is on it, and do nothing otherwise.
 endLine :: Out -> Out
@@ -1110,7 +1208,8 @@ fresh out =
       outColumn = 0,
       outHeldBack = [],
       outRemark = Nothing,
-      outEnding = Written
+      outEnding = Written,
+      outEdge = Bare
     }
 
 -- | Finish the current line, with the held-back fragments that spill under
@@ -1159,7 +1258,7 @@ completing trailing out =
       newLine
         { lineIndent = if spill == SpillAtMargin then 0 else column,
           lineBody = adjustTrailingWhitespace trailing t,
-          lineComment = spill /= SpillUnderPrevious && holdsOffHaddock t
+          lineComment = spill /= SpillUnderPrevious && plainLineComment t
         }
     columnFor previous = \case
       SpillAtIndentation -> lineIndent finished + commaLed body
@@ -1314,7 +1413,12 @@ hasContent :: Out -> Bool
 hasContent out = started out || not (null (outHeldBack out))
 
 -- | Handle the given line according to the 'TrailingWhitespace' style.
-adjustTrailingWhitespace :: TrailingWhitespace -> Text -> Text
+adjustTrailingWhitespace ::
+  -- | What to do with the whitespace.
+  TrailingWhitespace ->
+  -- | The line.
+  Text ->
+  Text
 adjustTrailingWhitespace = \case
   TrimWhitespace -> T.stripEnd
   KeepWhitespace -> id
@@ -1350,11 +1454,8 @@ remarksCarriedOn = \case
       not (linePinned c)
         && lineIndent c > column
         && maybe False plain (commentOpening (lineBody c))
-        && isJust (commentsOnly 0 (lineBody c))
-    plain =
-      maybe True ((`notElem` ['|', '^', '*', '$']) . fst)
-        . T.uncons
-        . T.stripStart
+        && isJust (commentDepthAfter 0 (lineBody c))
+    plain = not . triggered . T.stripStart
 
 -- | What follows the opening of a comment that text begins with, rather
 -- than an operator made of dashes or a pragma, if it begins with one.

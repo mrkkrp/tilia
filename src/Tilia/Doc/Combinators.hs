@@ -9,6 +9,8 @@ module Tilia.Doc.Combinators
     -- * Atoms
     txt,
     space,
+    Clash (..),
+    spaceGuardAgainst,
     break,
     break',
     newline,
@@ -26,6 +28,7 @@ module Tilia.Doc.Combinators
     Layout (..),
     flat,
     broken,
+    brokenWhen,
     frangible,
     infrangible,
     variant,
@@ -88,6 +91,7 @@ import Prelude hiding (break)
 
 import Tilia.Doc
   ( BracketSide (..),
+    Clash (..),
     CommentPlacement (..),
     Conditional (..),
     DeclDelimiterStyle (..),
@@ -117,6 +121,11 @@ txt = DText
 -- dropped.
 space :: Doc
 space = DSpace
+
+-- | A space only where the texts printed either side of it would lex as
+-- one, as the clash says.
+spaceGuardAgainst :: Clash -> Doc
+spaceGuardAgainst = DSpaceGuardAgainst
 
 -- | A place the line may break. It becomes a line break if the enclosing
 -- group is broken, and a space if it is flat. This is the workhorse: it
@@ -161,7 +170,7 @@ verbatim = verbatimLines AtMargin KeepWhitespace . T.splitOn "\n"
 -- nothing more substantial is present but the position is such that it
 -- permits comments.
 emptyAnchor :: Span -> Doc
-emptyAnchor s = located s mempty
+emptyAnchor s = DLocated s mempty
 
 -- | Give the inside of a bracketed construct an anchor at its far end.
 insideBrackets :: Maybe Span -> Doc -> Doc
@@ -181,6 +190,16 @@ flat = DGroup Flat
 -- | Force broken layout.
 broken :: Doc -> Doc
 broken = DGroup Broken
+
+-- | 'broken' where the condition holds, and the document as it is
+-- otherwise.
+brokenWhen ::
+  -- | The condition.
+  Bool ->
+  -- | The document.
+  Doc ->
+  Doc
+brokenWhen b d = if b then broken d else d
 
 -- | Lay a document out flat where it fits within the column limit, and
 -- broken where it does not.
@@ -220,8 +239,13 @@ commentEndingTheLine = DComment EndsTheLine
 -- This has no effect on layout. It is provenance, kept so that later
 -- passes—comment attachment above all—can ask which region of the input a
 -- piece of the document corresponds to.
-located :: Span -> Doc -> Doc
-located = DLocated
+located ::
+  -- | The region, if there is one.
+  Maybe Span ->
+  -- | The document printed from it.
+  Doc ->
+  Doc
+located = maybe id DLocated
 
 -- | The same document, with no region in it for a comment to attach to.
 unclaimed :: Doc -> Doc
@@ -393,9 +417,7 @@ commaBracketWith commas closing (o, c) open close body =
       <> indent closing (ptr opener) (closingAt c close)
   where
     opener = openerOf body (openingAt o open)
-    linedUp = DAligned $ case commas of
-      LeadingCommas | closing > 0 -> commaWidth commas
-      _ -> 0
+    linedUp = DAligned (if closing > 0 then commaWidth commas else 0)
 
 -- | Surround with a bracket pair whose brackets are held off the body.
 --

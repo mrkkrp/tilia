@@ -4,31 +4,42 @@
 
 -- | Comments: what the lexer finds, and how each is written back.
 module Tilia.Comments
-  ( Comment (..),
+  ( -- * Comments
+    Comment (..),
     CommentStyle (..),
     Above (..),
     commentsOf,
     transcendentComment,
     renderComment,
+    withoutGaps,
+
+    -- * Questions about a comment
     closesItself,
     bracketed,
     commentTrailing,
     singleLine,
-    holdsOff,
-    continuesHaddock,
-    isDivider,
-    carriedOnFrom,
-    carriesOn,
-    widenTrigger,
-    asOrdinary,
-    triggerEscaped,
-    opensHaddock,
-    splitTrigger,
-    afterOpener,
-    triggerOn,
     commentsWithin,
     commentRuns,
     commentPragma,
+
+    -- * Remarks carried on
+    carriesOn,
+    carriedOnFrom,
+
+    -- * Haddock triggers
+    widenTrigger,
+    asOrdinary,
+    triggerEscaped,
+    triggered,
+    splitTrigger,
+    afterOpener,
+    triggerOn,
+
+    -- * Lines as the lexer reads them
+    opensHaddock,
+    opensLineHaddock,
+    continuesHaddock,
+    isDivider,
   )
 where
 
@@ -44,21 +55,23 @@ import Data.Text qualified as T
 import GHC.Parser.Lexer qualified as GHC
 import GHC.Types.SrcLoc qualified as GHC
 
+import Tilia.Cpp.Expansion (endsInBackslash, isDirective)
 import Tilia.Pragma (Pragma, pragmaOf)
 import Tilia.Source.Lines
   ( Lines,
     blankAt,
     columnOf,
     contentColumn,
-    endsInBackslash,
-    isDirective,
     lineAt,
     lineTextsFrom,
     offsetOf,
+    opensLineComment,
   )
 import Tilia.Span (Span (..), covers)
 import Tilia.Span.Ghc (spanOfReal)
-import Tilia.Utils (opensLineComment)
+
+----------------------------------------------------------------------------
+-- Comments
 
 -- | One comment.
 data Comment = Comment
@@ -97,8 +110,7 @@ data Comment = Comment
   }
   deriving (Eq, Show)
 
--- | How a comment was written. The distinction is kept because it
--- constrains what may be done with the comment.
+-- | How a comment was written.
 data CommentStyle
   = -- | @-- …@
     LineComment
@@ -306,6 +318,13 @@ sliceSpan ls spn =
 renderComment :: Comment -> Text
 renderComment = T.intercalate "\n" . NE.toList . commentBody
 
+-- | A comment with no empty line left above it or below it.
+withoutGaps :: Comment -> Comment
+withoutGaps c = c{commentGapAbove = False, commentGapBelow = False}
+
+----------------------------------------------------------------------------
+-- Questions about a comment
+
 -- | Does this comment let code follow it on the same line?
 closesItself :: Comment -> Bool
 closesItself c = commentStyle c == BlockComment && singleLine c
@@ -318,31 +337,43 @@ bracketed c = "{-" `T.isPrefixOf` T.stripStart (NE.head (commentBody c))
 commentTrailing :: Comment -> Bool
 commentTrailing = isJust . commentCodeBeforeStopsAt
 
--- | Does this text open a Haddock written as @--@ lines, which the lexer
--- carries on to the lines under it that 'continuesHaddock'?
-holdsOff :: Text -> Bool
-holdsOff t = case T.uncons =<< T.stripPrefix "-- " t of
-  Just (ch, _) -> ch `elem` ("|^$" :: String)
-  Nothing -> False
-
--- | Would the lexer read a line beginning with this text as more of a
--- Haddock written as @--@ lines that runs to the end of the line above?
-continuesHaddock :: Text -> Bool
-continuesHaddock t =
-  "--" `T.isPrefixOf` t
-    && not ("---" `T.isPrefixOf` t)
-    && not ("-- $" `T.isPrefixOf` t)
-
--- | Is this text a divider, a line of three dashes or more and nothing
--- else?
-isDivider :: Text -> Bool
-isDivider t = "---" `T.isPrefixOf` t && T.all (== '-') t
-
 -- | Is this comment a single line?
 singleLine :: Comment -> Bool
 singleLine c = case commentBody c of
   (_ :| []) -> True
   _ -> False
+
+-- | The comments written inside a region.
+commentsWithin :: Span -> [Comment] -> [Comment]
+commentsWithin s = filter (covers s . commentSpan)
+
+-- | The first and the last comment of each run of comments written one
+-- right under another at one column, by the line each comment of the run
+-- begins on.
+commentRuns :: [Comment] -> IntMap (Comment, Comment)
+commentRuns cs =
+  IntMap.fromList
+    [ (spanStartLine (commentSpan c), (NE.head run, NE.last run))
+    | run <- foldr joined [] cs,
+      c <- NE.toList run
+    ]
+  where
+    joined c ((d :| ds) : rest)
+      | continuedBy c d = (c :| d : ds) : rest
+    joined c rest = (c :| []) : rest
+    continuedBy c d =
+      spanStartLine (commentSpan d) == spanEndLine (commentSpan c) + 1
+        && spanStartColumn (commentSpan d) == spanStartColumn (commentSpan c)
+
+-- | The pragma a comment is, if any.
+commentPragma :: Comment -> Maybe Pragma
+commentPragma c =
+  pragmaOf
+    =<< T.stripSuffix "#-}"
+    =<< T.stripPrefix "{-#" (T.strip (renderComment c))
+
+----------------------------------------------------------------------------
+-- Remarks carried on
 
 -- | Does a comment under a remark carry it on, rather than go with the code
 -- after it: is it no further left than the remark, or does that code begin
@@ -403,6 +434,9 @@ carriedOnFrom cs = \c ->
       ContentAt from _ -> from == column
       _ -> False
 
+----------------------------------------------------------------------------
+-- Haddock triggers
+
 -- | Put a space between a doc comment's trigger and the text after it, so
 -- that @-- |Foo@ comes out as @-- | Foo@.
 --
@@ -416,30 +450,6 @@ widenTrigger c
     not (" " `T.isPrefixOf` body) =
       c{commentBody = (upToTrigger <> " " <> body) :| rest}
   | otherwise = c
-
--- | Put a backslash in front of a doc comment's trigger.
---
--- For a doc comment the compiler did not manage to attach to anything: it
--- is going to come back out as an ordinary comment, and written as it
--- stands it would be lexed as a doc comment again on the next pass, so the
--- formatter would not have a fixed point. The backslash is what Haddock
--- reads as \"this is not a trigger\".
-escapeTrigger :: Comment -> Comment
-escapeTrigger c = case commentStyle c of
-  DocComment ->
-    c
-      { commentBody = case commentBody c of
-          opening :| rest -> escape opening :| rest,
-        commentStyle = if bracketed c then BlockComment else LineComment
-      }
-  _ -> c
-  where
-    escape l = case openerWidth l of
-      Just n
-        | (gap, rest) <- T.span (== ' ') (T.drop n l),
-          triggered rest ->
-            T.take n l <> (if T.null gap then " " else gap) <> "\\" <> rest
-      _ -> l
 
 -- | A doc comment the compiler did not attach to anything, as the ordinary
 -- comments the next pass reads once its trigger is escaped.
@@ -479,6 +489,30 @@ asOrdinary ls c
             (sliceSpan ls piece)
         )
 
+-- | Put a backslash in front of a doc comment's trigger.
+--
+-- For a doc comment the compiler did not manage to attach to anything: it
+-- is going to come back out as an ordinary comment, and written as it
+-- stands it would be lexed as a doc comment again on the next pass, so the
+-- formatter would not have a fixed point. The backslash is what Haddock
+-- reads as \"this is not a trigger\".
+escapeTrigger :: Comment -> Comment
+escapeTrigger c = case commentStyle c of
+  DocComment ->
+    c
+      { commentBody = case commentBody c of
+          opening :| rest -> escape opening :| rest,
+        commentStyle = if bracketed c then BlockComment else LineComment
+      }
+  _ -> c
+  where
+    escape l = case openerWidth l of
+      Just n
+        | (gap, rest) <- T.span (== ' ') (T.drop n l),
+          triggered rest ->
+            T.take n l <> (if T.null gap then " " else gap) <> "\\" <> rest
+      _ -> l
+
 -- | Has 'asOrdinary' escaped this comment's trigger?
 --
 -- What it was written as cannot be read off the comment any more—that is
@@ -494,16 +528,6 @@ triggered :: Text -> Bool
 triggered t = case T.uncons t of
   Just (ch, _) -> ch `elem` ("|^*$" :: String)
   Nothing -> False
-
--- | Does this text open a Haddock other than a section heading, or a named
--- chunk written between brackets?
-opensHaddock :: Text -> Bool
-opensHaddock t =
-  holdsOff t || case T.stripPrefix "{-" t of
-    Just rest -> documenting (fromMaybe rest (T.stripPrefix " " rest))
-    Nothing -> False
-  where
-    documenting = maybe False ((`elem` ("|^" :: String)) . fst) . T.uncons
 
 -- | Split a doc comment's opening line into everything up to and including
 -- its trigger, and whatever follows.
@@ -537,33 +561,35 @@ triggerOn inside = case T.uncons inside of
   Just ('*', _) -> Just (T.takeWhile (== '*') inside)
   _ -> Nothing
 
--- | The comments written inside a region.
-commentsWithin :: Span -> [Comment] -> [Comment]
-commentsWithin s = filter (covers s . commentSpan)
+----------------------------------------------------------------------------
+-- Lines as the lexer reads them
 
--- | The first and the last comment of each run of comments written one
--- right under another at one column, by the line each comment of the run
--- begins on.
-commentRuns :: [Comment] -> IntMap (Comment, Comment)
-commentRuns cs =
-  IntMap.fromList
-    [ (spanStartLine (commentSpan c), (NE.head run, NE.last run))
-    | run <- foldr joined [] cs,
-      c <- NE.toList run
-    ]
+-- | Does this text open a Haddock other than a section heading, or a named
+-- chunk written between brackets?
+opensHaddock :: Text -> Bool
+opensHaddock t =
+  opensLineHaddock t || case T.stripPrefix "{-" t of
+    Just rest -> documenting (fromMaybe rest (T.stripPrefix " " rest))
+    Nothing -> False
   where
-    joined c ((d :| ds) : rest)
-      | continuedBy c d = (c :| d : ds) : rest
-    joined c rest = (c :| []) : rest
-    continuedBy c d =
-      spanStartLine (commentSpan d) == spanEndLine (commentSpan c) + 1
-        && spanStartColumn (commentSpan d) == spanStartColumn (commentSpan c)
+    documenting = maybe False ((`elem` ("|^" :: String)) . fst) . T.uncons
 
--- | The pragma a comment is, if any.
-commentPragma :: Comment -> Maybe Pragma
-commentPragma c =
-  pragmaOf
-    =<< T.stripSuffix "#-}"
-    =<< T.stripPrefix "{-#" (T.strip written)
-  where
-    written = T.intercalate "\n" (NE.toList (commentBody c))
+-- | Does this text open a Haddock written as @--@ lines, which the lexer
+-- carries on to the lines under it that 'continuesHaddock'?
+opensLineHaddock :: Text -> Bool
+opensLineHaddock t = case T.uncons =<< T.stripPrefix "-- " t of
+  Just (ch, _) -> ch `elem` ("|^$" :: String)
+  Nothing -> False
+
+-- | Would the lexer read a line beginning with this text as more of a
+-- Haddock written as @--@ lines that runs to the end of the line above?
+continuesHaddock :: Text -> Bool
+continuesHaddock t =
+  "--" `T.isPrefixOf` t
+    && not ("---" `T.isPrefixOf` t)
+    && not ("-- $" `T.isPrefixOf` t)
+
+-- | Is this text a divider, a line of three dashes or more and nothing
+-- else?
+isDivider :: Text -> Bool
+isDivider t = "---" `T.isPrefixOf` t && T.all (== '-') t

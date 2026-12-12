@@ -3,10 +3,10 @@
 -- | The lines Tilia prints on a terminal: how wide they are, the marks they
 -- open with, and how they are indented and wrapped.
 module Tilia.Terminal
-  ( lineWidth,
+  ( outputWidth,
     indent,
     wrapTo,
-    wrappedUnder,
+    hangingIndent,
     visibleLength,
     marker,
   )
@@ -18,24 +18,31 @@ import Data.Text qualified as T
 
 import Tilia.Terminal.Palette (Color, Coloration, paint)
 
--- | The line width for the terminal output of this program.
-lineWidth :: Int
-lineWidth = 80
+-- | The width the program's terminal output is wrapped to.
+outputWidth :: Int
+outputWidth = 80
 
 -- | Indentation for the terminal output.
 indent :: Int -> Text
 indent level = T.replicate (2 * level) " "
 
--- | Text wrapped under an opening as wide as the given level of indentation:
--- the opening begins the first line and the rest are indented to that
--- level.
-wrappedUnder :: Int -> Text -> Text -> [Text]
-wrappedUnder level opening text = case wrapTo (lineWidth - 2 * level) text of
-  [] -> []
-  first : rest -> (opening <> first) : fmap (indent level <>) rest
+-- | Text wrapped with a hanging indent: an opening begins the first line,
+-- and the rest are indented as far as the opening is wide.
+hangingIndent ::
+  -- | The level of indentation, as wide as the opening.
+  Int ->
+  -- | The opening.
+  Text ->
+  -- | The text.
+  Text ->
+  [Text]
+hangingIndent level opening text =
+  case wrapTo (outputWidth - 2 * level) text of
+    [] -> []
+    first : rest -> (opening <> first) : fmap (indent level <>) rest
 
--- | Break text into lines that fit the room given, at spaces, each line of
--- the text into lines indented as far as it is.
+-- | Break text at spaces into lines that fit the given column limit. Each
+-- line of the text is wrapped on its own, and keeps its indentation.
 wrapTo ::
   -- | The room.
   Int ->

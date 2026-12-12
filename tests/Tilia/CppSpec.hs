@@ -20,28 +20,16 @@ import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 
 import Tilia.Cpp
-import Tilia.Cpp.Directives
-  ( configurations,
-    coveringLeaves,
-    guardOf,
-    implied,
-    withIncluded,
-  )
-import Tilia.Doc (Doc, regionsIn)
-import Tilia.Equivalence (syntaxDifference)
-import Tilia.Format (AstCheck (..), rewritten)
+import Tilia.Cpp.Directives (coveringLeaves, implied, split, withIncluded)
+import Tilia.Cpp.Macros (guardOf)
+import Tilia.Doc (Doc, foldRegions)
+import Tilia.Equivalence (programDifference, syntaxDifference)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
+import Tilia.Session (AstCheck (..))
 import Tilia.Settings (Settings, defaultSettings)
-import Tilia.Source (directiveOnLine)
 import Tilia.Span (Span)
-import Tilia.TestUtils
-  ( defaultParserConfig,
-    leaves,
-    linearLeaves,
-    parses,
-    withEachSettings,
-  )
+import Tilia.TestUtils (ghc2021Defaults, parses, withEachSettings)
 
 -- | Format a module which uses the C preprocessor, configured with nothing
 -- but the settings.
@@ -49,7 +37,7 @@ formatCpp :: Settings -> Text -> Either Text Text
 formatCpp settings =
   said
     . formatWithCpp
-      defaultParserConfig
+      ghc2021Defaults
       defaultRenderConfig{rcSettings = settings}
       "example.hs"
 
@@ -99,37 +87,37 @@ spec = do
 
   describe "splitting a module on its conditional" $ do
     it "keeps the directive as written, keyword and all" $
-      fmap guardText . cfgGuards <$> configurations atDeclarations
+      fmap guardText . splitGuards <$> split atDeclarations
         `shouldBe` Just ["ifdef FOO"]
 
     it "keeps every line where it was" $
       let sameLength c =
             all
               ((== length (T.lines atDeclarations)) . length . T.lines)
-              (cfgTexts c)
-       in (sameLength <$> configurations atDeclarations) `shouldBe` Just True
+              (splitTexts c)
+       in (sameLength <$> split atDeclarations) `shouldBe` Just True
 
     it "has one more configuration than it has directives" $
-      let balanced c = length (cfgTexts c) == length (cfgGuards c) + 1
+      let balanced c = length (splitTexts c) == length (splitGuards c) + 1
        in fmap
-            (fmap balanced . configurations)
+            (fmap balanced . split)
             [atDeclarations, withoutElse, withElif]
             `shouldBe` [Just True, Just True, Just True]
 
     it "finds every directive of an #elif chain, in order" $
-      fmap guardText . cfgGuards <$> configurations withElif
+      fmap guardText . splitGuards <$> split withElif
         `shouldBe` Just ["if A", "elif B"]
 
     it "takes only the outermost conditional, leaving the nested one alone" $
-      fmap guardText . cfgGuards <$> configurations nested
+      fmap guardText . splitGuards <$> split nested
         `shouldBe` Just ["if OUTER"]
 
     it "takes only the first of two conditionals side by side" $
-      fmap guardText . cfgGuards <$> configurations twoConditionals
+      fmap guardText . splitGuards <$> split twoConditionals
         `shouldBe` Just ["if FIRST"]
 
     it "declines a module with no conditional at all" $
-      configurations "module M where\nf = 1\n" `shouldBe` Nothing
+      split "module M where\nf = 1\n" `shouldBe` Nothing
 
   describe "the regions the conditional does not touch" $ do
     it "are most of the module, so the comparison is not vacuous" $
@@ -420,20 +408,6 @@ spec = do
         "#include \"A.hs\"\n"
         `shouldBe` ("f = 1\n#include \"A.hs\"\n", True)
 
-  describe "telling a directive line from code" $ do
-    it "reads the keyword and everything after the hash" $
-      directiveOnLine "# if FOO" `shouldBe` Just ("if", "if FOO")
-
-    it "does not take a label at the start of a line for a directive" $
-      directiveOnLine "    #field" `shouldBe` Nothing
-
-    it "does not take an indented line for one, as cpp does not" $
-      directiveOnLine "    #if FOO" `shouldBe` Nothing
-
-    it "does not take a line cpp joins to the one above for one" $ do
-      let input = "-- Built on C:\\\n#include \"paths.h\"\nf = 1\n"
-      blankCpp input `shouldBe` input
-
 ----------------------------------------------------------------------------
 -- What was read and printed, as the AST check compares them
 
@@ -446,12 +420,13 @@ changedBy ::
   Maybe Text
 changedBy input output =
   fst
-    ( rewritten
-        defaultParserConfig
+    ( programDifference
+        ghc2021Defaults
         (EachCppConfiguration 64)
         (Set.singleton Cpp)
         "example.hs"
-        (input, Nothing)
+        input
+        Nothing
         output
     )
 
@@ -1159,7 +1134,7 @@ sameBranch (Just input, Just output) = sameProgram input output
       case syntaxDifference a b of
         Nothing -> Right ()
         Just difference -> Left ("a different program: " <> difference)
-    moduleOf text = case parseModule defaultParserConfig "<cpp>" text of
+    moduleOf text = case parseModule ghc2021Defaults "<cpp>" text of
       Left _ -> Left ("did not parse:\n" <> text)
       Right parsed -> Right (pmModule parsed)
 sameBranch _ = Left "preprocessing changed between succeeding and failing"
@@ -1177,7 +1152,7 @@ includedIn files path =
 
 -- | How many modules parsing every branch of a module comes to.
 branchesParsed :: Text -> Maybe Int
-branchesParsed = fmap length . everyBranch defaultParserConfig "example.hs"
+branchesParsed = fmap length . everyBranch ghc2021Defaults "example.hs"
 
 -- | A refusal as words, which is the only place these tests want one.
 said :: Either CppError a -> Either Text a
@@ -1198,8 +1173,8 @@ overlap = fmap Map.size . agreement
 -- and whether they all printed them alike.
 agreement :: Text -> Either String (Map.Map Span Bool)
 agreement source = do
-  c <- maybe (Left "no conditional") Right (configurations source)
-  docs <- traverse documentOf (cfgTexts c)
+  c <- maybe (Left "no conditional") Right (split source)
+  docs <- traverse documentOf (splitTexts c)
   case fmap regions docs of
     [] -> Left "a conditional with no branches"
     (first' : rest) -> Right (foldl' (narrow first') (True <$ first') rest)
@@ -1208,7 +1183,7 @@ agreement source = do
       Map.intersectionWith (&&) acc (Map.intersectionWith (==) first' other)
 
 documentOf :: Text -> Either String Doc
-documentOf source = case parseModule defaultParserConfig "<cpp>" source of
+documentOf source = case parseModule ghc2021Defaults "<cpp>" source of
   Left _ -> Left ("did not parse:\n" <> T.unpack source)
   Right parsed -> Right (renderModule defaultRenderConfig parsed)
 
@@ -1218,4 +1193,14 @@ documentOf source = case parseModule defaultParserConfig "<cpp>" source of
 -- The outermost wins where a span appears twice, which is the one
 -- 'Tilia.Comments.Attach.attachComments' gives a comment to.
 regions :: Doc -> Map Span Doc
-regions = Map.fromListWith (\_ outer -> outer) . regionsIn
+regions =
+  Map.fromListWith (\_ outer -> outer)
+    . foldRegions (\s d inside -> (s, d) : inside)
+
+-- | Every configuration of a module, with every conditional resolved.
+leaves :: Text -> Either CppError [Text]
+leaves = fmap (fmap snd) . answeredLeaves
+
+-- | The configurations reached by varying one conditional at a time.
+linearLeaves :: Text -> Either CppError [Text]
+linearLeaves = fmap (fmap snd) . answeredLinearLeaves

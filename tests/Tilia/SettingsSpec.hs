@@ -34,6 +34,14 @@ spec = do
     it "reads a value with a sign" $
       "column-limit = +100" `limitsAt` 100
 
+    it "reads lines that end in Windows line endings" $
+      parseSettings "column-limit = 100\r\nindentation = 4\r\n"
+        `shouldBe` Right
+          defaultSettings
+            { settingsColumnLimit = 100,
+              settingsIndentation = FourColumns
+            }
+
     it "sets the indentation" $ do
       parseSettings "indentation = 4\n"
         `shouldBe` Right defaultSettings{settingsIndentation = FourColumns}
@@ -103,6 +111,21 @@ spec = do
       "[tilia]" `fails` (1, "expected a line of key = value")
       "column-limit" `fails` (1, "expected a line of key = value")
       "\"column-limit\" = 100" `fails` (1, "expected a line of key = value")
+
+    it "several lines are wrong, at the first of them" $ do
+      "width = 80\ncolumn-limit = 0100\n"
+        `fails` (1, "there is no setting width")
+      "column-limit = 0\n[tilia]\n"
+        `fails` (1, "column-limit is a whole number greater than 0")
+
+  describe "saying what is wrong with a settings file" $ do
+    it "names the line that is wrong" $
+      describeSettingsProblem (SettingsMalformed 2 "there is no setting width")
+        `shouldBe` "line 2: there is no setting width"
+
+    it "says why it cannot be read" $
+      describeSettingsProblem (SettingsUnreadable "permission denied")
+        `shouldBe` "permission denied"
 
   describe "reading a project's settings" $ do
     it "gives the defaults where the project has no settings file" $

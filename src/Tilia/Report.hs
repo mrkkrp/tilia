@@ -2,23 +2,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
 
--- | Running the formatter over a set of files.
-module Tilia.Run
-  ( -- * Outcomes
-    Outcome (..),
-    differs,
-    failIfDeclined,
-    exitCodeOf,
-
-    -- * Execution
-    runOver,
-    outcomeOf,
-    readAsUtf8,
-    formattingOutcome,
-    writeBack,
-
-    -- * Report
-    Report (..),
+-- | What a run prints once it is over.
+module Tilia.Report
+  ( Report (..),
     inplaceReport,
     checkReport,
     stdinReport,
@@ -26,7 +12,6 @@ module Tilia.Run
   )
 where
 
-import Control.Exception (evaluate)
 import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
@@ -34,149 +19,16 @@ import Data.Text qualified as T
 import System.FilePath (takeExtension)
 
 import Tilia.Diff (diffInFull)
-import Tilia.Format
-  ( FormatError (Threw, Unreadable, Unwritable),
-    Session,
-    describeFormatError,
-    formatErrorExitCode,
-    formatSource,
-    formattingFailed,
-    refused,
-  )
-import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
-import Tilia.Terminal (indent, marker, wrappedUnder)
+import Tilia.Format (Outcome (..))
+import Tilia.Format.Error (FormatError, describeFormatError)
+import Tilia.Terminal (hangingIndent, indent, marker)
 import Tilia.Terminal.Palette
   ( Color (Bad, Good, Middling, Place),
     Coloration,
     Palette (..),
     paint,
   )
-import Tilia.Utils
-  ( asUtf8,
-    attempted,
-    byteOrderMark,
-    inParallel,
-    readBytes,
-    tshow,
-    writeUtf8File,
-  )
-
-----------------------------------------------------------------------------
--- Outcomes
-
--- | What became of one file.
-data Outcome
-  = -- | The file did not need to change.
-    Unchanged
-  | -- | The file got formatted, the arguments are texts before and after.
-    Changed Text Text
-  | -- | Declined.
-    Declined FormatError
-  | -- | Failed to format.
-    Failed FormatError
-
--- | Was the file declined?
-declined :: Outcome -> Bool
-declined = \case
-  Declined{} -> True
-  _ -> False
-
--- | Did the file fail to format?
-failed :: Outcome -> Bool
-failed = \case
-  Failed{} -> True
-  _ -> False
-
--- | Would formatting change the file?
-differs :: Outcome -> Bool
-differs = \case
-  Changed{} -> True
-  _ -> False
-
--- | Count a declined file as failed.
-failIfDeclined :: Outcome -> Outcome
-failIfDeclined = \case
-  Declined e -> Failed e
-  outcome -> outcome
-
--- | Determine the exit code based on the set of outcomes: the lowest code
--- among the failures of formatting itself, else among all. 'Nothing' means
--- success.
-exitCodeOf :: [(FilePath, Outcome)] -> Maybe Int
-exitCodeOf outcomes =
-  case ranked of
-    [] -> Nothing
-    _ -> Just (snd (minimum ranked))
-  where
-    ranked =
-      [ (not (formattingFailed e), formatErrorExitCode e)
-      | (_, Failed e) <- outcomes
-      ]
-
-----------------------------------------------------------------------------
--- Execution
-
--- | Format every file, as many at a time as the machine allows.
-runOver :: Session -> [FilePath] -> IO [(FilePath, Outcome)]
-runOver session = inParallel one
-  where
-    one path = do
-      outcome <-
-        readAsUtf8 path >>= \case
-          Left why -> pure (Failed (Unreadable path why))
-          Right before -> outcomeOf session path before
-      pure (path, outcome)
-
--- | What formatting source that has already been read comes to.
-outcomeOf ::
-  -- | The session.
-  Session ->
-  -- | The file the source came from.
-  FilePath ->
-  -- | The source.
-  Text ->
-  IO Outcome
-outcomeOf session path before =
-  either (Failed . Threw path) id
-    <$> attempted (evaluate . outcome =<< formatted)
-  where
-    formatted = formatSource session path (setNewlineStyle Lf source)
-    outcome = \case
-      Left e -> if refused e then Declined e else Failed e
-      Right it -> formattingOutcome before (mark <> it)
-    (mark, source) = byteOrderMark before
-
--- | Read a source file as UTF-8.
-readAsUtf8 :: FilePath -> IO (Either Text Text)
-readAsUtf8 path =
-  readBytes path >>= \case
-    Left why -> pure (Left why)
-    Right bytes -> pure (asUtf8 bytes)
-
--- | Formatting outcome for a file.
-formattingOutcome ::
-  -- | The file, as it is.
-  Text ->
-  -- | Its formatted text, in newlines.
-  Text ->
-  Outcome
-formattingOutcome before formatted
-  | after == before = Unchanged
-  | otherwise = Changed before after
-  where
-    after = setNewlineStyle (getNewlineStyle before) formatted
-
--- | Put a formatted file back, and only if it changed, counting it as failed
--- where it cannot be written.
-writeBack :: (FilePath, Outcome) -> IO (FilePath, Outcome)
-writeBack (path, outcome) = case outcome of
-  Changed _ after ->
-    (path,) . either (Failed . Unwritable path) (const outcome)
-      <$> attempted (writeUtf8File path after)
-  _ -> pure (path, outcome)
-
-----------------------------------------------------------------------------
--- Report
+import Tilia.Utils (tshow)
 
 -- | What to print when a run is over, and on which stream.
 data Report = Report
@@ -258,7 +110,12 @@ stdinReport Palette{..} input outcomes =
       _ -> []
 
 -- | Everything said about the files that were not formatted.
-asides :: Coloration -> [(FilePath, Outcome)] -> [Text]
+asides ::
+  -- | How to color it.
+  Coloration ->
+  -- | Every file of the run, and what became of it.
+  [(FilePath, Outcome)] ->
+  [Text]
 asides coloration outcomes =
   concat
     [ tally coloration ("=", Middling) "Declined" declined outcomes,
@@ -315,8 +172,15 @@ countedBy wanted =
     . fmap (\(path, _) -> (T.pack (takeExtension path), 1 :: Int))
     . filter wanted
 
--- | Render the number of files.
-count :: Coloration -> Int -> Text -> Text
+-- | How many files of an extension, as the summary says it.
+count ::
+  -- | How to color it.
+  Coloration ->
+  -- | How many files.
+  Int ->
+  -- | Their extension.
+  Text ->
+  Text
 count coloration n extension =
   tshow n
     <> " "
@@ -324,9 +188,14 @@ count coloration n extension =
     <> (if n == 1 then " file" else " files")
 
 -- | One case among several, opened by a bullet and wrapped underneath it.
-bulleted :: Coloration -> FormatError -> [Text]
+bulleted ::
+  -- | How to color it.
+  Coloration ->
+  -- | The case.
+  FormatError ->
+  [Text]
 bulleted coloration e =
-  wrappedUnder 3 (indent 2 <> "· ") (describeFormatError coloration e)
+  hangingIndent 3 (indent 2 <> "· ") (describeFormatError coloration e)
 
 -- | Something to say under a mark of its own, wrapped to fit beneath it.
 noted ::
@@ -338,4 +207,16 @@ noted ::
   Text ->
   [Text]
 noted coloration (mark, color) =
-  wrappedUnder 3 (indent 1 <> marker coloration color mark <> " ")
+  hangingIndent 3 (indent 1 <> marker coloration color mark <> " ")
+
+-- | Was the file declined?
+declined :: Outcome -> Bool
+declined = \case
+  Declined{} -> True
+  _ -> False
+
+-- | Did the file fail to format?
+failed :: Outcome -> Bool
+failed = \case
+  Failed{} -> True
+  _ -> False

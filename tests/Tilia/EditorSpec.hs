@@ -19,14 +19,18 @@ import Test.Hspec
 
 import Tilia.Editor
   ( Compiled (..),
+    Outcome (..),
     compiledSession,
     editorSession,
     formatBuffer,
   )
 import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..), OpName (..))
-import Tilia.Fixity.HiFile (HiExport (..), HiFile (..), HiName (..))
-import Tilia.Format (FormatError, formatErrorExitCode)
-import Tilia.Run (Outcome (..))
+import Tilia.Fixity.Interface
+  ( Interface (..),
+    InterfaceExport (..),
+    InterfaceName (..),
+  )
+import Tilia.Format.Error (FormatError, formatErrorExitCode)
 import Tilia.TestUtils (withOpsProject)
 import Tilia.Utils (writeUtf8File)
 
@@ -111,6 +115,11 @@ spec = describe "formatting what an editor holds" $ do
     withProject $ \buffer ->
       buffer ("src" </> "Ops.hs") "module Ops where\nx = (\n"
         `shouldReturn` CameFailed 10
+
+  it "fails on a file no package of the project holds" $
+    withProject $ \buffer ->
+      buffer "Scratch.hs" "module Scratch where\nx=1\n"
+        `shouldReturn` CameFailed 9
 
   it "fails where no project is above the file" $
     withSystemTempDirectory "tilia-editor" $ \dir ->
@@ -209,6 +218,11 @@ spec = describe "formatting what an editor holds" $ do
     it "leaves out the branches the versions it is given rule out" $
       withCompiled $ \buffer ->
         buffer ("src" </> "Uses.hs") versioned `shouldReturn` CameOut
+
+    it "leaves alone a file the project's .tiliaignore excludes" $
+      withCompiled $ \buffer ->
+        buffer ("src" </> "Generated.hs") "module Generated where\nx=1\n"
+          `shouldReturn` CameOut
 
 -- | A module importing one of the project's own modules among others, with
 -- a comment between them.
@@ -528,13 +542,21 @@ withCompiledHolding files act =
     interfaces =
       Map.fromList
         [ ( "Ops",
-            HiFile
-              { hiModule = "Ops",
-                hiExports = [Avail (HiName "Ops" InTerms (OpName "<+>"))],
-                hiFixities = [(InTerms, OpName "<+>", Fixity LeftAssoc 6)]
+            Interface
+              { interfaceModule = "Ops",
+                interfaceExports =
+                  [Avail (InterfaceName "Ops" InTerms (OpName "<+>"))],
+                interfaceFixities =
+                  [(InTerms, OpName "<+>", Fixity LeftAssoc 6)]
               }
           ),
-          ("Prelude", HiFile{hiModule = "Prelude", hiExports = [], hiFixities = []})
+          ( "Prelude",
+            Interface
+              { interfaceModule = "Prelude",
+                interfaceExports = [],
+                interfaceFixities = []
+              }
+          )
         ]
 
 -- | A project with a module declaring @infixl 6 <+>@, one beginning with a

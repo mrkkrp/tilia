@@ -14,15 +14,14 @@ where
 
 import Data.Choice (pattern Don't)
 import Data.Foldable (toList)
-import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..), (<|))
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (listToMaybe, mapMaybe)
+import Data.Set qualified as Set
 import Data.Text qualified as T
-import GHC.Data.FastString (unpackFS)
 import GHC.Hs
 import GHC.Types.ForeignCall (CExportSpec (..))
-import GHC.Types.Name.Occurrence (occNameFS)
+import GHC.Types.Name.Occurrence (occNameString)
 import GHC.Types.Name.Reader (RdrName, rdrNameOcc)
 import GHC.Types.SourceText
 import GHC.Types.SrcLoc (GenLocated (..), isGoodSrcSpan, unLoc)
@@ -30,6 +29,7 @@ import Prelude hiding (break)
 
 import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
+import Tilia.Parser (SourceType (..))
 import Tilia.Render.Block
 import Tilia.Render.Class
 import Tilia.Render.Context
@@ -41,7 +41,8 @@ import Tilia.Render.Name
 import Tilia.Render.Pragma
 import Tilia.Render.Signature
 import Tilia.Render.Type
-import Tilia.Source (SourceType (..), blankAt, lineAt, sourceLines)
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (blankAt, lineAt)
 import Tilia.Span
 import Tilia.Span.Ghc
 
@@ -56,12 +57,10 @@ topLevelDecls ::
   -- | The declarations.
   [LHsDecl GhcPs] ->
   Doc
-topLevelDecls ctx magicCommentRanges ds = case magicCommentRanges of
-  [] -> decls ctx Free ds
-  kept -> sepBy newline (zipWith joined (Nothing : fmap Just ps) ps)
-    where
-      ps = pieces kept ds
+topLevelDecls ctx magicCommentRanges ds =
+  sepBy newline (zipWith joined (Nothing : fmap Just ps) ps)
   where
+    ps = pieces magicCommentRanges ds
     ls = sourceLines (ctxSource ctx)
     joined previous piece =
       includeWhen gap (declDelimiter DeclSeparate) <> printed piece
@@ -73,11 +72,12 @@ topLevelDecls ctx magicCommentRanges ds = case magicCommentRanges of
     gapBelow = \case
       Preserved _ to -> [to + 1]
       Formatted _ -> []
+    lineEnd n = maybe 1 ((+ 1) . T.length) (lineAt n ls)
     printed = \case
       Formatted run -> decls ctx Free (NE.toList run)
       Preserved from to ->
         located
-          (mkSpan (from, 1) (to, maybe 1 ((+ 1) . T.length) (lineAt to ls)))
+          (Just (mkSpan (from, 1) (to, lineEnd to)))
           ( verbatimLines AtMargin KeepWhitespace $
               mapMaybe (`lineAt` ls) [from .. to]
           )
@@ -130,11 +130,8 @@ decls ctx style ds =
       (gap, (_, printed)) <- zip (above : repeat mempty) (NE.toList current)
     ]
   where
-    isSignatureFile = ctxSourceType ctx == SignatureSource
     declaration d = at ctx d (hsDecl ctx style)
-    groups =
-      fmap (\d -> (d, declaration d))
-        <$> groupDecls ctx isSignatureFile ds
+    groups = fmap (\d -> (d, declaration d)) <$> groupDecls ctx ds
 
     -- The boundary between each two neighbouring groups: with the empty
     -- line between them where there is one, and holding them on their
@@ -185,22 +182,21 @@ decls ctx style ds =
 groupDecls ::
   -- | The context.
   Ctx ->
-  -- | Are these the declarations of a signature file?
-  Bool ->
   -- | The declarations.
   [LHsDecl GhcPs] ->
   [NonEmpty (LHsDecl GhcPs)]
-groupDecls _ _ [] = []
-groupDecls ctx isSignatureFile (d : ds)
-  | isDocNext (unLoc d) = case groupDecls ctx isSignatureFile ds of
+groupDecls _ [] = []
+groupDecls ctx (d : ds)
+  | isDocNext (unLoc d) = case groupDecls ctx ds of
       [] -> [d :| []]
       (g : gs)
         | isDoc (unLoc (NE.head g)) -> (d :| []) : g : gs
         | otherwise -> (d <| g) : gs
   | otherwise =
       let (together, rest) = gather (d :| []) ds
-       in (d :| together) : groupDecls ctx isSignatureFile rest
+       in (d :| together) : groupDecls ctx rest
   where
+    isSignatureFile = ctxSourceType ctx == SignatureSource
     gather gathered = \case
       current : more
         | belongs gathered current ->
@@ -400,15 +396,9 @@ constructorNames LConsWithFields{..} =
 
 -- | Do the two declarations name anything in common?
 shareAName :: [RdrName] -> [RdrName] -> Bool
-shareAName xs ys = overlaps (sort (fmap spelling xs)) (sort (fmap spelling ys))
+shareAName xs ys = not (Set.disjoint (spellings xs) (spellings ys))
   where
-    spelling :: RdrName -> String
-    spelling = unpackFS . occNameFS . rdrNameOcc
-    overlaps (a : as) (b : bs)
-      | a < b = overlaps as (b : bs)
-      | a > b = overlaps (a : as) bs
-      | otherwise = True
-    overlaps _ _ = False
+    spellings = Set.fromList . fmap (occNameString . rdrNameOcc)
 
 -- | Print one declaration.
 hsDecl :: Ctx -> FamilyStyle -> HsDecl GhcPs -> Doc
@@ -489,7 +479,7 @@ defaultDecl ctx (DefaultDecl (keyword, open, close) className types) =
       <> break
       <> parens
         (spanOf open, spanOf close)
-        (commaSep (ctxCommaStyle ctx) (fmap (align . hsType ctx) types))
+        (commaSepAligned ctx (fmap (hsType ctx) types))
 
 -- | An @ANN@ pragma.
 annDecl :: Ctx -> AnnDecl GhcPs -> Doc
@@ -546,13 +536,7 @@ foreignImport ctx (CImport src callConv safety _ _) =
         (isGoodSrcSpan (getLocA safety))
         (space <> outputable safety)
   )
-    >+> at
-      ctx
-      src
-      ( \case
-          NoSourceText -> mempty
-          SourceText lit -> break <> stringLiteral lit
-      )
+    >+> foreignEntity ctx src
 
 -- | The head of a foreign export after its keywords.
 foreignExport ::
@@ -562,6 +546,16 @@ foreignExport ::
   ForeignExport GhcPs ->
   Doc
 foreignExport ctx (CExport src (L loc (CExportStatic _ _ callConv))) =
-  at ctx (L loc callConv) outputable
-    <> space
-    <> at ctx src sourceText
+  at ctx (L loc callConv) outputable >+> foreignEntity ctx src
+
+-- | The string naming a foreign entity, where one was written.
+foreignEntity ::
+  -- | The context.
+  Ctx ->
+  -- | The string.
+  LocatedE SourceText ->
+  Doc
+foreignEntity ctx src =
+  at ctx src $ \case
+    NoSourceText -> mempty
+    SourceText lit -> break <> stringLiteral lit

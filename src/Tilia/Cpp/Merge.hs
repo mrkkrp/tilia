@@ -42,7 +42,8 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 
-import Tilia.Cpp.Directives (Guard, Varied (..), guardText, untouched)
+import Tilia.Cpp.Directives (Varied (..), untouched)
+import Tilia.Cpp.Macros (Guard, guardText)
 import Tilia.Doc
   ( Conditional (..),
     DeclDelimiterStyle (..),
@@ -60,6 +61,7 @@ import Tilia.Doc
     onlyBreaks,
     onlySpacing,
     printedFrom,
+    printedRange,
     printsNothing,
     printsOnOneLine,
     referentIn,
@@ -72,8 +74,8 @@ import Tilia.Doc
     pattern Cat,
   )
 import Tilia.Doc.Combinators qualified as Doc
-import Tilia.Source (Lines, lineAt, offsetOf)
-import Tilia.Span (Span (..), covers, endOf, meets, startOf)
+import Tilia.Source.Lines (Lines, lineAt, offsetOf)
+import Tilia.Span (Span (..), covers, endOf, intersects, startOf)
 
 -- | A conditional other than the one asked about that answering a question
 -- settles, or rules branches of out, for some answers at least.
@@ -770,7 +772,7 @@ agreeOn varied layout x0 y0 = case (x, y) of
       && length bs == length cs
       && and [g == h && inside p q | ((g, p), (h, q)) <- zip bs cs]
       && inside x' y'
-  (DFence s x', DFence t y') -> meets s t && inside x' y'
+  (DFence s x', DFence t y') -> intersects s t && inside x' y'
   _ -> case (unwrap x, unwrap y) of
     (Just (w, x'), Just (v, y')) ->
       samePlacing w v && agree varied (layoutInside layout w) x' y'
@@ -1006,9 +1008,7 @@ inWrittenOrder bs = concatMap reorder . groupBy ((==) `on` gap)
               cs
               (fmap snd (sortOn fst (zip ls cs)))
       _ -> cs
-    firstLine c = case concatMap printedFrom (chWith c) of
-      [] -> Nothing
-      ls -> Just (minimum (fmap fst ls))
+    firstLine c = fst <$> printedRange (mconcat (chWith c))
 
 -- | The wrapper standing for several, if each is of a kind with the first:
 -- the smallest span covering theirs for a region, for a group broken if any
@@ -1029,8 +1029,8 @@ joint = \case
 -- | Could what these two wrappers hold be merged under one of them?
 kin :: Wrapper -> Wrapper -> Bool
 kin a b = case (a, b) of
-  (WLocated s, WLocated t) -> meets s t
-  (WFence s, WFence t) -> meets s t
+  (WLocated s, WLocated t) -> intersects s t
+  (WFence s, WFence t) -> intersects s t
   (WGroup _, WGroup _) -> True
   _ -> samePlacing a b
 

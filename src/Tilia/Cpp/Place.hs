@@ -35,16 +35,20 @@ import Tilia.Comments
   )
 import Tilia.Comments.Attach (Margin (..), attachScopedComments)
 import Tilia.Cpp.Directives
-  ( CppError (..),
-    Directive (..),
-    GroupSpec (..),
-    Guard (..),
+  ( GroupSpec (..),
     allGroups,
-    dSpan,
-    directives,
     opaqueDirectives,
     readConditionals,
   )
+import Tilia.Cpp.Error (CppError (..))
+import Tilia.Cpp.Expansion
+  ( Directive (..),
+    dSpan,
+    directiveWrittenOnLine,
+    directives,
+    isDirective,
+  )
+import Tilia.Cpp.Macros (Guard (..))
 import Tilia.Doc
   ( Conditional (..),
     Doc (..),
@@ -68,16 +72,7 @@ import Tilia.Doc.Combinators
     includeWhen,
     newline,
   )
-import Tilia.Source
-  ( Lines,
-    Written (..),
-    blankAt,
-    directiveWrittenOnLine,
-    isDirective,
-    lineAt,
-    lineTextsFrom,
-    linesOf,
-  )
+import Tilia.Source.Lines (Lines, blankAt, lineAt, lineTextsFrom, linesOf)
 import Tilia.Span (Span (..), farRight, mkSpan, startPoint)
 
 -- | What the configurations of a module had besides their code.
@@ -203,7 +198,7 @@ restoreUnprinted source macros found doc = do
       (filter (not . inComment . fst) macros)
   pure placed
   where
-    written = linesOf (Written source)
+    written = linesOf source
     directiveAt n =
       maybe False isDirective (lineAt n written) || any ((== n) . fst) macros
     inComment n =
@@ -580,12 +575,12 @@ placeAt present written n body continuing = among []
       | otherwise = case break startsAfter (spine d) of
           (before, after)
             | (front, holder : back) <- splitAt (writtenLast before) before,
-              maybe False (>= n) (endOf holder) ->
+              maybe False (>= n) (lastLine holder) ->
                 mconcat (front <> [within ctx holder] <> back <> after)
             | (later, holder : rest) <- break holds after ->
                 mconcat (before <> later <> [within ctx holder] <> rest)
             | Just (printed, anchor, spacing) <- lastBounded before,
-              Just from <- endOf anchor,
+              Just from <- lastLine anchor,
               Just ls <- written ->
                 if any (`blankAt` ls) [from .. n - 1]
                   || not (all onlySpacing spacing)
@@ -621,7 +616,7 @@ placeAt present written n body continuing = among []
         else body
 
     writtenLast ds =
-      case [(from, i) | (i, Just from) <- zip [0 ..] (fmap startOf ds)] of
+      case [(from, i) | (i, Just from) <- zip [0 ..] (fmap firstLine ds)] of
         [] -> length ds
         starts -> snd (maximum starts)
 
@@ -631,7 +626,7 @@ placeAt present written n body continuing = among []
 
     startsAfter = \case
       DLocated s _ | spanStartColumn s == farRight -> spanStartLine s >= n
-      x -> maybe False (> n) (startOf x)
+      x -> maybe False (> n) (firstLine x)
 
     lastBounded ds = case break
       (maybe False (const True) . boundsOf)
@@ -645,8 +640,8 @@ placeAt present written n body continuing = among []
     leads = (== Just LeadingSeparator) . separatorSide
 
     unbounded = isNothing . boundsOf
-    startOf = fmap fst . boundsOf
-    endOf = fmap snd . boundsOf
+    firstLine = fmap fst . boundsOf
+    lastLine = fmap snd . boundsOf
 
 -- | Which alternative of which choice, from the outside in: the
 -- configurations a place in a document is printed in.

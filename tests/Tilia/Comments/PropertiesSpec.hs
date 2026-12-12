@@ -32,11 +32,12 @@ import Tilia.Corpus
     obtain,
     vendoredExamples,
   )
-import Tilia.Format (describeFormatError, formattingFailed)
+import Tilia.Corpus.Session (exampleSession)
+import Tilia.Format (formatSource)
+import Tilia.Format.Error (describeFormatError, formattingFailed)
 import Tilia.Parser (parseModule, pmModule)
 import Tilia.Terminal.Palette (Coloration (Plain))
-import Tilia.TestConfig (formatExample)
-import Tilia.TestUtils (defaultParserConfig, withEachSettings)
+import Tilia.TestUtils (ghc2021Defaults, withEachSettings)
 import Tilia.Utils (readUtf8File, tshow)
 
 spec :: Spec
@@ -50,11 +51,8 @@ spec = do
         it path . forAllShrink (placesAmong places) shrinkPlaces $ \chosen ->
           let written = commented chosen source
            in ioProperty $
-                formatExample
-                  (Do #check)
-                  settings
-                  Nothing
-                  Map.empty
+                formatSource
+                  (exampleSession (Do #check) settings Nothing Map.empty)
                   (takeFileName path)
                   written
                   <&> \case
@@ -102,7 +100,7 @@ placesIn ::
   Text ->
   [Place]
 placesIn path source =
-  case parseModule defaultParserConfig (takeFileName path) source of
+  case parseModule ghc2021Defaults (takeFileName path) source of
     Left _ -> []
     Right m ->
       Set.toList . Set.fromList $

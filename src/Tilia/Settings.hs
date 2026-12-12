@@ -21,7 +21,6 @@ where
 import Control.Monad (foldM)
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (catMaybes)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
@@ -33,13 +32,13 @@ import Tilia.Utils (byteOrderMark, readBytes, tshow)
 
 -- | What a project can set.
 data Settings = Settings
-  { -- | The column past which what can break is broken.
+  { -- | The column limit for line wrapping.
     settingsColumnLimit :: !Int,
-    -- | How far each level of nesting is indented.
+    -- | The indentation step.
     settingsIndentation :: !Indentation,
-    -- | Where a list laid out on several lines puts its commas.
+    -- | The comma style to use.
     settingsCommaStyle :: !CommaStyle,
-    -- | Where a type laid out on several lines puts its arrows.
+    -- | The arrow style to use.
     settingsArrowStyle :: !ArrowStyle
   }
   deriving (Eq, Show)
@@ -62,8 +61,7 @@ indentationColumns = \case
 data CommaStyle
   = -- | At the end of each line but the last.
     TrailingCommas
-  | -- | At the start of each line but the first, two columns left of the
-    -- items.
+  | -- | At the start of each line but the first.
     LeadingCommas
   deriving (Eq, Show, Bounded, Enum)
 
@@ -87,7 +85,7 @@ defaultSettings =
     }
 
 -- | Settings that differ from 'defaultSettings' in every one but the column
--- limit, which the corpora are formatted with as well.
+-- limit.
 alternativeSettings :: Settings
 alternativeSettings =
   defaultSettings
@@ -119,22 +117,22 @@ describeSettingsProblem = \case
 readSettings :: FilePath -> IO (Either SettingsProblem Settings)
 readSettings root = do
   let path = root </> settingsFile
-  there <- doesFileExist path
-  if not there
-    then pure (Right defaultSettings)
-    else
+  settingsFileExists <- doesFileExist path
+  if settingsFileExists
+    then
       either (Left . SettingsUnreadable) (parseSettings . decoded)
         <$> readBytes path
+    else pure (Right defaultSettings)
   where
     decoded = snd . byteOrderMark . T.decodeUtf8Lenient
 
 -- | Read the settings a file holds: TOML, but only lines of @key = value@
 -- where a value is @true@, @false@ or a whole number.
 parseSettings :: Text -> Either SettingsProblem Settings
-parseSettings written = do
-  entries <- catMaybes <$> traverse entry (zip [1 ..] (T.lines written))
-  fst <$> foldM set (defaultSettings, Map.empty) entries
+parseSettings written =
+  fst <$> foldM line (defaultSettings, Map.empty) (zip [1 ..] (T.lines written))
   where
+    line known (n, l) = entry (n, l) >>= maybe (Right known) (set known)
     entry (n, l) = case T.strip (T.takeWhile (/= '#') l) of
       "" -> Right Nothing
       t

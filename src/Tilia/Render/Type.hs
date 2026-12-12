@@ -24,8 +24,7 @@ module Tilia.Render.Type
     forallTelescope,
     outerBndrs,
     recordFieldsAt,
-    fieldsUnder,
-    fieldDoc,
+    fieldsDocumented,
     conDeclField,
     documentedConDeclField,
     strictness,
@@ -34,6 +33,7 @@ module Tilia.Render.Type
     typeIsDocumented,
     signaturePart,
     typeBreak,
+    boxityBrackets,
     asSigType,
   )
 where
@@ -46,7 +46,7 @@ import Data.Set qualified as Set
 import Data.Text qualified as T
 import GHC.Hs hiding (UnicodeSyntax)
 import GHC.LanguageExtensions.Type (Extension (UnicodeSyntax))
-import GHC.Types.Basic (funPrec)
+import GHC.Types.Basic (Boxity (..), funPrec)
 import GHC.Types.Name.Occurrence (occNameString)
 import GHC.Types.Name.Reader (RdrName, isUnqual, rdrNameOcc)
 import GHC.Types.SourceText
@@ -82,7 +82,7 @@ typeBody ::
   Doc
 typeBody ctx documented here = \case
   HsForAllTy _ tele t ->
-    (if isTrue documented then broken else id) $
+    brokenWhen (isTrue documented) $
       forallTelescope ctx betweenArgs (spanOf t) tele
         <> signaturePart ctx (hsType ctx) t
   HsQualTy _ qs t ->
@@ -92,15 +92,15 @@ typeBody ctx documented here = \case
         betweenArgs
         (spanOf qs)
         (spanOf t)
-        (reserved ctx "=>")
+        "=>"
       <> case unLoc t of
         HsQualTy{} -> recur (unLoc t)
         HsFunTy{} -> hsType ctx t
         _ -> signaturePart ctx recurAt t
-  HsTyVar tok promoted n -> promotion (spanOf tok) promoted n <> name ctx n
+  HsTyVar tok promoted n -> promotion (spanOf tok) promoted <> name ctx n
   HsAppTy _ f x ->
     let (func, args) = gatherAppArgs f [x]
-     in layoutFrom ctx (spanOf f <> spansOf args) . align $
+     in align $
           hsType ctx func
             >+> break
               <> sepBy break (fmap (hsType ctx) args)
@@ -137,15 +137,16 @@ typeBody ctx documented here = \case
         "]"
         (insideBrackets here (hsType ctx t))
   HsTupleTy brackets sort xs ->
-    layoutFrom ctx (spansOf xs) $
-      tupleBrackets
+    layoutAcross ctx xs $
+      boxityBrackets
         (ctxCommaStyle ctx)
-        (parenSpans brackets)
-        sort
-        ( insideBrackets
-            here
-            (commaSep (ctxCommaStyle ctx) (fmap (align . hsType ctx) xs))
+        ( case sort of
+            HsUnboxedTuple -> Unboxed
+            HsBoxedOrConstraintTuple -> Boxed
         )
+        0
+        (parenSpans brackets)
+        (insideBrackets here (commaSepAligned ctx (fmap (hsType ctx) xs)))
   HsSumTy brackets xs ->
     spacedBracket
       0
@@ -176,8 +177,8 @@ typeBody ctx documented here = \case
         "]"
         ( insideBrackets
             here
-            ( quoteGap promoted xs
-                <> commaSep (ctxCommaStyle ctx) (fmap (align . hsType ctx) xs)
+            ( quoteGap promoted
+                <> commaSepAligned ctx (fmap (hsType ctx) xs)
             )
         )
   HsExplicitTupleTy (tok, open, close) promoted xs ->
@@ -186,8 +187,8 @@ typeBody ctx documented here = \case
         (spanOf open, spanOf close)
         ( insideBrackets
             here
-            ( quoteGap promoted xs
-                <> commaSep (ctxCommaStyle ctx) (fmap (align . hsType ctx) xs)
+            ( quoteGap promoted
+                <> commaSepAligned ctx (fmap (hsType ctx) xs)
             )
         )
   HsTyLit _ t -> case t of
@@ -235,13 +236,13 @@ typeChain ctx x op y =
     fixity o = operatorFixity ctx (typeOperatorNamespace (unLoc o)) (unLoc o)
 
 -- | Print a chain of type operators once precedence has regrouped it.
-renderChain :: Ctx -> OpChain (LHsType GhcPs) (LocatedN RdrName) -> Doc
+renderChain :: Ctx -> OpChain (LocatedN RdrName) (LHsType GhcPs) -> Doc
 renderChain ctx = chainAt 1
   where
     chainAt steps = \case
       Operand t -> hsType ctx t
       chain@(Chain operands@(firstOne :| _) operators) ->
-        layoutFrom ctx (chainSpan spanOf chain) $
+        layoutFrom ctx (foldMap spanOf chain) $
           let first' =
                 chainAt
                   (if any isChain (NE.tail operands) then steps + 1 else steps)
@@ -254,9 +255,9 @@ renderChain ctx = chainAt 1
       attachOperator
         Normal
         placing
-        (chainSpan spanOf previous)
+        (foldMap spanOf previous)
         (spanOf op)
-        (chainSpan spanOf operand)
+        (foldMap spanOf operand)
         (name ctx op)
         (chainAt 1 operand)
 
@@ -269,20 +270,22 @@ gatherAppArgs f known = case unLoc f of
   HsAppTy _ l r -> gatherAppArgs l (r : known)
   _ -> (f, known)
 
--- | The brackets a tuple type is written with.
-tupleBrackets ::
+-- | The brackets a tuple is written with.
+boxityBrackets ::
   -- | Where the commas go.
   CommaStyle ->
+  -- | Whether the tuple is boxed.
+  Boxity ->
+  -- | How many steps in from the opening bracket the closing one goes.
+  Int ->
   -- | Where the brackets were written.
   (Maybe Span, Maybe Span) ->
-  -- | Which kind of tuple.
-  HsTupleSort ->
   -- | The items, separated.
   Doc ->
   Doc
-tupleBrackets commas brackets = \case
-  HsUnboxedTuple -> spacedBracket (commaWidth commas) 0 brackets "(#" "#)"
-  HsBoxedOrConstraintTuple -> parens brackets
+boxityBrackets commas boxity closing brackets = case boxity of
+  Boxed -> commaBracketWith commas closing brackets "(" ")"
+  Unboxed -> spacedBracket (commaWidth commas) closing brackets "(#" "#)"
 
 -- | A list or tuple behind the tick that promotes it, if any, its brackets
 -- then a region apart from the tick, so that a comment after the opening
@@ -298,7 +301,7 @@ ticked ::
   Doc ->
   Doc
 ticked here promoted brackets d = case promoted of
-  IsPromoted -> keywordAt here "'" <> maybe id located brackets d
+  IsPromoted -> keywordAt here "'" <> located brackets d
   NotPromoted -> d
 
 -- | The tick on a promoted name, held off it where the name's second
@@ -308,36 +311,16 @@ promotion ::
   Maybe Span ->
   -- | Whether there is one.
   PromotionFlag ->
-  -- | The name.
-  LocatedN RdrName ->
   Doc
-promotion _ NotPromoted _ = mempty
-promotion here IsPromoted n =
-  keywordAt here "'"
-    <> includeWhen (beginsWithTick (showGhc (unLoc n))) space
-  where
-    beginsWithTick shown = case T.uncons (T.drop 1 shown) of
-      Just ('\'', _) -> True
-      _ -> False
+promotion _ NotPromoted = mempty
+promotion here IsPromoted = keywordAt here "'" <> spaceGuardAgainst Tick
 
--- | A promoted list or tuple whose first element is itself promoted needs a
--- space, or @'['a]@ would begin with a character literal.
-quoteGap :: PromotionFlag -> [LHsType GhcPs] -> Doc
-quoteGap IsPromoted (t : _) | startsWithTick (unLoc t) = space
-quoteGap _ _ = mempty
-
--- | Does this type begin with a tick of its own?
-startsWithTick :: HsType GhcPs -> Bool
-startsWithTick = \case
-  HsAppTy _ (L _ f) _ -> startsWithTick f
-  HsAppKindTy _ (L _ t) _ -> startsWithTick t
-  HsOpTy _ _ (L _ x) _ _ -> startsWithTick x
-  HsKindSig _ (L _ t) _ -> startsWithTick t
-  HsTyVar _ IsPromoted _ -> True
-  HsExplicitTupleTy{} -> True
-  HsExplicitListTy{} -> True
-  HsTyLit _ HsCharTy{} -> True
-  _ -> False
+-- | The space inside the opening bracket of a promoted list or tuple whose
+-- items begin with a tick too, or @'['a]@ would begin with a character
+-- literal.
+quoteGap :: PromotionFlag -> Doc
+quoteGap promoted =
+  includeWhen (promoted == IsPromoted) (spaceGuardAgainst CharacterLiteral)
 
 -- | The pragma asking for a field to be unpacked, or not to be.
 unpackPragma :: SrcUnpackedness -> Doc
@@ -404,7 +387,7 @@ context ctx l =
         isUnqual n
           && Set.member
             (T.pack (occNameString (rdrNameOcc n)))
-            (rcMacros (ctxRender ctx))
+            (rcMacros (ctxRenderConfig ctx))
       HsAppTy _ f _ -> headedByMacro f
       _ -> False
 
@@ -420,7 +403,7 @@ leftContext ::
   Doc
 leftContext ctx after ctxt =
   context ctx ctxt
-    <> joinedByArrow ctx break (spanOf ctxt) after (reserved ctx "=>")
+    <> joinedByArrow ctx break (spanOf ctxt) after "=>"
 
 -- | A context over anything that can stand as a constraint.
 --
@@ -449,7 +432,7 @@ contextOf ctx here (o, c) bare render = \case
         render x
   xs ->
     parens (o, c) . insideBrackets here $
-      commaSep (ctxCommaStyle ctx) (fmap (align . render) xs)
+      commaSepAligned ctx (fmap render xs)
 
 -- | Where the outermost parentheses around a context were written.
 contextParens :: GenLocated (EpAnn AnnContext) a -> (Maybe Span, Maybe Span)
@@ -539,7 +522,7 @@ forallOver ctx render bndrs close =
   layoutAcross ctx bndrs $
     txt (reserved ctx "forall")
       >+> break
-        <> align (sepBy break (fmap (align . at_ ctx render) bndrs))
+        <> spread (fmap (at_ ctx render) bndrs)
         <> close
 
 -- | The punctuation that closes a @forall@ on the line of its variables.
@@ -588,7 +571,7 @@ quantifier ctx separator visibility after bndrs =
           separator
           (spansOf bndrs)
           after
-          (reserved ctx "->")
+          "->"
   where
     unclosed = forallOver ctx (tyVarBndr ctx) bndrs mempty
 
@@ -655,7 +638,7 @@ sigTypeWith ::
   HsSigType GhcPs ->
   Doc
 sigTypeWith ctx body HsSig{..} =
-  (if documented then broken else id) $
+  brokenWhen documented $
     outerBndrs ctx (typeBreak documented) (spanOf sig_body) sig_bndrs
       <> body sig_body
   where
@@ -671,7 +654,7 @@ typeAscription ::
   LHsSigType GhcPs ->
   Doc
 typeAscription ctx before sigType =
-  joinedByArrow ctx separator before (spanOf sigType) (reserved ctx "::")
+  joinedByArrow ctx separator before (spanOf sigType) "::"
     <> at ctx sigType (sigTypeWith ctx (signaturePart ctx (hsType ctx)))
   where
     separator = typeBreak (typeIsDocumented (unLoc (sig_body (unLoc sigType))))
@@ -727,25 +710,21 @@ recordFields ::
   [LHsConDeclRecField GhcPs] ->
   Doc
 recordFields ctx enclosing braces xs =
-  brokenForDocs
+  brokenWhen documented
     . bracketWith 0 braces "{" "}"
     . insideBrackets enclosing
     $ commaSep commas (fmap field xs)
   where
-    brokenForDocs = if documented then broken else id
-    documented =
-      printsWholeLineDocs ctx (fieldsUnder ctx) (mapMaybe (fieldDoc . unLoc) xs)
+    documented = fieldsDocumented ctx xs
     commas = ctxCommaStyle ctx
     field = case commas of
       TrailingCommas -> \l ->
-        align . maybe id located (spanOf l) $
+        align . located (spanOf l) $
           flat (foldMap (haddockInline ctx Pipe) (fieldDoc (unLoc l)))
             <> layoutFrom ctx (spanOf l) (recordField ctx (unLoc l))
       LeadingCommas -> \l ->
         align (at_ ctx (recordField ctx) l)
-          <> foldMap
-            (\d -> newline <> haddock ctx Caret d)
-            (fieldDoc (unLoc l))
+          <> haddockBelow ctx (fieldDoc (unLoc l))
 
 -- | Do the fields of a record have their Haddocks put under them, as with
 -- leading commas?
@@ -755,6 +734,16 @@ fieldsUnder ctx = fromBool (ctxCommaStyle ctx == LeadingCommas)
 -- | The Haddock of a field of a record.
 fieldDoc :: HsConDeclRecField GhcPs -> Maybe (LHsDoc GhcPs)
 fieldDoc HsConDeclRecField{cdrf_spec} = cdf_doc cdrf_spec
+
+-- | Do the fields of a record have their Haddocks on lines of their own?
+fieldsDocumented ::
+  -- | The context.
+  Ctx ->
+  -- | The fields.
+  [LHsConDeclRecField GhcPs] ->
+  Bool
+fieldsDocumented ctx xs =
+  printsWholeLineDocs ctx (fieldsUnder ctx) (mapMaybe (fieldDoc . unLoc) xs)
 
 -- | One field of a record, multiplicity included, without its
 -- documentation.
@@ -774,7 +763,7 @@ recordField ctx HsConDeclRecField{..} = case cdrf_names of
             break
             (spansOf cdrf_names)
             typeSpan
-            (reserved ctx "::")
+            "::"
           <> conDeclField ctx cdrf_spec
       )
   where
@@ -788,7 +777,7 @@ conDeclField ::
   HsConDeclField GhcPs ->
   Doc
 conDeclField ctx CDF{..} =
-  maybe id located (spanOf pragma <> spanOf bang <> spanOf cdf_type) $
+  located (spanOf pragma <> spanOf bang <> spanOf cdf_type) $
     unpackPragma cdf_unpack
       <> strictness (spanOf bang) cdf_bang
       <> hsType ctx cdf_type
@@ -814,4 +803,4 @@ typeArgument ctx = \case
 
 -- | Where an argument was.
 typeArgSpan :: LHsTypeArg GhcPs -> Maybe Span
-typeArgSpan = spanOfSrcSpan . lhsTypeArgSrcSpan
+typeArgSpan = spanOf . lhsTypeArgSrcSpan

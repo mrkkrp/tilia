@@ -15,50 +15,48 @@ import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (mapMaybe)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 
 import Tilia.Fixity
-  ( Certain (..),
-    Established (..),
+  ( Exports (..),
     Fixity (..),
-    Import (..),
     ModuleChain (..),
     Namespace (..),
+    NonEmptyModuleChain (..),
     OpName (..),
+    spellFixity,
+    spellModuleChain,
+  )
+import Tilia.Fixity.Scope
+  ( FixityScope (..),
     Provenance (..),
     Resolution (..),
-    Scope (..),
     disagreement,
     fixityInScope,
-    importedFrom,
     lookupFixity,
-    moduleImports,
     operatorSpelling,
     operatorsUsed,
     reachIn,
     reachUnqualified,
     spellDisagreement,
-    spellFixity,
-    spellModuleChain,
     spellUnreadIn,
   )
+import Tilia.Fixity.Source (Import (..), importedFrom, moduleImports)
 import Tilia.Parser (ParsedModule (..))
-import Tilia.Terminal (indent, wrappedUnder)
+import Tilia.Terminal (hangingIndent, indent)
 import Tilia.Terminal.Palette (Color (Operator, Place), Coloration, paint)
 import Tilia.Utils (spellList, tshow)
 
 -- | Everything that decided one module's fixities.
 data FixityNotes = FixityNotes
-  { -- | What each import brought, in the order the module writes them.
+  { -- | Imports.
     notedImports :: [ImportNote],
-    -- | Resolutions per operator, with the namespaces each holds in.
-    notedOperators :: [(Namespaces, OperatorNote)],
-    -- | What operators the module declares, with the namespaces each
-    -- declaration is in.
-    notedDeclarations :: [(Namespaces, (Text, Fixity))]
+    -- | Resolutions per operator.
+    notedOperators :: [OperatorNote],
+    -- | Fixity declarations in this module.
+    notedDeclarations :: [DeclarationNote]
   }
   deriving (Eq, Show)
 
@@ -73,11 +71,10 @@ data ImportNote = ImportNote
     -- | How many fixities it brings in, or 'Nothing' when it could not be
     -- read at all.
     noteFixityCount :: Maybe Int,
-    -- | Where reading it went before giving up, for each way that left some
-    -- names unsettled, ending at the module that actually stopped it. Empty
-    -- for an import that settles every name; a way is empty for one unread
-    -- on its own account.
-    noteUnsettled :: [[Text]]
+    -- | Where reading it went below it before giving up, for each way that
+    -- left some names unsettled. Empty for an import that settles every
+    -- name.
+    noteUnsettled :: [ModuleChain]
   }
   deriving (Eq, Show)
 
@@ -85,6 +82,8 @@ data ImportNote = ImportNote
 data OperatorNote = OperatorNote
   { -- | The operator as the module writes it, qualifier and all.
     noteSpelling :: Text,
+    -- | The namespaces the answer comes from.
+    noteNamespaces :: Namespaces,
     -- | What the scope answered for it.
     noteResolution :: Resolution,
     -- | What each import in scope brings, where they disagree about it.
@@ -92,20 +91,31 @@ data OperatorNote = OperatorNote
   }
   deriving (Eq, Show)
 
+-- | One fixity the module declares.
+data DeclarationNote = DeclarationNote
+  { -- | The operator.
+    noteDeclared :: Text,
+    -- | The namespaces the declaration governs.
+    noteGoverns :: Namespaces,
+    -- | The fixity.
+    noteFixity :: Fixity
+  }
+  deriving (Eq, Show)
+
 -- | The namespaces an entry holds in.
 data Namespaces = One Namespace | Both
-  deriving (Eq, Show)
+  deriving (Eq, Ord, Show)
 
 -- | Record everything that decided one module's fixities.
 fixityNotes ::
   -- | Whether @ImplicitPrelude@ is on, so that the Prelude is listed among
   -- the imports exactly when the module actually has it.
   Choice "implicitPrelude" ->
-  -- | What reading each module in scope established, as the resolver
-  -- answers it for what 'importedFrom' says of an import.
-  ((Maybe Text, Text) -> IO Established) ->
+  -- | What each module in scope exports, as the resolver answers it for
+  -- what 'importedFrom' says of an import.
+  ((Maybe Text, Text) -> IO Exports) ->
   -- | The scope the module was formatted under.
-  Scope ->
+  FixityScope ->
   -- | The module's configurations.
   NonEmpty ParsedModule ->
   IO FixityNotes
@@ -123,11 +133,11 @@ fixityNotes implicitPrelude resolve scope configurations = do
   where
     alongside i = do
       answer <- resolve (importedFrom i)
-      let fixities = establishedFixities answer
+      let fixities = exportsFixities answer
           readNothing =
             Map.null fixities
-              && Set.null (certainNames (establishedCertain answer))
-              && not (Set.null (establishedUntold answer))
+              && Set.null (exportsCertainNames answer)
+              && not (Set.null (exportsUnknownNames answer))
       pure
         ImportNote
           { noteModule = importModule i,
@@ -142,44 +152,53 @@ fixityNotes implicitPrelude resolve scope configurations = do
                 else Just (Set.size (Set.map snd (Map.keysSet fixities))),
             noteUnsettled =
               Set.toList
-                ( Map.keysSet (establishedUnsettled answer)
-                    <> establishedUntold answer
+                ( Map.keysSet (exportsUnknownFixities answer)
+                    <> exportsUnknownNames answer
                 )
           }
 
     used =
-      joined . Map.elems $
+      joined (\namespaces o -> o{noteNamespaces = namespaces}) . Map.elems $
         Map.fromList
-          [ ((noteSpelling note, answering), (One answering, note))
-          | (answering, note) <-
+          [ ((noteSpelling note, noteNamespaces note), note)
+          | note <-
               fmap
                 aboutOperator
-                (concatMap (operatorsUsed . pmGathered) configurations)
+                (concatMap (operatorsUsed . pmAstNodes) configurations)
           ]
 
     here =
-      joined . Map.elems $
+      joined (\namespaces d -> d{noteGoverns = namespaces}) . Map.elems $
         Map.fromList
-          [ ((op, namespace), (One namespace, (op, fixity)))
+          [ ((op, namespace), DeclarationNote op (One namespace) fixity)
           | namespace <- [InTypes, InTerms],
             (OpName op, (fixity, DeclaredHere)) <-
               Map.toList (reachUnqualified (reachIn namespace scope))
           ]
 
     aboutOperator (namespace, (qualifier, op)) =
-      ( maybe namespace fst (fixityInScope scope namespace qualifier op),
-        OperatorNote
-          { noteSpelling = operatorSpelling qualifier op,
-            noteResolution = lookupFixity scope namespace qualifier op,
-            noteDisagreement = disagreement scope namespace qualifier op
-          }
-      )
+      OperatorNote
+        { noteSpelling = operatorSpelling qualifier op,
+          noteNamespaces =
+            One
+              (maybe namespace fst (fixityInScope scope namespace qualifier op)),
+          noteResolution = lookupFixity scope namespace qualifier op,
+          noteDisagreement = disagreement scope namespace qualifier op
+        }
 
 -- | Join adjacent entries that differ only in their namespaces.
-joined :: Eq a => [(Namespaces, a)] -> [(Namespaces, a)]
-joined = \case
-  (_, a) : (_, b) : rest | a == b -> (Both, a) : joined rest
-  entry : rest -> entry : joined rest
+joined ::
+  Eq a =>
+  -- | Give an entry other namespaces.
+  (Namespaces -> a -> a) ->
+  -- | The entries.
+  [a] ->
+  [a]
+joined withNamespaces = \case
+  a : b : rest
+    | withNamespaces Both a == withNamespaces Both b ->
+        withNamespaces Both a : joined withNamespaces rest
+  a : rest -> a : joined withNamespaces rest
   [] -> []
 
 -- | Set out all the 'FixityNotes' per file.
@@ -187,97 +206,125 @@ renderFixityNotes :: Coloration -> Map FilePath FixityNotes -> [Text]
 renderFixityNotes coloration notes =
   concat
     [ (indent 1 <> "fixities for " <> paint coloration Place (T.pack path))
-        : aboutFile coloration told
+        : singleFile coloration told
     | (path, told) <- Map.toList notes
     ]
 
 -- | One file's account, in reading order.
-aboutFile :: Coloration -> FixityNotes -> [Text]
-aboutFile coloration notes =
+singleFile ::
+  -- | How to color it.
+  Coloration ->
+  -- | The file's notes.
+  FixityNotes ->
+  [Text]
+singleFile coloration notes =
   concat
-    [ section "imports" fromImport (notedImports notes),
-      section "operators" fromOperator (notedOperators notes),
-      section "declared here" fromOwn (notedDeclarations notes)
+    [ section "imports" (spellImportNote coloration) (notedImports notes),
+      section "operators" (spellOperatorNote coloration) (notedOperators notes),
+      section
+        "declared here"
+        (spellDeclarationNote coloration)
+        (notedDeclarations notes)
     ]
   where
-    section what render items
+    section what spell items
       | null items = []
-      | otherwise = heading what : concatMap (entry . render) items
+      | otherwise = heading what : concatMap (entry . spell) items
     heading what = indent 2 <> "· " <> what
+    entry = hangingIndent 4 (indent 3 <> "· ")
 
-    entry = wrappedUnder 4 (indent 3 <> "· ")
-
-    fromImport i =
-      named (noteModule i)
-        <> qualification i
-        <> ": "
-        <> case noteFixityCount i of
-          Nothing -> "could not be read" <> stops ", stopped at " i
-          Just n
-            | null (noteUnsettled i) -> fixities n
-            | otherwise -> fixities n <> ", incomplete" <> stops " at " i
-
-    stops lead i = case mapMaybe nonEmpty (noteUnsettled i) of
-      [] -> ""
-      below -> lead <> spellList (fmap stop below)
-    stop way =
-      named (NE.last way)
-        <> foldMap
-          ( \path ->
-              " (via " <> spellModuleChain coloration (ModuleChain path) <> ")"
-          )
-          (nonEmpty (NE.init way))
-
-    qualification i = case (noteQualified i, noteAlias i) of
+-- | What an import brought, as one entry of the account.
+spellImportNote ::
+  -- | How to color it.
+  Coloration ->
+  -- | The import.
+  ImportNote ->
+  Text
+spellImportNote coloration i =
+  named (noteModule i)
+    <> qualification
+    <> ": "
+    <> case noteFixityCount i of
+      Nothing -> "could not be read" <> stops ", stopped at "
+      Just n
+        | null (noteUnsettled i) -> fixities n
+        | otherwise -> fixities n <> ", incomplete" <> stops " at "
+  where
+    qualification = case (noteQualified i, noteAlias i) of
       (True, Just alias) -> " qualified as " <> named alias
       (True, Nothing) -> " qualified"
       (False, Just alias) -> " as " <> named alias
       (False, Nothing) -> ""
+    stops lead =
+      case [way | OtherModule (NonEmptyModuleChain way) <- noteUnsettled i] of
+        [] -> ""
+        below -> lead <> spellList (fmap stop below)
+    stop way =
+      named (NE.last way)
+        <> foldMap
+          ( \path ->
+              " (via "
+                <> spellModuleChain coloration (NonEmptyModuleChain path)
+                <> ")"
+          )
+          (nonEmpty (NE.init way))
+    fixities = \case
+      1 -> "1 fixity"
+      n -> tshow n <> " fixities"
+    named = paint coloration Place
 
-    fromOwn (namespaces, (op, fixity)) =
-      operator op
-        <> " "
-        <> spellFixity fixity
-        <> " "
-        <> spellNamespaces namespaces
-
-    fromOperator (namespaces, o) =
-      operator (noteSpelling o)
-        <> " "
-        <> case noteResolution o of
-          Resolved fixity provenance ->
-            spellFixity fixity
-              <> " "
-              <> spellNamespaces namespaces
-              <> ", "
-              <> from provenance
-              <> ambiguously o
-          Unresolved missing ->
-            "unknown "
-              <> spellNamespaces namespaces
-              <> ": may be declared in "
-              <> spellUnreadIn coloration missing
-
-    spellNamespaces = \case
-      One InTypes -> "(type)"
-      One InTerms -> "(term)"
-      Both -> "(type & term)"
-
+-- | What the scope answered for an operator, as one entry of the account.
+spellOperatorNote ::
+  -- | How to color it.
+  Coloration ->
+  -- | The operator.
+  OperatorNote ->
+  Text
+spellOperatorNote coloration o =
+  paint coloration Operator (noteSpelling o)
+    <> " "
+    <> case noteResolution o of
+      Resolved fixity provenance ->
+        spellFixity fixity
+          <> " "
+          <> spellNamespaces (noteNamespaces o)
+          <> ", "
+          <> from provenance
+          <> ambiguously
+      Unresolved missing ->
+        "unknown "
+          <> spellNamespaces (noteNamespaces o)
+          <> ": may be declared in "
+          <> spellUnreadIn coloration missing
+  where
     from = \case
       DeclaredHere -> "declared in this module"
-      DeclaredIn m -> "declared in " <> named m
+      DeclaredIn m -> "declared in " <> paint coloration Place m
       BuiltIn -> "built into the language"
       ReportDefault -> "the Report's default"
-
-    ambiguously o = case noteDisagreement o of
+    ambiguously = case noteDisagreement o of
       Nothing -> ""
       Just offers ->
         ", and the imports disagree about it: "
           <> spellDisagreement coloration offers
 
-    named = paint coloration Place
-    operator = paint coloration Operator
+-- | A fixity the module declares, as one entry of the account.
+spellDeclarationNote ::
+  -- | How to color it.
+  Coloration ->
+  -- | The declaration.
+  DeclarationNote ->
+  Text
+spellDeclarationNote coloration d =
+  paint coloration Operator (noteDeclared d)
+    <> " "
+    <> spellFixity (noteFixity d)
+    <> " "
+    <> spellNamespaces (noteGoverns d)
 
-    fixities = \case
-      1 -> "1 fixity"
-      n -> tshow n <> " fixities"
+-- | Namespaces as the account shows them.
+spellNamespaces :: Namespaces -> Text
+spellNamespaces = \case
+  One InTypes -> "(type)"
+  One InTerms -> "(term)"
+  Both -> "(type & term)"

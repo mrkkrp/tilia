@@ -28,12 +28,14 @@ import Data.Text.Encoding (decodeUtf8')
 import Data.Traversable (for)
 
 import Tilia.Corpus (Example (..))
+import Tilia.Corpus.Session (defaultsFor, exampleSession)
 import Tilia.Cpp (usesCpp)
-import Tilia.Format (AstCheck (..), rewritten)
-import Tilia.Parser (ParserConfig (..), parseModule)
-import Tilia.Pragma (Defaults)
+import Tilia.Equivalence (programDifference)
+import Tilia.Format (formatSource)
+import Tilia.Parser (parseModule)
+import Tilia.Pragma (Defaults, effectiveExtensions)
+import Tilia.Session (AstCheck (..))
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
-import Tilia.TestConfig (defaultsFor, effectiveExtensionsFor, formatExample)
 
 -- | What part of a run a benchmark measures.
 data Stage
@@ -42,7 +44,7 @@ data Stage
   | -- | Checking that what formatting printed is the program it was given,
     -- as @--check-ast@ does.
     Check
-  | -- | Reading what the modules of a package establish out of its tarball.
+  | -- | Reading what the modules of a package export out of its tarball.
     Resolve
   | -- | The same, out of a cache that an earlier reading filled.
     Recall
@@ -266,26 +268,30 @@ subjectOf settings package ownModules isChecked name source =
       subjectSource = source,
       subjectFormat =
         fmap (either (const Nothing) Just)
-          . formatExample (Don't #check) settings package ownModules path,
+          . formatSource
+            (exampleSession (Don't #check) settings package ownModules)
+            path,
       subjectCheck =
         if isChecked
           then
             Just
               ( fst
-                  . rewritten
-                    parser
+                  . programDifference
+                    defaults
                     EachCppBranch
                     extensions
                     path
-                    (source, tree)
+                    source
+                    tree
               )
           else Nothing
     }
   where
     path = T.unpack name
-    parser = ParserConfig (defaultsFor package)
-    extensions = effectiveExtensionsFor package source
+    defaults = defaultsFor package
+    extensions = effectiveExtensions defaults source
     cpp = usesCpp extensions source
     tree
       | isTrue cpp = Nothing
-      | otherwise = either (const Nothing) Just (parseModule parser path source)
+      | otherwise =
+          either (const Nothing) Just (parseModule defaults path source)

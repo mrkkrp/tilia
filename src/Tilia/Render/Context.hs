@@ -6,6 +6,9 @@ module Tilia.Render.Context
     RenderConfig (..),
     defaultRenderConfig,
     Ctx (..),
+    ctxIndentation,
+    ctxCommaStyle,
+    ctxArrowStyle,
     Knot (..),
     FamilyStyle (..),
     ArrowStyle (..),
@@ -31,6 +34,7 @@ module Tilia.Render.Context
     layoutAcross,
     writtenOnOneLine,
     attachOperator,
+    commaSepAligned,
     joinedByArrow,
     lineLed,
 
@@ -56,40 +60,30 @@ import Tilia.Comments
   ( Comment (..),
     CommentStyle (..),
   )
+import Tilia.Cpp.Expansion (directivePresentOnLine)
 import Tilia.Doc.Combinators
-import Tilia.Fixity
-  ( Fixity,
-    Namespace (..),
-    Resolution (..),
-    Scope,
-    lookupFixity,
-    opName,
-    qualifierOf,
+import Tilia.Fixity (Fixity, Namespace (..), opName, qualifierOf)
+import Tilia.Fixity.Scope (FixityScope, Resolution (..), lookupFixity)
+import Tilia.Parser (SourceType)
+import Tilia.Settings
+  ( ArrowStyle (..),
+    Indentation,
+    Settings (..),
+    defaultSettings,
   )
-import Tilia.Settings (ArrowStyle (..), Indentation, Settings, defaultSettings)
-import Tilia.Source
-  ( Source,
-    SourceType,
-    blankAt,
-    directivePresentOnLine,
-    lineAt,
-    offsetOf,
-    quoteEndingFrom,
-    sourceLines,
-  )
+import Tilia.Source (Source (..), quoteEndingFrom)
+import Tilia.Source.Lines (blankAt, lineAt, offsetOf)
 import Tilia.Span
 import Tilia.Span.Ghc
 
 ----------------------------------------------------------------------------
 -- The context
 
--- | What the printer needs to know about the module beyond its text.
+-- | What the printer needs to know about the module beyond its text, the
+-- same for every configuration of it.
 data RenderConfig = RenderConfig
-  { -- | Extensions in force, from the module's own pragmas and from the
-    -- package it belongs to.
-    rcExtensions :: Set Extension,
-    -- | What the module can see, if it could be worked out.
-    rcScope :: Maybe Scope,
+  { -- | What the module can see, if it could be worked out.
+    rcFixityScope :: Maybe FixityScope,
     -- | The lines of every conditional's directives, which the names of an
     -- import list are not sorted across.
     rcDirectiveLines :: [Int],
@@ -119,8 +113,7 @@ data RenderConfig = RenderConfig
 defaultRenderConfig :: RenderConfig
 defaultRenderConfig =
   RenderConfig
-    { rcExtensions = Set.empty,
-      rcScope = Nothing,
+    { rcFixityScope = Nothing,
       rcDirectiveLines = [],
       rcImportBarriers = [],
       rcImportBounds = const Nothing,
@@ -130,28 +123,39 @@ defaultRenderConfig =
       rcSettings = defaultSettings
     }
 
--- | Everything a printer may need beyond the node it is given.
+-- | Everything a printer may need beyond the node it is given: the
+-- 'RenderConfig', what it reads of the configuration being printed, and
+-- what is worked out from them for printing.
 data Ctx = Ctx
   { -- | How the module is rendered.
-    ctxRender :: RenderConfig,
-    -- | The type of the source file.
+    ctxRenderConfig :: RenderConfig,
+    -- | Whether GHC read the configuration as a module or as a Backpack
+    -- signature.
     ctxSourceType :: SourceType,
+    -- | The module as its author wrote it.
+    ctxSource :: Source,
+    -- | The extensions the configuration was read with.
+    ctxExtensions :: Set Extension,
     -- | The uses of an operator a local binding captures, by where the
     -- operator is written, with their fixities.
     ctxCaptured :: Map Span Fixity,
-    -- | The module as its author wrote it.
-    ctxSource :: Source,
     -- | The author's own text for each Haddock, by starting position.
     ctxHaddocks :: Map (Int, Int) Comment,
     -- | The knot.
-    ctxKnot :: Knot,
-    -- | How far each level of nesting is indented.
-    ctxIndentation :: Indentation,
-    -- | Where a list laid out on several lines puts its commas.
-    ctxCommaStyle :: CommaStyle,
-    -- | Where a type laid out on several lines puts its arrows.
-    ctxArrowStyle :: ArrowStyle
+    ctxKnot :: Knot
   }
+
+-- | How far each level of nesting is indented.
+ctxIndentation :: Ctx -> Indentation
+ctxIndentation = settingsIndentation . rcSettings . ctxRenderConfig
+
+-- | Where a list laid out on several lines puts its commas.
+ctxCommaStyle :: Ctx -> CommaStyle
+ctxCommaStyle = settingsCommaStyle . rcSettings . ctxRenderConfig
+
+-- | Where a type laid out on several lines puts its arrows.
+ctxArrowStyle :: Ctx -> ArrowStyle
+ctxArrowStyle = settingsArrowStyle . rcSettings . ctxRenderConfig
 
 -- | The backward edges of the rendering knot.
 data Knot = Knot
@@ -178,7 +182,7 @@ data FamilyStyle
 
 -- | Is the extension on?
 extensionOn :: Ctx -> Extension -> Bool
-extensionOn ctx e = Set.member e (rcExtensions (ctxRender ctx))
+extensionOn ctx e = Set.member e (ctxExtensions ctx)
 
 -- | With @NegativeLiterals@ on, @- 1@ and @-1@ are different, so the minus
 -- in front of a literal has to keep its distance.
@@ -212,7 +216,7 @@ reserved ctx symbol
 -- | The fixity of an operator, if one was established.
 operatorFixity :: Ctx -> Namespace -> RdrName -> Maybe Fixity
 operatorFixity ctx namespace name = do
-  scope <- rcScope (ctxRender ctx)
+  scope <- rcFixityScope (ctxRenderConfig ctx)
   case lookupFixity scope namespace (qualifierOf name) (opName name) of
     Resolved fixity _ -> Just fixity
     Unresolved _ -> Nothing
@@ -283,7 +287,7 @@ at ctx l f = atSpan ctx s $ case s of
   _ -> f (GHC.unLoc l)
   where
     s = spanOf l
-    pasted = rcMacroArguments (ctxRender ctx)
+    pasted = rcMacroArguments (ctxRenderConfig ctx)
 
 -- | 'at' with the arguments the other way round, for use in sections.
 at_ :: HasLoc l => Ctx -> (a -> Doc) -> GenLocated l a -> Doc
@@ -293,7 +297,7 @@ at_ ctx f l = at ctx l f
 -- anywhere inside the region attaches to this document.
 atSpan :: Ctx -> Maybe Span -> Doc -> Doc
 atSpan _ Nothing d = d
-atSpan ctx (Just s) d = located s (layoutFrom ctx (Just s) d)
+atSpan ctx s d = located s (layoutFrom ctx s d)
 
 -- | A keyword, claiming the span it was written on.
 keywordAt ::
@@ -302,7 +306,7 @@ keywordAt ::
   -- | The keyword.
   Text ->
   Doc
-keywordAt s = maybe id located s . txt
+keywordAt s = located s . txt
 
 -- | Lay a region out broken where it was written over several lines, and
 -- otherwise flat where it fits within the column limit, claiming nothing.
@@ -343,9 +347,9 @@ attachOperator placement placing before here after op operand =
   case here of
     Just s
       | placement == Normal,
-        sameLine before here,
-        not (sameLine here after) ->
-          located s mempty
+        followsOnLine before here,
+        not (followsOnLine here after) ->
+          emptyAnchor s
             <> attach
               Normal
               ( placing
@@ -356,6 +360,16 @@ attachOperator placement placing before here after op operand =
                   )
               )
     _ -> attach placement (placing (leadingOperator op <> space <> operand))
+
+-- | Items separated by commas as the project asks, each aligned under
+-- itself.
+commaSepAligned ::
+  -- | The context.
+  Ctx ->
+  -- | The items.
+  [Doc] ->
+  Doc
+commaSepAligned ctx = commaSep (ctxCommaStyle ctx) . fmap align
 
 -- | The @::@, @=>@ or @->@ that joins two parts of a type, at the end of a
 -- line or at the start of the next one, as the project asks.
@@ -368,15 +382,15 @@ joinedByArrow ::
   Maybe Span ->
   -- | What it leads to.
   Maybe Span ->
-  -- | The arrow.
+  -- | The arrow, in the spelling 'reserved' takes.
   Text ->
   Doc
 joinedByArrow ctx separator before after arrow = case ctxArrowStyle ctx of
-  TrailingArrows -> trailing (txt arrow) <> separator
+  TrailingArrows -> trailing (txt (reserved ctx arrow)) <> separator
   LeadingArrows ->
     separator
       <> lineLed before after
-      <> leading (txt arrow)
+      <> leading (txt (reserved ctx arrow))
 
 -- | A region over the indentation of the line a part begins, where that
 -- line is below the part before it, so that the comments written above it
@@ -393,7 +407,7 @@ lineLed before after = case (before, after) of
 
 -- | A region over the indentation of the line a span begins on.
 indentation :: Span -> Doc
-indentation s = located (mkSpan (spanStartLine s, 1) (startPoint s)) mempty
+indentation s = emptyAnchor (mkSpan (spanStartLine s, 1) (startPoint s))
 
 -- | Was the region written on one line, the lines of a quasi-quotation
 -- counting as one?

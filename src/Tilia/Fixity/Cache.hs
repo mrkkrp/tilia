@@ -21,12 +21,13 @@ import Data.Time.Format (defaultTimeLocale, formatTime)
 import System.Directory (getModificationTime)
 
 import Tilia.Cache
-import Tilia.Fixity (Established, ModuleSummary)
+import Tilia.Fixity (Exports)
 import Tilia.Fixity.Cache.Format.Databases
 import Tilia.Fixity.Cache.Format.Exports
 import Tilia.Fixity.Cache.Format.Summaries
-import Tilia.Fixity.PackageDb (Installed (..))
-import Tilia.Utils (quietly, sha256Of)
+import Tilia.Fixity.Source (ModuleSummary)
+import Tilia.PackageDb (Installed (..))
+import Tilia.Utils (sha256Of, withFallback)
 
 -- | Work out the modules a package holds, with caching.
 withCachedModules ::
@@ -53,8 +54,8 @@ withCachedExports ::
   -- | The module, by its full dotted name.
   Text ->
   -- | Read the module, if it can be read.
-  IO (Maybe Established) ->
-  IO (Maybe Established)
+  IO (Maybe Exports) ->
+  IO (Maybe Exports)
 withCachedExports cache package modName =
   withCache (fmap Just <$> recall) (traverse_ store)
   where
@@ -99,16 +100,16 @@ withCachedDatabases ::
 withCachedDatabases cache compiler = withCache recall store
   where
     recall =
-      quietly Nothing $
+      withFallback Nothing $
         (join <$> readCacheFile cache file parseDatabases) >>= \case
           Just (stamps, found) | not (null stamps) -> do
             still <- traverse unchanged (zip (installedDatabases found) stamps)
             pure (if and still then Just found else Nothing)
           _ -> pure Nothing
-    unchanged (path, stamp) = quietly False ((== stamp) <$> stampOf path)
+    unchanged (path, stamp) = withFallback False ((== stamp) <$> stampOf path)
     store found
       | null databases = pure ()
-      | otherwise = quietly () $ do
+      | otherwise = withFallback () $ do
           stamps <- traverse stampOf databases
           writeCacheFile cache file (renderDatabases stamps found)
       where

@@ -16,9 +16,13 @@
 * `tilia inplace` and `tilia check` take any number of targets, and a target
   may name a file: an argument with the extension of a Haskell source file
   is formatted with the settings of the component it belongs to. [PR 629].
+* A `{- TILIA_OFF -}` below the pragmas of a module with neither a header
+  nor imports is honoured, as it is below a header, rather than declined.
+  [PR 632].
 
 [PR 624]: https://github.com/mrkkrp/tilia/pull/624
 [PR 629]: https://github.com/mrkkrp/tilia/pull/629
+[PR 632]: https://github.com/mrkkrp/tilia/pull/632
 
 ## Tilia 0.2.0.1
 
@@ -170,7 +174,7 @@
 * Comments and empty lines around conditionals stay where they were
   written, and a conditional around a pragma stays whole. [PR 436],
   [PR 475], [PR 507], [PR 546], [PR 548], [PR 550], [PR 557].
-* A module that CPP would read otherwise than Tilia does is declined.
+* A module that cpp would read otherwise than Tilia does is declined.
   [PR 536], [PR 539], [PR 546], [PR 548].
 * A module with many conditionals in one construct is no longer refused as
   having too many configurations. [PR 436], [PR 477].

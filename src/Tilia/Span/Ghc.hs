@@ -1,9 +1,8 @@
 {-# LANGUAGE LambdaCase #-}
 
--- | Turning the compiler's positions into ours.
+-- | Turning the compiler's positions into our own 'Span' type.
 module Tilia.Span.Ghc
   ( spanOfReal,
-    spanOfSrcSpan,
     spanOf,
     spansOf,
     bracketsSpan,
@@ -36,14 +35,10 @@ spanOfReal s =
     (GHC.srcSpanStartLine s, GHC.srcSpanStartCol s)
     (GHC.srcSpanEndLine s, GHC.srcSpanEndCol s)
 
--- | Convert a span that may not be real.
-spanOfSrcSpan :: GHC.SrcSpan -> Maybe Span
-spanOfSrcSpan = fmap spanOfReal . GHC.srcSpanToRealSrcSpan
-
 -- | Where something the compiler located was written: a node, a token or
 -- an annotation.
 spanOf :: HasLoc l => l -> Maybe Span
-spanOf = spanOfSrcSpan . getHasLoc
+spanOf = fmap spanOfReal . GHC.srcSpanToRealSrcSpan . getHasLoc
 
 -- | Where a list's brackets were written, from the opening one to the
 -- closing one.

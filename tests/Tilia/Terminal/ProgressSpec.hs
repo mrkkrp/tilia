@@ -19,7 +19,7 @@ import System.IO
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
-import Tilia.Terminal (lineWidth)
+import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette (Coloration (..), Palette (..))
 import Tilia.Terminal.Progress
 import Tilia.TestUtils (withStreams)
@@ -76,7 +76,7 @@ line = describe "the line saying how far some work has got" $ do
 
   it "cuts a name too long to fit from the left" $ do
     let cut = progressLine Plain 0 halfway{progressLast = T.replicate 60 "x"}
-    T.length cut `shouldBe` lineWidth
+    T.length cut `shouldBe` outputWidth
     cut `shouldSatisfy` T.isInfixOf " …x"
   where
     mb = 1024 * 1024

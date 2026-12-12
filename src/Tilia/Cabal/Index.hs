@@ -5,7 +5,6 @@
 module Tilia.Cabal.Index
   ( PackageIndex,
     readPackageIndex,
-    unpackIndex,
     indexTable,
     indexedVersions,
     preferredVersions,
@@ -17,10 +16,9 @@ where
 import Codec.Archive.Tar.Entry qualified as Tar
 import Codec.Archive.Tar.Index (TarIndex, TarIndexEntry (..))
 import Codec.Archive.Tar.Index qualified as Index
-import Codec.Compression.Zlib.Internal qualified as Zlib
 import Control.DeepSeq (force)
-import Control.Exception (evaluate, throwIO)
-import Control.Monad (unless, when)
+import Control.Exception (evaluate)
+import Control.Monad (when)
 import Data.Aeson (Value, decodeStrict, withObject, (.:))
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.Types (parseMaybe)
@@ -38,9 +36,9 @@ import Distribution.Version (Version, VersionRange)
 import System.FilePath (takeFileName, (</>))
 import System.IO (Handle, IOMode (ReadMode), hFileSize, withBinaryFile)
 
-import Tilia.Cabal.PackageCache (indexArchiveFile)
+import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
-import Tilia.Utils (quietly)
+import Tilia.Utils (withFallback)
 
 -- | A repository's index: the archive @cabal@ keeps it in, and where each
 -- file is in the archive.
@@ -57,44 +55,15 @@ data PackageIndex = PackageIndex
 -- The table of entries hackage-security keeps beside the archive saves
 -- reading the archive through; whatever was appended after it is read.
 readPackageIndex :: FilePath -> IO (Maybe PackageIndex)
-readPackageIndex repo = quietly Nothing $ do
+readPackageIndex repo = withFallback Nothing $ do
   table <-
-    quietly Nothing $
-      fmap fst . Index.deserialise <$> BS.readFile (archive <> ".idx")
+    withFallback Nothing $
+      fmap fst . Index.deserialise <$> BS.readFile (repo </> indexTableFile)
   entries <-
-    withBinaryFile archive ReadMode $ \h -> extended (const (pure ())) h table
+    withBinaryFile archive ReadMode $ \h -> tabulated (const (pure ())) h table
   pure (Just (PackageIndex archive entries))
   where
     archive = repo </> indexArchiveFile
-
--- | Unpack the gzipped archive of an index into a handle, saying how far it
--- has got in the archive.
-unpackIndex ::
-  -- | The gzipped archive.
-  FilePath ->
-  -- | Where the archive goes unpacked.
-  Handle ->
-  -- | Callbacks to report progress.
-  ProgressCallbacks ->
-  IO ()
-unpackIndex compressed h progress =
-  withBinaryFile compressed ReadMode $ \from -> do
-    size <- hFileSize from
-    progressInit progress IndexBytesUnpacked (Just (fromIntegral size))
-    let go = \case
-          Zlib.DecompressInputRequired supply -> do
-            chunk <- BS.hGetSome from 65536
-            unless (BS.null chunk) $
-              progressUpdate
-                progress
-                (BS.length chunk)
-                (T.pack (takeFileName compressed))
-            go =<< supply chunk
-          Zlib.DecompressOutputAvailable out next ->
-            BS.hPut h out >> (go =<< next)
-          Zlib.DecompressStreamEnd _ -> pure ()
-          Zlib.DecompressStreamError e -> throwIO e
-    go (Zlib.decompressIO Zlib.gzipFormat Zlib.defaultDecompressParams)
 
 -- | The table of the entries of an index's archive, as hackage-security
 -- keeps it beside the archive, saying how far reading the archive has got.
@@ -117,13 +86,13 @@ indexTable archive progress =
               progress
               (covered - before)
               (T.pack (takeFileName archive))
-    table <- extended reach h Nothing
+    table <- tabulated reach h Nothing
     reach size
     pure (Index.serialise table)
 
 -- | A table of an archive's entries, read on from where the table given
 -- ends.
-extended ::
+tabulated ::
   -- | Say how many bytes of the archive have been read through.
   (Int -> IO ()) ->
   -- | The archive.
@@ -131,7 +100,7 @@ extended ::
   -- | The table to read on from.
   Maybe TarIndex ->
   IO TarIndex
-extended reach h table =
+tabulated reach h table =
   Index.hReadEntryHeaderOrEof h (maybe 0 Index.indexEndEntryOffset table)
     >>= \case
       Nothing -> pure (maybe (Index.finalise Index.empty) id table)
@@ -216,7 +185,7 @@ releasePath name version = T.unpack name <> "/" <> prettyShow version
 fileIn :: PackageIndex -> FilePath -> IO (Maybe BS.ByteString)
 fileIn index path = case Index.lookup (piEntries index) path of
   Just (TarFileEntry offset) ->
-    quietly Nothing . withBinaryFile (piArchive index) ReadMode $ \h -> do
+    withFallback Nothing . withBinaryFile (piArchive index) ReadMode $ \h -> do
       entry <- Index.hReadEntry h offset
       evaluate . force $ case Tar.entryContent entry of
         Tar.NormalFile bytes _ -> Just (BL.toStrict bytes)

@@ -1,11 +1,12 @@
 {-# LANGUAGE LambdaCase #-}
 
--- | Tables of answers, each worked out once however many threads ask for it.
+-- | Tables of answers, each worked out once however many threads ask for
+-- it.
 module Tilia.Memo
-  ( Memo,
-    newMemo,
-    Flights,
+  ( Flights,
     newFlights,
+    Memo,
+    newMemo,
     memoized,
   )
 where
@@ -29,39 +30,42 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Unique (Unique, newUnique)
 
--- | Answers filed under the names they are about, each worked out once.
-data Memo v = Memo Unique (IORef (Map Text (MVar v)))
-
--- | An empty 'Memo'.
-newMemo :: IO (Memo v)
-newMemo = Memo <$> newUnique <*> newIORef Map.empty
-
 -- | Which thread is working out which answer, and which answer each waiting
--- thread waits for, across all of a resolver's tables.
-data Flights = Flights
+-- thread waits for, across the tables that share it.
+newtype Flights = Flights (MVar InFlight)
+
+-- | Nobody working out anything, and nobody waiting.
+newFlights :: IO Flights
+newFlights = Flights <$> newMVar (InFlight Map.empty Map.empty)
+
+-- | The owner of each answer being worked out, and the answer each waiting
+-- thread waits for.
+data InFlight = InFlight
   { flightOwners :: Map (Unique, Text) ThreadId,
     flightWaits :: Map ThreadId (Unique, Text)
   }
 
--- | Nobody working out anything, and nobody waiting.
-newFlights :: IO (MVar Flights)
-newFlights = newMVar (Flights Map.empty Map.empty)
+-- | Answers filed under their keys, each worked out once.
+data Memo v = Memo Flights Unique (IORef (Map Text (MVar v)))
+
+-- | An empty 'Memo' whose answers the given 'Flights' keep track of.
+newMemo :: Flights -> IO (Memo v)
+newMemo flights = Memo flights <$> newUnique <*> newIORef Map.empty
 
 -- | Look an answer up in a table, working it out and filing it the first
 -- time.
 memoized ::
-  -- | Who is working out what.
-  MVar Flights ->
   -- | Where the answers are filed.
   Memo v ->
-  -- | The answer for a thread that cannot wait.
+  -- | The answer for a thread that would wait on itself, and the one filed
+  -- where the work throws.
   v ->
-  -- | What the answer is about.
+  -- | The key.
   Text ->
-  -- | Work that is being memoized.
+  -- | The work that gives the answer.
   IO v ->
   IO v
-memoized flights (Memo table answers) standIn key work =
+memoized (Memo (Flights flights) table answers) standIn key work =
   Map.lookup key <$> readIORef answers >>= \case
     Just slot -> tryReadMVar slot >>= maybe (waitFor slot) pure
     Nothing -> do
@@ -111,7 +115,7 @@ memoized flights (Memo table answers) standIn key work =
 
 -- | Is this answer being worked out by the given thread, or by one that
 -- waits for it, directly or through others?
-waitedOnBy :: Flights -> ThreadId -> (Unique, Text) -> Bool
+waitedOnBy :: InFlight -> ThreadId -> (Unique, Text) -> Bool
 waitedOnBy fl me = go
   where
     go key = case Map.lookup key (flightOwners fl) of

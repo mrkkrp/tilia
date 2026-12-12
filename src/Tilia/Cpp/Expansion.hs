@@ -1,35 +1,191 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Reading a module as cpp, in the traditional mode GHC runs it in, hands
 -- it to GHC.
 module Tilia.Cpp.Expansion
-  ( cppExpansion,
+  ( -- * Directives
+    directivePresentOnLine,
+    directiveWrittenOnLine,
+    directiveOnLine,
+    isDirective,
+    endsInBackslash,
+    conditionalKeywords,
+    opensGroup,
+    continuesGroup,
+    opaqueKeywords,
+    Directive (..),
+    dSpan,
+    directives,
+    blanking,
+
+    -- * What cpp hands to GHC
+    cppExpansion,
     hashLines,
     changedByCpp,
-    joinedTo,
+    usesCpp,
+
+    -- * Macro definitions
     Macro (..),
-    definition,
-    argumentLists,
+    definedMacros,
+
+    -- * Macro uses
+    macroArguments,
+    macroLines,
   )
 where
 
 import Data.Char (isAsciiLower, isDigit, isSpace)
+import Data.Choice (Choice, fromBool)
+import Data.List (sortOn, tails)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
+import GHC.LanguageExtensions.Type (Extension (..))
 
 import Tilia.Cpp.Macros (isNameChar, isNameStart)
 import Tilia.Source.Lines
-  ( conditionalKeywords,
-    directiveOnLine,
-    endsInBackslash,
-    isDirective,
+  ( Lines,
+    columnOf,
+    contentColumn,
+    lineAt,
+    opensLineComment,
+    writtenLineAt,
   )
+import Tilia.Span (Span, mkSpan)
+
+----------------------------------------------------------------------------
+-- Directives
+
+-- | Does this line hold a preprocessor directive?
+directivePresentOnLine ::
+  -- | The line's number.
+  Int ->
+  -- | The lines.
+  Lines ->
+  Bool
+directivePresentOnLine n ls = any isDirective (lineAt n ls)
+
+-- | Was this line written as a preprocessor directive, whether or not this
+-- configuration has it?
+directiveWrittenOnLine ::
+  -- | The line's number.
+  Int ->
+  -- | The lines.
+  Lines ->
+  Bool
+directiveWrittenOnLine n = any isDirective . writtenLineAt n
+
+-- | The keyword a directive line opens with, and everything after its @#@.
+--
+-- The @#@ is the first character of the line: cpp, in the traditional mode
+-- GHC runs it in, passes a line indented further on to GHC, which may read
+-- an OverloadedLabels label there.
+directiveOnLine :: Text -> Maybe (Text, Text)
+directiveOnLine l = case T.uncons l of
+  Just ('#', rest)
+    | keyword `elem` directiveKeywords -> Just (keyword, body)
+    where
+      body = T.stripStart rest
+      keyword = T.takeWhile isAsciiLower body
+  _ -> Nothing
+
+-- | Does this line begin with a preprocessor directive?
+isDirective :: Text -> Bool
+isDirective = isJust . directiveOnLine
+
+-- | Does cpp join the line after this one to it?
+endsInBackslash :: Text -> Bool
+endsInBackslash l
+  | T.null l = False
+  | otherwise = case T.last l of
+      '\\' -> True
+      c -> isSpace c && endsInBackslash (T.init l)
+
+-- | Every directive the C preprocessor takes, whether or not this module
+-- can do anything with the ones it names.
+directiveKeywords :: [Text]
+directiveKeywords = conditionalKeywords <> opaqueKeywords
+
+-- | The directives that ask a question, and so split a module in two.
+conditionalKeywords :: [Text]
+conditionalKeywords = opensGroup <> continuesGroup <> ["endif"]
+
+-- | The keywords that open a group or continue one.
+opensGroup, continuesGroup :: [Text]
+opensGroup = ["if", "ifdef", "ifndef"]
+continuesGroup = ["elif", "elifdef", "elifndef", "else"]
+
+-- | The unconditional directives that do not split the source code.
+opaqueKeywords :: [Text]
+opaqueKeywords =
+  ["define", "undef", "include", "line", "error", "warning", "pragma"]
+
+-- | One preprocessor directive, as written.
+data Directive = Directive
+  { -- | The line it begins on.
+    dLine :: !Int,
+    -- | The last line the directive is written on, which is its first unless
+    -- a line of it ends in a backslash.
+    dLastLine :: !Int,
+    -- | The keyword after its hash, such as @define@ or @if@.
+    dKeyword :: !Text,
+    -- | What follows its hash, on every line it is written on.
+    dText :: !Text
+  }
+  deriving (Eq, Show)
+
+-- | The lines a directive was written on, as a span.
+dSpan :: Directive -> Span
+dSpan d = mkSpan (dLine d, 1) (dLastLine d, 1)
+
+-- | Every directive in a module, in the order they are written.
+directives :: Text -> [Directive]
+directives = go 1 "" . T.lines
+  where
+    go !n above = \case
+      [] -> []
+      l : ls
+        | Just (keyword, body) <- directiveOnLine l,
+          not (endsInBackslash above) ->
+            case joinedTo l ls of
+              (continued, rest) ->
+                let next = n + 1 + length continued
+                 in Directive
+                      { dLine = n,
+                        dLastLine = next - 1,
+                        dKeyword = keyword,
+                        dText =
+                          T.intercalate
+                            "\n"
+                            (fmap T.stripEnd (body : continued))
+                      }
+                      : go next "" rest
+        | otherwise -> go (n + 1) l ls
+
+-- | Replace the given line ranges with empty lines, keeping every other line
+-- where it was.
+blanking :: [(Int, Int)] -> Text -> Text
+blanking ranges = T.unlines . go (sortOn fst ranges) . zip [1 ..] . T.lines
+  where
+    go rs = \case
+      [] -> []
+      (n, l) : ls -> case dropWhile ((< n) . snd) rs of
+        rs'@((from, _) : _) | from <= n -> "" : go rs' ls
+        rs' -> l : go rs' ls
+
+-- | The lines of a module with its directives blanked.
+undirectedLines :: Text -> [Text]
+undirectedLines source =
+  T.lines (blanking [(dLine d, dLastLine d) | d <- directives source] source)
+
+----------------------------------------------------------------------------
+-- What cpp hands to GHC
 
 -- | A configuration as cpp hands it to GHC: lines ending in a backslash
 -- joined to the next, directives blanked, and the macros it defines
@@ -72,6 +228,16 @@ hashLines = mapMaybe hashed . spliced . T.lines
 changedByCpp :: Text -> Bool
 changedByCpp = any (\l -> isDirective l || endsInBackslash l) . T.lines
 
+-- | Is CPP enabled and there is at least one CPP directive present?
+usesCpp ::
+  -- | The extensions in force.
+  Set Extension ->
+  -- | The module.
+  Text ->
+  Choice "cppUsed"
+usesCpp extensions source =
+  fromBool (Set.member Cpp extensions && any isDirective (T.lines source))
+
 -- | Lines with the backslash ending each joined to the next, as cpp joins
 -- them, and an empty line in place of each line joined on.
 spliced :: [Text] -> [Text]
@@ -97,6 +263,9 @@ joinedTo l = \case
   n : ls | endsInBackslash l -> case joinedTo n ls of
     (more, rest) -> (n : more, rest)
   ls -> ([], ls)
+
+----------------------------------------------------------------------------
+-- Macro definitions
 
 -- | A macro: its parameters, unless it is object-like, and its body.
 data Macro = Macro (Maybe [Text]) Text
@@ -142,6 +311,19 @@ definition body = case named body of
 named :: Text -> (Text, Text)
 named = T.span isNameChar . T.stripStart . T.dropWhile isAsciiLower
 
+-- | The macros a module defines, in whichever configuration, each with its
+-- name.
+definedMacros :: Text -> [(Text, Macro)]
+definedMacros source =
+  [ macro
+  | d <- directives source,
+    dKeyword d == "define",
+    Just macro <- [definition (dText d)]
+  ]
+
+----------------------------------------------------------------------------
+-- Macro uses
+
 -- | Expand the macros used on a line, taking the lines after it that the
 -- arguments of a use go on to: the pieces of the line, how many lines it
 -- took, and the lines left.
@@ -180,19 +362,28 @@ scan macros off t ls = case T.uncons t of
     rescanned off' text =
       let (pieces, _, _) = scan macros off' text [] in T.concat pieces
 
--- | Where the argument list of each use of these function-like macros
--- begins and ends, brackets included, as the index of its line and offsets
--- into it, where that line holds all of it.
+-- | Each use of one of these function-like macros whose argument list is
+-- written on one line: the number of that line, what it holds, and where
+-- the list begins and ends in it, brackets included.
 argumentLists ::
-  -- | The macros' names.
-  Set Text ->
-  -- | The lines, with no directive among them.
+  -- | The macros, as 'definedMacros' reads them.
+  [(Text, Macro)] ->
+  -- | The module's lines, with no directive among them.
   [Text] ->
-  [(Int, Int, Int)]
-argumentLists names = \case
-  [] -> []
-  l : ls -> go 0 0 l ls
+  [(Int, Text, Int, Int)]
+argumentLists defined written
+  | Set.null names = []
+  | otherwise =
+      [ (n + 1, l, from, to)
+      | (n, from, to) <- uses written,
+        Just l <- [Map.lookup n numbered]
+      ]
   where
+    names = Set.fromList [name | (name, Macro (Just _) _) <- defined]
+    numbered = Map.fromDistinctAscList (zip [0 ..] written)
+    uses = \case
+      [] -> []
+      l : ls -> go 0 0 l ls
     go n at t ls = case T.uncons t of
       Nothing -> case ls of
         l : more -> go (n + 1) 0 l more
@@ -219,6 +410,68 @@ argumentLists names = \case
             Just (n, at + T.length gap, inside, ls)
         | T.null rest, l : more <- ls -> opening (n + 1) 0 l more
       _ -> Nothing
+
+-- | Where the argument list of each use of a function-like macro the module
+-- defines was written, where it was written on one line and holds no
+-- comment: cpp pastes the arguments into the macro's body as they were
+-- written.
+macroArguments ::
+  -- | The macros the module defines, as 'definedMacros' reads them.
+  [(Text, Macro)] ->
+  -- | The module.
+  Text ->
+  [Span]
+macroArguments defined source =
+  [ mkSpan (n, columnOf l from) (n, columnOf l to)
+  | (n, l, from, to) <- argumentLists defined (undirectedLines source),
+    let list = T.take (to - from) (T.drop from l),
+    not ("--" `T.isInfixOf` list || "{-" `T.isInfixOf` list)
+  ]
+
+-- | The lines that hold nothing but a use of a function-like macro the
+-- module defines, each with what is written on it.
+--
+-- Only a use written with its parenthesis right after the name counts, since
+-- the printer never writes one so, and what formatting produces must not
+-- become such a line. A use indented other than the code under it, or than
+-- the margin at the end of the module, carries on the code above or is
+-- carried on by the code under it, which a line put back at the level of
+-- that code cannot, unless that code closes a bracket, as the printer
+-- closes a record under its fields.
+macroLines ::
+  -- | The macros the module defines, as 'definedMacros' reads them.
+  [(Text, Macro)] ->
+  -- | The module.
+  Text ->
+  [(Int, Text)]
+macroLines defined source
+  | Set.null alone = []
+  | otherwise =
+      [ (n, T.strip l)
+      | (n, l) : below <- tails (zip [1 ..] written),
+        Set.member n alone,
+        case take 1 (filter code below) of
+          (_, l') : _ -> indentation l == indentation l' || closing l'
+          [] -> indentation l == 0
+      ]
+  where
+    written = undirectedLines source
+    alone =
+      Set.fromList
+        [ n
+        | (n, l, from, to) <- argumentLists defined written,
+          let name = T.stripStart (T.take from l),
+          not (T.null name),
+          T.all isNameChar name,
+          T.all isSpace (T.drop to l)
+        ]
+    code (n, l) =
+      not (T.null t || opensLineComment t || Set.member n alone)
+      where
+        t = T.strip l
+    indentation l = contentColumn l - 1
+    closing =
+      maybe False ((`elem` ("})]" :: String)) . fst) . T.uncons . T.stripStart
 
 -- | The parameters of a use bound to its arguments, what follows the use,
 -- how many lines after it the use took, and the lines left; 'Nothing' where

@@ -1,0 +1,215 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | Why a file could not be formatted, and what that means for a run.
+module Tilia.Format.Error
+  ( FormatError (..),
+    describeFormatError,
+    formatErrorExitCode,
+    declines,
+    formattingFailed,
+  )
+where
+
+import Data.Text (Text)
+import Data.Text qualified as T
+
+import Tilia.Cabal.Package (PackageProblem (..), describePackageProblem)
+import Tilia.Cabal.Target (ProjectProblem, describeProjectProblem)
+import Tilia.Cpp (CppError (..), describeCppError)
+import Tilia.Fixity (OpName)
+import Tilia.Fixity.Scope (Unknown, describeUnknown)
+import Tilia.MagicComments (Misplacement (..))
+import Tilia.Parser (ParseError, describeParseError)
+import Tilia.Settings (SettingsProblem, describeSettingsProblem)
+import Tilia.Terminal.Palette (Color (Place), Coloration, paint)
+import Tilia.Utils (tshow)
+
+-- | Why a file could not be formatted.
+data FormatError
+  = -- | No @cabal.project@ or @.cabal@ file above it.
+    NoProject FilePath
+  | -- | A project whose own modules could not be told, and why.
+    NoOwnModules FilePath ProjectProblem
+  | -- | The project's @tilia.toml@ cannot be used, and why.
+    InvalidSettings FilePath SettingsProblem
+  | -- | The extensions in force in the file could not be settled, and why.
+    NoPackage FilePath PackageProblem
+  | -- | The file is not Haskell we can parse.
+    NotParsed ParseError
+  | -- | The file carries @{-# LINE #-}@ or @{-# COLUMN #-}@ pragmas, or lines
+    -- GHC's lexer reads past, such as @#line@ ones.
+    PositionPragmas FilePath
+  | -- | A line holding code that cpp joins to the line before it, and its
+    -- number.
+    JoinedByCpp FilePath Int
+  | -- | A macro the file defines as a context heading a part a Haddock
+    -- documents, the macro's line, and the macro.
+    ContextBeforeHaddock FilePath Int Text
+  | -- | The file uses the preprocessor in a way we cannot handle.
+    CppUnsupported FilePath CppError
+  | -- | A @{- TILIA_OFF -}@ or @{- TILIA_ON -}@ at this line cannot be
+    -- honoured, and why.
+    MisplacedMagicComment FilePath Int Misplacement
+  | -- | An operator the file uses has a fixity we could not establish, as
+    -- the file writes it.
+    UnknownFixity FilePath [((Maybe Text, OpName), Unknown)]
+  | -- | The file could not be read at all.
+    Unreadable FilePath Text
+  | -- | The file could not be written back once formatted.
+    Unwritable FilePath Text
+  | -- | Formatting the file changed its AST.
+    NotEquivalent FilePath Text
+  | -- | Formatting is not idempotent.
+    NotIdempotent FilePath Text
+  | -- | Formatting the file threw an exception, shown.
+    Threw FilePath Text
+
+-- | Say what went wrong.
+describeFormatError :: Coloration -> FormatError -> Text
+describeFormatError coloration = \case
+  NoProject path ->
+    "no project above "
+      <> file path
+      <> ": expected a cabal.project or a .cabal file"
+  NoOwnModules root problem ->
+    "cannot tell which modules the project in "
+      <> file root
+      <> " declares: "
+      <> describeProjectProblem problem
+  InvalidSettings path problem ->
+    "cannot use " <> file path <> ": " <> describeSettingsProblem problem
+  NoPackage path problem ->
+    "cannot tell what "
+      <> file path
+      <> " is written in: "
+      <> describePackageProblem problem
+  NotParsed e -> "cannot parse " <> located (describeParseError e)
+  PositionPragmas path ->
+    "will not format "
+      <> file path
+      <> ": it uses {-# LINE #-} or {-# COLUMN #-} pragmas or #line, #pragma"
+      <> " or #! lines, and no reformatting can leave those true"
+  JoinedByCpp path n ->
+    "will not format "
+      <> file path
+      <> ": cpp joins the code at line "
+      <> tshow n
+      <> " to the line above it"
+  ContextBeforeHaddock path n macro ->
+    "will not format "
+      <> file path
+      <> ": the macro "
+      <> macro
+      <> " at line "
+      <> tshow n
+      <> " stands for a context before a documented part"
+  CppUnsupported path why -> case why of
+    ConfigurationNotParsed{} ->
+      "will not format " <> located (describeCppError why)
+    _ -> "will not format " <> file path <> ": " <> describeCppError why
+  MisplacedMagicComment path n why ->
+    "will not format "
+      <> file path
+      <> ": "
+      <> case why of
+        NotBetweenDeclarations ->
+          "the {- TILIA_OFF -} or {- TILIA_ON -} at line "
+            <> tshow n
+            <> " is not on a line of its own between top-level declarations"
+        AroundDirective ->
+          "the region that {- TILIA_OFF -} starts at line "
+            <> tshow n
+            <> " includes a CPP directive which is not supported"
+  UnknownFixity path unknown ->
+    "will not format "
+      <> file path
+      <> ": "
+      <> describeUnknown coloration unknown
+  Unreadable path why -> "cannot read " <> file path <> ": " <> why
+  Unwritable path why -> "cannot write " <> file path <> ": " <> why
+  NotEquivalent path why ->
+    "formatting " <> file path <> " changed the program: " <> why
+  NotIdempotent path why ->
+    "formatting " <> file path <> " is not idempotent: " <> why
+  Threw path why ->
+    "formatting " <> file path <> " threw an exception: " <> why
+  where
+    file = paint coloration Place . T.pack
+    located t = case T.breakOn ":" t of
+      (where', rest) -> paint coloration Place where' <> rest
+
+-- | The exit status a failure should leave behind, distinct for each error
+-- constructor.
+formatErrorExitCode :: FormatError -> Int
+formatErrorExitCode = \case
+  NoProject{} -> 2
+  NoOwnModules{} -> 4
+  InvalidSettings{} -> 5
+  NoPackage _ problem -> case problem of
+    NoPackageFile -> 6
+    PackageUnreadable{} -> 7
+    PackageMalformed{} -> 8
+    FileUnclaimed{} -> 9
+  NotParsed{} -> 10
+  PositionPragmas{} -> 11
+  JoinedByCpp{} -> 12
+  ContextBeforeHaddock{} -> 13
+  CppUnsupported _ why -> case why of
+    MalformedConditional{} -> 14
+    TooManyConfigurations -> 15
+    ConfigurationNotParsed{} -> 16
+    DirectiveInQuotedText{} -> 17
+    MacroInQuotedText{} -> 18
+    BeforeLeadingComma{} -> 19
+    RuledOutBranch{} -> 20
+    AbortingAlternative{} -> 21
+    HaddockReadDifferently{} -> 22
+  MisplacedMagicComment{} -> 23
+  UnknownFixity{} -> 24
+  Unreadable{} -> 25
+  Unwritable{} -> 26
+  NotEquivalent{} -> 27
+  NotIdempotent{} -> 28
+  Threw{} -> 29
+
+-- | Did we decline to format the file, rather than fail to?
+declines :: FormatError -> Bool
+declines = \case
+  NoProject{} -> False
+  NoOwnModules{} -> False
+  InvalidSettings{} -> False
+  NoPackage{} -> False
+  NotParsed{} -> False
+  PositionPragmas{} -> True
+  JoinedByCpp{} -> True
+  ContextBeforeHaddock{} -> True
+  CppUnsupported{} -> True
+  MisplacedMagicComment{} -> True
+  UnknownFixity{} -> True
+  Unreadable{} -> False
+  Unwritable{} -> False
+  NotEquivalent{} -> False
+  NotIdempotent{} -> False
+  Threw{} -> False
+
+-- | Did formatting itself fail, rather than the file or the project keep
+-- it from starting?
+formattingFailed :: FormatError -> Bool
+formattingFailed = \case
+  NoProject{} -> False
+  NoOwnModules{} -> False
+  InvalidSettings{} -> False
+  NoPackage{} -> False
+  NotParsed{} -> False
+  PositionPragmas{} -> False
+  JoinedByCpp{} -> False
+  ContextBeforeHaddock{} -> False
+  CppUnsupported{} -> False
+  MisplacedMagicComment{} -> False
+  UnknownFixity{} -> False
+  Unreadable{} -> False
+  Unwritable{} -> False
+  NotEquivalent{} -> True
+  NotIdempotent{} -> True
+  Threw{} -> True

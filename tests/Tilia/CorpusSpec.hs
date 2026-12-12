@@ -19,12 +19,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding (decodeUtf8')
-import System.Directory
-  ( copyFile,
-    createDirectoryIfMissing,
-    doesFileExist,
-    removePathForcibly,
-  )
+import System.Directory (copyFile, createDirectoryIfMissing, removePathForcibly)
 import System.Environment (lookupEnv)
 import System.FilePath (replaceExtension, takeDirectory, (</>))
 import System.IO.Temp (withSystemTempDirectory)
@@ -32,19 +27,25 @@ import Test.Hspec hiding (Example, after, before, example)
 
 import Tilia.Corpus
 import Tilia.Corpus.Manifest
+import Tilia.Corpus.Session
+  ( configurationsToCheck,
+    defaultsFor,
+    exampleSession,
+  )
 import Tilia.Cpp (countLeaves, describeCppError, usesCpp)
 import Tilia.Diff qualified as Diff
-import Tilia.Format
+import Tilia.Format (formatSource)
+import Tilia.Format.Error
   ( FormatError (..),
+    declines,
     describeFormatError,
     formatErrorExitCode,
-    refused,
   )
 import Tilia.Parser (ParseError (..))
-import Tilia.Pragma (Defaults)
+import Tilia.Pragma (Defaults, effectiveExtensions)
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
 import Tilia.Span (spanStartColumn, spanStartLine)
-import Tilia.Span.Ghc (spanOfSrcSpan)
+import Tilia.Span.Ghc (spanOf)
 import Tilia.Terminal.Palette
   ( Color (Meta),
     Coloration (Plain),
@@ -52,17 +53,12 @@ import Tilia.Terminal.Palette
     getPalette,
     paint,
   )
-import Tilia.TestConfig
-  ( configurationsToCheck,
-    effectiveExtensionsFor,
-    formatExample,
-  )
 import Tilia.TestUtils
   ( settingsToTest,
     switchedOn,
     withEnvironment,
   )
-import Tilia.Utils (tshow, writeUtf8File)
+import Tilia.Utils (readUtf8File', tshow, writeUtf8File)
 
 spec :: Spec
 spec = do
@@ -134,7 +130,14 @@ corpusSpec testedSettings corpus =
     unrecorded = filter ((/= alternativeSettings) . snd) testedSettings
 
 -- | A corpus small enough to name its exceptions in "Tilia.Corpus".
-againstLists :: Lists -> (Example -> IO Result) -> [Example] -> Spec
+againstLists ::
+  -- | The exceptions the corpus names.
+  Lists ->
+  -- | How to check an example.
+  (Example -> IO Result) ->
+  -- | The examples.
+  [Example] ->
+  Spec
 againstLists listed run examples = do
   parallel $ for_ examples $ \example ->
     it (exampleName example) $ do
@@ -142,7 +145,7 @@ againstLists listed run examples = do
       let name = exampleName example
       case verdict
         (Set.member name unreadable)
-        (Map.lookup name declines)
+        (Map.lookup name declined)
         result of
         Passes -> pure ()
         Fails why -> expectationFailure (T.unpack why)
@@ -153,8 +156,8 @@ againstLists listed run examples = do
       "the corpus lists examples it does not have: " <> unwords gone
   where
     unreadable = Set.fromList (expectUnreadable listed)
-    declines = Map.fromList (expectDeclined listed)
-    listedNames = expectUnreadable listed <> Map.keys declines
+    declined = Map.fromList (expectDeclined listed)
+    listedNames = expectUnreadable listed <> Map.keys declined
     had = Set.fromList (fmap exampleName examples)
 
 -- | A corpus checked against a generated record of what it does.
@@ -307,9 +310,9 @@ reasonLength = 2000
 
 -- | What running the formatter over one example established, and why.
 data Result = Result
-  { -- | The outcome.
+  { -- | What the example came to.
     resultOutcome :: Outcome,
-    -- | Explanation in text.
+    -- | Why, where there is something to say.
     resultWhy :: Text,
     -- | A digest of what the formatter wrote, or
     -- 'Tilia.Corpus.Manifest.noDigest' where it wrote nothing.
@@ -342,12 +345,12 @@ verdict ::
 verdict True _ (Result outcome _ _ _)
   | outcome `elem` [DoesNotParse, NotUtf8] = Passes
   | otherwise = Fails "the corpus says this cannot be read, and it was read"
-verdict False declines result@(Result outcome why _ _) = case outcome of
+verdict False declinedWith result@(Result outcome why _ _) = case outcome of
   Broken -> Fails why
   NotUtf8 -> Fails (unlisted "is not UTF-8")
   DoesNotParse -> Fails (unlisted ("does not parse, at " <> why))
   Declined
-    | Just expected <- declines,
+    | Just expected <- declinedWith,
       resultExitCode result /= Just expected ->
         Fails
           ( "the corpus says this is declined with exit code "
@@ -357,15 +360,15 @@ verdict False declines result@(Result outcome why _ _) = case outcome of
               <> ": "
               <> why
           )
-    | Just _ <- declines -> Passes
+    | Just _ <- declinedWith -> Passes
     | otherwise ->
         Fails
           "the formatter declined this, and the corpus does not say it should"
   PartlyChecked
-    | Just _ <- declines -> Fails wasNotDeclined
+    | Just _ <- declinedWith -> Fails wasNotDeclined
     | otherwise -> Reserved why
   Formatted
-    | Just _ <- declines -> Fails wasNotDeclined
+    | Just _ <- declinedWith -> Fails wasNotDeclined
     | otherwise -> Passes
   where
     wasNotDeclined = "the corpus says this should be declined, and it was not"
@@ -402,11 +405,13 @@ check coloration dumpExample (primaryName, primary) others example = do
     Just text -> guarded $ do
       let package = exampleExtensions example
           format checking settings =
-            formatExample
-              checking
-              settings
-              package
-              (exampleOwnModules example)
+            formatSource
+              ( exampleSession
+                  checking
+                  settings
+                  package
+                  (exampleOwnModules example)
+              )
               (exampleName example)
           unchecked = do
             printed <- format (Don't #check) primary text
@@ -520,11 +525,13 @@ answersWritten mark example =
     Nothing -> pure example
     Just source -> do
       let format settings =
-            formatExample
-              (Do #check)
-              settings
-              (exampleExtensions example)
-              (exampleOwnModules example)
+            formatSource
+              ( exampleSession
+                  (Do #check)
+                  settings
+                  (exampleExtensions example)
+                  (exampleOwnModules example)
+              )
               (exampleName example)
               source
       outputs <- (,) <$> format defaultSettings <*> format alternativeSettings
@@ -551,14 +558,20 @@ readUtf8 path = either (const Nothing) Just . decodeUtf8' <$> BS.readFile path
 
 -- | Read what an example is answered with, where it has been written.
 readAnswer :: FilePath -> IO (Maybe Text)
-readAnswer path =
-  doesFileExist path >>= \case
-    True -> readUtf8 path
-    False -> pure Nothing
+readAnswer = fmap (either (const Nothing) Just) . readUtf8File'
 
 -- | A unified diff, cut short after 60 lines, past which it stops being
 -- read.
-diff :: Coloration -> (Text, Text) -> Text -> Text -> Text
+diff ::
+  -- | How to color it.
+  Coloration ->
+  -- | What to call the two sides.
+  (Text, Text) ->
+  -- | One side.
+  Text ->
+  -- | The other.
+  Text ->
+  Text
 diff coloration names before after
   | length body > room =
       T.intercalate "\n" (heading <> take room body <> [omitted])
@@ -593,13 +606,13 @@ guarded run =
         `seq` r
     firstLine = T.strip . T.takeWhile (/= '\n')
 
--- | What a refusal or a failure to format an example comes to.
+-- | What a decline or a failure to format an example comes to.
 gaveUp :: FormatError -> Result
 gaveUp e = case e of
   NotParsed problem -> given DoesNotParse (parseProblem problem)
   CppUnsupported _ why -> given Declined (describeCppError why)
   _
-    | refused e -> given Declined (describeFormatError Plain e)
+    | declines e -> given Declined (describeFormatError Plain e)
     | otherwise -> given Broken (describeFormatError Plain e)
   where
     given outcome why =
@@ -668,7 +681,8 @@ checkPure coloration package source expected checked unchecked =
     count = T.pack . show
     beyond = case countLeaves source of
       Right went
-        | isTrue (usesCpp (effectiveExtensionsFor package source) source),
+        | isTrue
+            (usesCpp (effectiveExtensions (defaultsFor package) source) source),
           went > toInteger configurationsToCheck ->
             Just went
       _ -> Nothing
@@ -680,7 +694,7 @@ checkPure coloration package source expected checked unchecked =
 parseProblem :: ParseError -> Text
 parseProblem problem = at <> peProblem problem
   where
-    at = case spanOfSrcSpan (peSpan problem) of
+    at = case spanOf (peSpan problem) of
       Nothing -> T.empty
       Just s ->
         T.pack (show (spanStartLine s))

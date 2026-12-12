@@ -10,7 +10,6 @@ module Tilia.Cpp.Fragment
     fragmentText,
     fragmentLines,
     reassembled,
-    linesHeld,
   )
 where
 
@@ -21,24 +20,19 @@ import Data.Maybe (isJust, listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 
-import Tilia.Cpp.Directives
-  ( GroupSpec (..),
-    allGroups,
-    blanking,
-    blankingFor,
-    droppedFor,
-  )
+import Tilia.Cpp.Directives (GroupSpec (..), allGroups, blankingFor, droppedFor)
+import Tilia.Cpp.Expansion (blanking, isDirective)
 import Tilia.Doc
   ( DeclDelimiterStyle (..),
     Doc (..),
     Layout (..),
     foldRegions,
-    printedFrom,
+    printedRange,
     regionOf,
     spineAt,
   )
 import Tilia.Doc.Combinators (declarationsStart)
-import Tilia.Source (isDirective, offsetOf)
+import Tilia.Source.Lines (linesHeld, offsetOf)
 import Tilia.Span (Span (..), endPoint, mkSpan, startPoint)
 
 -- | A module's document, taken apart where its declarations begin.
@@ -78,7 +72,7 @@ bodyOf doc = do
       runs = runsOf items
       headEnd = case runs of
         r : _ -> runFrom r - 1
-        [] -> maximum (0 : fmap snd (printedFrom doc))
+        [] -> maybe 0 snd (printedRange doc)
       regions =
         foldRegions (\s d _ -> [(s, isJust (regionOf d))]) (mconcat head')
   pure
@@ -104,7 +98,7 @@ runsOf items = mapMaybe asRun (pieces (zip [0 ..] items))
     pieces xs = case break ((== DDeclDelimiter DeclSeparate) . snd) xs of
       (piece, []) -> [piece]
       (piece, _ : rest) -> piece : pieces rest
-    asRun piece = case [(i, e) | (i, d) <- piece, Just e <- [extent d]] of
+    asRun piece = case [(i, e) | (i, d) <- piece, Just e <- [printedRange d]] of
       [] -> Nothing
       located@((i, _) : _) ->
         Just
@@ -115,7 +109,8 @@ runsOf items = mapMaybe asRun (pieces (zip [0 ..] items))
               runTo = maximum (fmap (snd . snd) located)
             }
 
--- | The conditionals that reach one fragment of a module.
+-- | The declarations some of a module's outermost conditionals reach, with
+-- a run either side, which can be formatted apart from the rest.
 data Fragment = Fragment
   { -- | The conditionals, outermost ones only.
     fragmentGroups :: [GroupSpec],
@@ -235,7 +230,10 @@ reassembled body formatted = do
       b <- bodyOf d
       let indexed = zip [0 :: Int ..] (bodyItems b)
           within r x =
-            maybe False (\(s, e) -> runFrom r <= s && e <= runTo r) (extent x)
+            maybe
+              False
+              (\(s, e) -> runFrom r <= s && e <= runTo r)
+              (printedRange x)
       start <- case fragmentBefore f of
         Nothing -> Just (-1)
         Just r -> listToMaybe (reverse [i | (i, x) <- indexed, within r x])
@@ -245,7 +243,8 @@ reassembled body formatted = do
       let new = [x | (i, x) <- indexed, start < i, i < end]
           (low, high) = fragmentLines body f
       guard (start < end)
-      guard (all (maybe True (\(s, e) -> low < s && e < high) . extent) new)
+      guard
+        (all (maybe True (\(s, e) -> low < s && e < high) . printedRange) new)
       pure
         ( f,
           b,
@@ -292,14 +291,3 @@ blankOut n s l
     to
       | n == spanEndLine s = offsetOf l (spanEndColumn s)
       | otherwise = T.length l
-
--- | How many lines of a text hold anything, which is what formatting it
--- costs.
-linesHeld :: Text -> Int
-linesHeld = length . filter (not . T.null . T.strip) . T.lines
-
--- | The first and the last line a document was printed from.
-extent :: Doc -> Maybe (Int, Int)
-extent d = case printedFrom d of
-  [] -> Nothing
-  ls -> Just (minimum (fmap fst ls), maximum (fmap snd ls))

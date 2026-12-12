@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
@@ -6,6 +7,7 @@
 module Tilia.Fixity.DebugSpec (spec) where
 
 import Data.Choice (pattern Is)
+import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Set qualified as Set
@@ -15,17 +17,18 @@ import Test.Hspec
 
 import Tilia.Fixity
   ( Direction (..),
-    Established (..),
+    Exports (..),
     Fixity (..),
+    ModuleChain (..),
     Namespace (..),
     OpName (..),
-    resolveScope,
   )
 import Tilia.Fixity.Debug (fixityNotes, renderFixityNotes)
+import Tilia.Fixity.Scope (resolveScope)
 import Tilia.Parser (pmModule)
-import Tilia.Terminal (lineWidth, visibleLength)
+import Tilia.Terminal (outputWidth, visibleLength)
 import Tilia.Terminal.Palette (Coloration (Plain))
-import Tilia.TestUtils (inBothNamespaces, parsed)
+import Tilia.TestUtils (inBothNamespaces, otherModule, parsed)
 
 spec :: Spec
 spec = do
@@ -46,6 +49,29 @@ spec = do
         "import qualified Data.Map as M\n"
         >>= (`shouldContain'` "· Data.Map qualified as M: 0 fixities")
 
+    it "says when an import is qualified under its own name" $
+      notesFor
+        [("Prelude", Just []), ("Data.Map", Just [])]
+        "import qualified Data.Map\n"
+        >>= (`shouldContain'` "· Data.Map qualified: 0 fixities")
+
+    it "keeps the alias an unqualified import goes under" $
+      notesFor
+        [("Prelude", Just []), ("Data.Map", Just [])]
+        "import Data.Map as M\n"
+        >>= (`shouldContain'` "· Data.Map as M: 0 fixities")
+
+    it "counts no fixities for a module read in part rather than call it unread" $
+      let answerOf = \case
+            "Partial" ->
+              mempty
+                { exportsCertainNames = Set.singleton (InTerms, OpName "f"),
+                  exportsUnknownNames = Set.singleton (otherModule "Deep" [])
+                }
+            _ -> mempty
+       in notesAgainst answerOf (pure "import Partial\n")
+            >>= (`shouldContain'` "· Partial: 0 fixities, incomplete at Deep")
+
     it "names the Prelude, which nobody wrote but everybody imports" $
       notesFor [("Prelude", Just [("+", infixl' 6)])] "f = 1\n"
         >>= (`shouldContain'` "· Prelude: 1 fixity")
@@ -64,6 +90,10 @@ spec = do
     it "says when nothing in scope declares it and everything was read" $
       notesFor [("Prelude", Just [])] "f a b = a <?> b\n"
         >>= (`mentions` "<?> infixl 9 (term), the Report's default")
+
+    it "says when the language itself fixes it" $
+      notesFor [("Prelude", Just [])] "x = 1 : []\n"
+        >>= (`shouldContain'` "· : infixr 5 (term), built into the language")
 
     it "says which unread module the answer might have been in" $
       notesFor [("Prelude", Just [])] "import Criterion.Main\nf a b = a <?> b\n"
@@ -101,11 +131,13 @@ spec = do
       let offers = [("Left", infixl' 6), ("Right", Fixity RightAssoc 5)]
           answerOf m =
             mempty
-              { establishedFixities =
+              { exportsFixities =
                   Map.fromList
                     [((InTerms, OpName ":>"), f) | Just f <- [lookup m offers]]
               }
-      notesAgainst answerOf "import Left\nimport Right\ntype T = Int :> Int\n"
+      notesAgainst
+        answerOf
+        (pure "import Left\nimport Right\ntype T = Int :> Int\n")
         >>= ( `mentions`
                 "the imports disagree about it: \
                 \infixl 6 in Left but infixr 5 in Right"
@@ -132,15 +164,25 @@ spec = do
       filter (T.isInfixOf "declared in this module") (fmap T.stripStart told)
         `shouldBe` ["· :- infix 8 (type & term), declared in this module"]
 
+    it "lists every operator any configuration uses, once" $ do
+      told <-
+        notesAgainst
+          (const mempty)
+          ("f a b = a <?> b\n" :| ["f a b = a <?> b <+> a\n"])
+      length (filter (T.isInfixOf "<?>") told) `shouldBe` 1
+      told `mentions` "<+> infixl 9 (term)"
+
     it "names the namespace a constructor written among types answers from" $ do
       let answerOf m =
             mempty
-              { establishedFixities =
+              { exportsFixities =
                   Map.fromList
                     [((InTerms, OpName ":>"), Fixity RightAssoc 5) | m == "Ops"]
               }
       told <-
-        notesAgainst answerOf "import Ops\ntype T = Int :> Int\nx = 1 :> 2\n"
+        notesAgainst
+          answerOf
+          (pure "import Ops\ntype T = Int :> Int\nx = 1 :> 2\n")
       filter (T.isInfixOf ":>") (fmap T.stripStart told)
         `shouldBe` ["· :> infixr 5 (term), declared in Ops"]
 
@@ -160,21 +202,17 @@ spec = do
             )
 
     it "says where reading an import read in part stopped" $
-      notesAgainst readInPart "import Servant.Foreign\nf a b = a :> b\n"
+      notesAgainst readInPart (pure "import Servant.Foreign\nf a b = a :> b\n")
         >>= ( `mentions`
                 "Servant.Foreign: 1 fixity, incomplete at Data.Vault.Lazy \
                 \(via Servant.API → Servant.API.Vault) and \
                 \Servant.Foreign.Internal"
             )
 
-    it "adds nothing for an import unread on its own account" $
-      notesFor [("Prelude", Just [])] "import Criterion.Main\nf a b = a <?> b\n"
-        >>= (`shouldContain'` "· Criterion.Main: could not be read")
-
   describe "the shape of it" $ do
     it "keeps every line it prints inside the width" $ do
       told <- throughHspec
-      filter ((> lineWidth) . visibleLength) told `shouldBe` []
+      filter ((> outputWidth) . visibleLength) told `shouldBe` []
 
     it "sets a line it had to break further in than the entry it belongs to" $ do
       told <- throughHspec
@@ -186,6 +224,10 @@ spec = do
             (entry : _) <- filter opens (reverse above) ->
               indentOf broken `shouldSatisfy` (> indentOf entry)
         _ -> expectationFailure (show told)
+
+    it "puts each file's account under its name" $
+      notesFor [("Prelude", Just [])] "f = 1\n"
+        >>= (`shouldContain'` "fixities for M.hs")
 
     it "sets out under headings" $ do
       told <- notesFor [("Prelude", Just [("+", infixl' 6)])] "f a b = a + b\n"
@@ -241,19 +283,20 @@ notesFor = notesThrough []
 -- | The same, told how far reading got below each import it could not read.
 notesThrough ::
   -- | What lies below an import, ending at the module that stopped it.
-  [(Text, [Text])] ->
+  [(Text, ModuleChain)] ->
   -- | The world of imports, as 'notesFor' takes it.
   [(Text, Maybe [(Text, Fixity)])] ->
   -- | The module's source.
   Text ->
   IO [Text]
-notesThrough chains world = notesAgainst answerOf
+notesThrough chains world = notesAgainst answerOf . pure
   where
     answerOf m = case exportsOf m of
-      Just fixities -> mempty{establishedFixities = fixities}
+      Just fixities -> mempty{exportsFixities = fixities}
       Nothing ->
         mempty
-          { establishedUntold = Set.singleton (fromMaybe [] (lookup m chains))
+          { exportsUnknownNames =
+              Set.singleton (fromMaybe ThisModule (lookup m chains))
           }
     exportsOf m = do
       declared <- lookup m world
@@ -262,20 +305,28 @@ notesThrough chains world = notesAgainst answerOf
         . fmap (\(op, fixity) -> (OpName op, fixity))
         <$> declared
 
--- | The account given of a module, against what reading each module it
--- imports established.
-notesAgainst :: (Text -> Established) -> Text -> IO [Text]
-notesAgainst answerOf source =
+-- | The account given of a module, against what each module it imports
+-- exports.
+notesAgainst ::
+  -- | What each module exports, by name.
+  (Text -> Exports) ->
+  -- | The module's configurations, each without its header.
+  NonEmpty Text ->
+  IO [Text]
+notesAgainst answerOf sources =
   renderFixityNotes Plain . Map.singleton "M.hs"
     <$> fixityNotes
       (Is #implicitPrelude)
       (pure . answerOf . snd)
       scope
-      (pure module')
+      configurations
   where
-    scope = resolveScope (Is #implicitPrelude) (answerOf . snd) (pure hsModule)
-    hsModule = pmModule module'
-    module' = parsed ("module M where\n" <> source)
+    scope =
+      resolveScope
+        (Is #implicitPrelude)
+        (answerOf . snd)
+        (fmap pmModule configurations)
+    configurations = fmap (parsed . ("module M where\n" <>)) sources
 
 infixl' :: Int -> Fixity
 infixl' = Fixity LeftAssoc
@@ -286,21 +337,24 @@ infixl' = Fixity LeftAssoc
 throughHspec :: IO [Text]
 throughHspec =
   notesThrough
-    [("Test.Hspec", ["Test.Hspec.Core.Spec", "Test.QuickCheck.Property"])]
+    [ ( "Test.Hspec",
+        otherModule "Test.Hspec.Core.Spec" ["Test.QuickCheck.Property"]
+      )
+    ]
     [("Prelude", Just [])]
     "import Test.Hspec\nf a b = a <?> b\n"
 
 -- | An import read in part: it settles one operator, but reading stopped at
 -- a module two re-exports down and at one it re-exports directly.
-readInPart :: Text -> Established
+readInPart :: Text -> Exports
 readInPart "Servant.Foreign" =
   mempty
-    { establishedFixities =
+    { exportsFixities =
         inBothNamespaces (Map.singleton (OpName ":>") (Fixity RightAssoc 4)),
-      establishedUntold =
+      exportsUnknownNames =
         Set.fromList
-          [ ["Servant.API", "Servant.API.Vault", "Data.Vault.Lazy"],
-            ["Servant.Foreign.Internal"]
+          [ otherModule "Servant.API" ["Servant.API.Vault", "Data.Vault.Lazy"],
+            otherModule "Servant.Foreign.Internal" []
           ]
     }
 readInPart _ = mempty

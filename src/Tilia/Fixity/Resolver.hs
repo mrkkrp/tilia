@@ -4,10 +4,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 
--- | "Tilia.Fixity" resolves a module's operators exactly, given a function
--- that says what each imported module exports. This is that function, built
--- from what the project itself is compiled against.
-module Tilia.Fixity.Plan
+-- | "Tilia.Fixity.Scope" resolves a module's operators exactly, given a
+-- function that says what each imported module exports. This is that
+-- function, built from what the project itself is compiled against.
+module Tilia.Fixity.Resolver
   ( Route (..),
     Resolver (..),
     newResolver,
@@ -20,7 +20,7 @@ module Tilia.Fixity.Plan
 where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (MVar, getNumCapabilities)
+import Control.Concurrent (getNumCapabilities)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.DeepSeq (force)
 import Control.Exception (bracket_, evaluate)
@@ -58,7 +58,7 @@ import Tilia.Cabal.Package
     PackageReader,
     conditionValues,
     declaredModules,
-    moduleExtensions,
+    moduleDefaults,
     modulesOf,
     newPackageReader,
     packageComponents,
@@ -69,44 +69,43 @@ import Tilia.Cabal.Package
   )
 import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (cabalFilesIn)
+import Tilia.Cabal.Tarball
+  ( ModuleText (..),
+    Tarball (..),
+    moduleExtensions,
+    moduleIn,
+    moduleText,
+    packageModules,
+    pathOfModule,
+    readTarball,
+  )
 import Tilia.Cache
 import Tilia.Cpp.Directives
   ( branchLeaves,
     coveringLeaves,
     includes,
-    withIncluded,
     withoutRuledOut,
   )
 import Tilia.Cpp.Expansion (cppExpansion)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
-import Tilia.Fixity.Archive
-  ( Archive (..),
-    InArchive (..),
-    haskellIn,
-    moduleEndings,
-    moduleIn,
-    pathOfModule,
-    readArchive,
-    writtenForHsc,
-  )
-import Tilia.Fixity.Cabal (packageModules)
 import Tilia.Fixity.Cache
-import Tilia.Fixity.HiFile (HiFile, primopFixities)
-import Tilia.Fixity.Interface
-import Tilia.Fixity.PackageDb
+import Tilia.Fixity.Interface (Interface, primopFixities, readInterface)
+import Tilia.Fixity.Interface.Summary
+import Tilia.Fixity.Scope
+import Tilia.Fixity.Source
 import Tilia.Memo (Flights, memoized, newFlights, newMemo)
+import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.Utils
-  ( byteOrderMark,
-    inParallel,
-    pathUnder,
-    quietly,
+  ( inParallel,
+    pathSegmentsUnder,
     readUtf8File,
     sha256Of,
     sha256OfFile,
     tshow,
+    withFallback,
   )
 
 ----------------------------------------------------------------------------
@@ -126,11 +125,10 @@ data Route
 
 -- | What can be asked about a module, once a plan says where to look.
 newtype Resolver = Resolver
-  { -- | What reading a module established about the names it exports, as
-    -- the file at the canonical path given, where it is one of the
-    -- project's own, imports it with the package and module 'importedFrom'
-    -- gives.
-    askModule :: Maybe FilePath -> (Maybe Text, Text) -> IO Established
+  { -- | What a module exports, as the file at the canonical path given,
+    -- where it is one of the project's own, imports it with the package
+    -- and module 'importedFrom' gives.
+    askModule :: Maybe FilePath -> (Maybe Text, Text) -> IO Exports
   }
 
 -- | Where the module an import names is read from.
@@ -215,16 +213,16 @@ newResolverWith routes cache everything tarballs packageReader plan = do
           || isJust (heldBy package modName reexported)
   importable <- localModules inPlan plan
   flights <- newFlights
-  answersRead <- newMemo
-  extensionsRead <- newMemo
-  archivesRead <- newMemo
+  answersRead <- newMemo flights
+  extensionsRead <- newMemo flights
+  tarballsRead <- newMemo flights
   reading <- newQSem =<< getNumCapabilities
   interfaceOf <- interfaceMemo flights $ \(package, modName) ->
     case heldBy package modName interfaces of
       Nothing -> pure Nothing
       Just (_, (_, path)) ->
         bracket_ (waitQSem reading) (signalQSem reading) $
-          readInterface modName path
+          (summarizeInterface modName =<<) <$> readInterface path
   let generated = generatedModules plan
       holder modName = fst <$> heldBy Nothing modName holding
       -- The stand-in is what 'withReexports' makes of a module it is in the
@@ -232,7 +230,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
       reach visiting local target
         | key `Set.member` visiting = pure mempty
         | otherwise =
-            memoized flights answersRead mempty key $
+            memoized answersRead mempty key $
               resolveModule (Set.insert key visiting) found
         where
           -- The first package to hold a module is named, so that the
@@ -249,17 +247,13 @@ newResolverWith routes cache everything tarballs packageReader plan = do
             Home _ path -> T.pack path
             Elsewhere package modName -> keyOf package modName
       resolveModule visiting = \case
-        Home modName path
-          | writtenForHsc path -> pure mempty
-          | otherwise ->
-              readUtf8File path >>= \case
-                Nothing -> pure unreadable
-                Just source -> do
-                  (text, unread) <-
-                    withIncluded
-                      nextTo
-                      path
-                      (haskellIn path (snd (byteOrderMark source)))
+        Home modName path ->
+          readUtf8File path >>= \case
+            Nothing -> pure unreadable
+            Just source ->
+              moduleText nextTo path source >>= \case
+                ForHsc -> pure mempty
+                Haskell text unread ->
                   fromSummaries
                     (reach visiting (importable (Just path)))
                     modName
@@ -281,7 +275,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
 
             taking = \case
               FromInterface -> viaInterface
-              FromSource -> viaArchive
+              FromSource -> viaTarball
 
             -- A route that read some of the module is kept in case no later
             -- one reads all of it.
@@ -290,10 +284,10 @@ newResolverWith routes cache everything tarballs packageReader plan = do
                 go partial [] = pure (fromMaybe unreadable partial)
                 go partial (route : rest) =
                   route >>= \case
-                    Just established
-                      | settlesEverything established -> pure established
-                      | established /= unreadable ->
-                          go (partial <|> Just established) rest
+                    Just exports
+                      | settlesEverything exports -> pure exports
+                      | exports /= unreadable ->
+                          go (partial <|> Just exports) rest
                     _ -> go partial rest
 
             viaInterface = case heldBy package modName interfaces of
@@ -302,26 +296,26 @@ newResolverWith routes cache everything tarballs packageReader plan = do
                 throughCache key $
                   Just <$> fromInterface interfaceOf (package, modName)
 
-            viaArchive = case heldBy package modName index of
+            viaTarball = case heldBy package modName index of
               Nothing -> pure Nothing
               Just (owner, held@(key, tarball)) ->
                 throughCache key $
                   fromSource
-                    moduleInArchive
+                    moduleInTarball
                     (summariesOf (Right held))
                     (reach visiting (fromDependency owner))
                     tarball
                     modName
 
-            answered established
-              | settlesEverything established = established
+            answered exports
+              | settlesEverything exports = exports
               | Set.member modName generated =
-                  established
-                    { establishedFixities = Map.empty,
-                      establishedUnsettled = Map.empty,
-                      establishedUntold = Set.empty
+                  exports
+                    { exportsFixities = Map.empty,
+                      exportsUnknownFixities = Map.empty,
+                      exportsUnknownNames = Set.empty
                     }
-              | otherwise = established
+              | otherwise = exports
             throughCache key = withCachedExports cache key modName
       summariesOf found modName unread text =
         extensionsOf found modName >>= \case
@@ -349,22 +343,20 @@ newResolverWith routes cache everything tarballs packageReader plan = do
         Right (key, tarball) ->
           fmap ($ modName)
             <$> memoized
-              flights
               extensionsRead
               Nothing
               key
-              ( fmap moduleExtensions . (archiveCabal =<<)
-                  <$> archiveOf tarball
+              ( fmap moduleDefaults . (tarballCabal =<<)
+                  <$> tarballOf tarball
               )
-      archiveOf tarball =
+      tarballOf tarball =
         memoized
-          flights
-          archivesRead
+          tarballsRead
           Nothing
           (T.pack tarball)
-          (readArchive tarball)
-      moduleInArchive tarball modName =
-        (moduleIn modName =<<) <$> archiveOf tarball
+          (readTarball tarball)
+      moduleInTarball tarball modName =
+        (moduleIn modName =<<) <$> tarballOf tarball
   pure Resolver{askModule = reach Set.empty . importable}
 
 -- | The file a name stands for next to the file given, by its canonical
@@ -386,17 +378,17 @@ nextTo including name =
 -- in for that of @GHC.Prim@, which has no file.
 interfaceMemo ::
   -- | Who is working out what, across the resolver's tables.
-  MVar Flights ->
+  Flights ->
   -- | How to read the interface of a module, given as 'importedFrom' gives
   -- it.
-  ((Maybe Text, Text) -> IO (Maybe Interface)) ->
-  IO ((Maybe Text, Text) -> IO (Maybe Interface))
+  ((Maybe Text, Text) -> IO (Maybe InterfaceSummary)) ->
+  IO ((Maybe Text, Text) -> IO (Maybe InterfaceSummary))
 interfaceMemo flights read' = do
-  interfacesRead <- newMemo
+  interfacesRead <- newMemo flights
   pure $ \target@(package, modName) ->
-    memoized flights interfacesRead Nothing (keyOf package modName) $
+    memoized interfacesRead Nothing (keyOf package modName) $
       case Map.lookup modName primopFixities of
-        Just declared -> pure (Just (asInterface declared))
+        Just declared -> pure (Just (asSummary declared))
         Nothing -> read' target
 
 -- | The key a module of a package, or of whichever package holds one of
@@ -426,26 +418,26 @@ heldBy package modName held = do
 
 -- | A 'Resolver' that reads every module out of the interface given for it,
 -- for a program that has compiled the project and holds its interfaces.
-newResolverFrom :: (Text -> IO (Maybe HiFile)) -> IO Resolver
+newResolverFrom :: (Text -> IO (Maybe Interface)) -> IO Resolver
 newResolverFrom given = do
   flights <- newFlights
-  answersRead <- newMemo
+  answersRead <- newMemo flights
   interfaceOf <- interfaceMemo flights $ \(_, modName) ->
-    (either (const Nothing) Just . fromHiFile modName =<<) <$> given modName
+    (summarizeInterface modName =<<) <$> given modName
   pure
     Resolver
       { askModule = \_ (_, modName) ->
-          memoized flights answersRead unreadable modName $
+          memoized answersRead unreadable modName $
             fromInterface interfaceOf (Nothing, modName)
       }
 
 -- | Work out what a module can see, using a resolver to reach its imports.
 --
--- This is the join between the pure half of "Tilia.Fixity" and the half
--- that touches the disk: the imports are resolved first, and the scope is
--- then computed from the answers. Note that a name an import leaves
--- unsettled stays unsettled, which is what lets 'Tilia.Fixity.lookupFixity'
--- distinguish a conclusion from a guess.
+-- This is the join between the pure "Tilia.Fixity.Scope" and the half that
+-- touches the disk: the imports are resolved first, and the scope is then
+-- computed from the answers. Note that a name an import leaves unsettled
+-- stays unsettled, which is what lets 'lookupFixity' distinguish a
+-- conclusion from a guess.
 scopeFor ::
   -- | What can be asked about the modules it imports.
   Resolver ->
@@ -459,7 +451,7 @@ scopeFor ::
   -- parsed.
   NonEmpty (HsModule GhcPs) ->
   -- | Everything that module can see, and what it could not find out.
-  IO Scope
+  IO FixityScope
 scopeFor resolver importer implicitPrelude configurations = do
   let imports = moduleImports implicitPrelude configurations
       asked = askModule resolver importer
@@ -522,14 +514,14 @@ interfaceIndex installed =
 digestOf :: Text -> Text
 digestOf = T.take 24 . sha256Of
 
--- | Present a fixity map as an 'Interface'.
-asInterface :: Fixities -> Interface
-asInterface fixities =
-  Interface
-    { interfaceDeclares = fixities,
-      interfaceReexports = [],
-      interfaceMembers = Map.empty,
-      interfaceExports = Nothing
+-- | Present a fixity map as an 'InterfaceSummary'.
+asSummary :: Fixities -> InterfaceSummary
+asSummary fixities =
+  InterfaceSummary
+    { summaryDeclares = fixities,
+      summaryReexports = [],
+      summaryCertainNames = Set.empty,
+      summaryCertainMembers = Map.empty
     }
 
 -- | What a compiled interface says a module exports, with the fixities of
@@ -537,10 +529,10 @@ asInterface fixities =
 fromInterface ::
   -- | A module's interface, if it has one, given as 'importedFrom' gives
   -- the module.
-  ((Maybe Text, Text) -> IO (Maybe Interface)) ->
+  ((Maybe Text, Text) -> IO (Maybe InterfaceSummary)) ->
   -- | The module to read, as 'importedFrom' gives it.
   (Maybe Text, Text) ->
-  IO Established
+  IO Exports
 fromInterface interfaceOf target =
   interfaceOf target >>= \case
     Nothing -> pure unreadable
@@ -548,28 +540,31 @@ fromInterface interfaceOf target =
       declarers <-
         inParallel
           asked
-          (distinct [m | (m, _, _) <- interfaceReexports iface])
+          (distinct [m | (m, _, _) <- summaryReexports iface])
       let declarer m = join (lookup m declarers)
       pure
-        Established
-          { establishedFixities =
-              Map.union (interfaceDeclares iface) . Map.fromList $
+        Exports
+          { exportsFixities =
+              Map.union (summaryDeclares iface) . Map.fromList $
                 [ ((namespace, op), fixity)
-                | (m, namespace, op) <- interfaceReexports iface,
+                | (m, namespace, op) <- summaryReexports iface,
                   Just declared <- [declarer m],
                   Just fixity <-
-                    [Map.lookup (namespace, op) (interfaceDeclares declared)]
+                    [Map.lookup (namespace, op) (summaryDeclares declared)]
                 ],
-            establishedUnsettled =
+            exportsUnknownFixities =
               Map.fromListWith
                 Set.union
-                [ ([m], Set.singleton (namespace, op))
-                | (m, namespace, op) <- interfaceReexports iface,
+                [ ( OtherModule (moduleChainFrom m ThisModule),
+                    Set.singleton (namespace, op)
+                  )
+                | (m, namespace, op) <- summaryReexports iface,
                   Nothing <- [declarer m]
                 ],
-            establishedUntold = Set.empty,
-            establishedCertain = fromMaybe mempty (interfaceExports iface),
-            establishedMembers = interfaceMembers iface
+            exportsUnknownNames = Set.empty,
+            exportsCertainNames = summaryCertainNames iface,
+            exportsCertainMembers = summaryCertainMembers iface,
+            exportsMembers = summaryCertainMembers iface
           }
   where
     asked m = do
@@ -601,14 +596,14 @@ verified :: PlanPackage -> FilePath -> IO Bool
 verified p tarball = case sourceHashOf p of
   Nothing -> pure True
   Just expected ->
-    quietly False $ do
+    withFallback False $ do
       actual <- sha256OfFile tarball
       pure (actual == T.toLower expected)
 
 -- | Read what a module exports out of a tarball, following re-exports.
 fromSource ::
   -- | What a tarball holds for a module.
-  (FilePath -> Text -> IO (Maybe InArchive)) ->
+  (FilePath -> Text -> IO (Maybe ModuleText)) ->
   -- | What each configuration of a module says, given its name, whether
   -- it includes a file that was not read, and its text.
   ( Text ->
@@ -619,20 +614,20 @@ fromSource ::
   -- | How to reach another module, given as 'importedFrom' gives it, for
   -- chasing re-exports. This is the resolver tied back on itself, with the
   -- visiting set already extended.
-  ((Maybe Text, Text) -> IO Established) ->
+  ((Maybe Text, Text) -> IO Exports) ->
   -- | The tarball holding this module's source.
   FilePath ->
   -- | The module to read.
   Text ->
-  -- | What reading it established, or 'Nothing' if there is no archive to
-  -- read it from.
-  IO (Maybe Established)
-fromSource moduleInArchive summariesOf reach tarball modName =
+  -- | What it exports, or 'Nothing' if there is no tarball to read it
+  -- from.
+  IO (Maybe Exports)
+fromSource moduleInTarball summariesOf reach tarball modName =
   doesFileExist tarball >>= \case
     False -> pure Nothing
     True ->
       fmap Just $
-        moduleInArchive tarball modName >>= \case
+        moduleInTarball tarball modName >>= \case
           Nothing -> pure unreadable
           Just ForHsc -> pure mempty
           Just (Haskell source unread) ->
@@ -643,13 +638,13 @@ fromSummaries ::
   -- | How to reach another module, given as 'importedFrom' gives it, for
   -- chasing re-exports. This is the resolver tied back on itself, with the
   -- visiting set already extended.
-  ((Maybe Text, Text) -> IO Established) ->
+  ((Maybe Text, Text) -> IO Exports) ->
   -- | The name the module was looked up under.
   Text ->
   -- | What each configuration of it says, or 'Nothing' where none of them
   -- parses.
   Maybe (NonEmpty ModuleSummary) ->
-  IO Established
+  IO Exports
 fromSummaries reach modName = \case
   Nothing -> pure unreadable
   Just summaries ->
@@ -670,24 +665,29 @@ fromSummaries reach modName = \case
 -- and a name any of them leaves unsettled stays unsettled. The members of a
 -- name are those any configuration gives it, passed over or not, as they
 -- bound what a @T(..)@ may bring in.
-agreeing :: NonEmpty Established -> Established
+agreeing :: NonEmpty Exports -> Exports
 agreeing answers =
   settledOnly
-    Established
-      { establishedFixities = Map.mapMaybe sole declared,
-        establishedUnsettled =
+    Exports
+      { exportsFixities = Map.mapMaybe sole declared,
+        exportsUnknownFixities =
           Map.unionsWith
             Set.union
             ( maybe
                 Map.empty
-                (Map.singleton [])
+                (Map.singleton ThisModule)
                 disagreed
-                : fmap establishedUnsettled (toList counted)
+                : fmap exportsUnknownFixities (toList counted)
             ),
-        establishedUntold = foldMap establishedUntold counted,
-        establishedCertain = foldr1 inEvery (fmap establishedCertain counted),
-        establishedMembers =
-          Map.unionsWith Set.union (fmap establishedMembers answers)
+        exportsUnknownNames = foldMap exportsUnknownNames counted,
+        exportsCertainNames =
+          foldr1 Set.intersection (fmap exportsCertainNames counted),
+        exportsCertainMembers =
+          foldr1
+            (Map.intersectionWith Set.intersection)
+            (fmap exportsCertainMembers counted),
+        exportsMembers =
+          Map.unionsWith Set.union (fmap exportsMembers answers)
       }
   where
     counted =
@@ -696,7 +696,7 @@ agreeing answers =
     declared =
       Map.unionsWith
         (<>)
-        [ Map.map pure (Map.union (establishedFixities a) (defaulted a))
+        [ Map.map pure (Map.union (exportsFixities a) (defaulted a))
         | a <- toList counted
         ]
     defaulted a =
@@ -704,21 +704,12 @@ agreeing answers =
         (const defaultFixity)
         ( Set.filter
             (null . unsettledThrough a)
-            (Set.intersection fixed (certainNames (establishedCertain a)))
+            (Set.intersection fixed (exportsCertainNames a))
         )
-    fixed = foldMap (Map.keysSet . establishedFixities) counted
+    fixed = foldMap (Map.keysSet . exportsFixities) counted
     sole (fixity :| rest) =
       if all (== fixity) rest then Just fixity else Nothing
     disagreed = inhabited (Map.keysSet (Map.filter (isNothing . sole) declared))
-    inEvery a b =
-      Certain
-        { certainNames = Set.intersection (certainNames a) (certainNames b),
-          certainMembers =
-            Map.intersectionWith
-              Set.intersection
-              (certainMembers a)
-              (certainMembers b)
-        }
 
 -- | Where each module the file at the canonical path given, where it is one
 -- of the project's own, imports is, given as 'importedFrom' gives it.
@@ -776,7 +767,7 @@ localModules inPlan plan = do
                 [ (length rest, modules)
                 | Just file <- [importer],
                   (_, dirs, modules) <- components,
-                  Just rest <- fmap (`pathUnder` file) dirs
+                  Just rest <- fmap (`pathSegmentsUnder` file) dirs
                 ]
               holding =
                 [ modules
@@ -802,7 +793,7 @@ localModules inPlan plan = do
       LocalPackage dir -> [dir]
       CheckedOut dir -> [dir]
       _ -> []
-    forPackage dir = quietly mempty $ do
+    forPackage dir = withFallback mempty $ do
       cabalFilesIn dir >>= \case
         [] -> pure mempty
         (cabalFile : _) ->
@@ -860,7 +851,9 @@ localModules inPlan plan = do
         )
     locate root (m, unwritten) = do
       found <-
-        filterM doesFileExist [root </> unwritten <> e | e <- moduleEndings]
+        filterM
+          doesFileExist
+          [root </> unwritten <> e | e <- moduleExtensions]
       pure [(m, Home m path) | path <- take 1 found]
 
 -- | What a module exports, out of what it declares and what its imports
@@ -868,12 +861,12 @@ localModules inPlan plan = do
 withReexports ::
   -- | How to reach another module, given as 'importedFrom' gives it, for
   -- names this one only passes on.
-  ((Maybe Text, Text) -> IO Established) ->
+  ((Maybe Text, Text) -> IO Exports) ->
   -- | The name this module was looked up under.
   Text ->
   -- | The module.
   ModuleSummary ->
-  IO Established
+  IO Exports
 withReexports reach modName summary =
   case summaryExports summary of
     Nothing -> pure own
@@ -900,17 +893,17 @@ withReexports reach modName summary =
           parts = fmap (exported answers reexported) items
       pure . together $
         mempty
-          { establishedFixities =
+          { exportsFixities =
               Map.restrictKeys
                 (summaryFixities summary)
                 ( foldMap
-                    (certainNames . establishedCertain . snd)
+                    (exportsCertainNames . snd)
                     ( filter
                         (ownQualifier . writtenUnder . fst)
                         (zip items parts)
                     )
                 ),
-            establishedMembers = summaryListedMembers summary
+            exportsMembers = summaryListedMembers summary
           }
           : parts
   where
@@ -928,10 +921,12 @@ withReexports reach modName summary =
       ExportModule m -> Just m
     own =
       mempty
-        { establishedFixities = summaryFixities summary,
-          establishedUntold = Set.fromList [[] | summarySpliced summary],
-          establishedCertain = Certain (summaryNames summary) declared,
-          establishedMembers = declared
+        { exportsFixities = summaryFixities summary,
+          exportsUnknownNames =
+            Set.fromList [ThisModule | summarySpliced summary],
+          exportsCertainNames = summaryNames summary,
+          exportsCertainMembers = declared,
+          exportsMembers = declared
         }
     reached wanted =
       Map.fromList
@@ -957,9 +952,9 @@ withReexports reach modName summary =
       ExportName namespace qualifier op ->
         settled answers True qualifier (namespace, op)
           <> mempty
-            { establishedUnsettled =
+            { exportsUnknownFixities =
                 Map.fromList
-                  [ ([], Set.singleton (namespace, op))
+                  [ (ThisModule, Set.singleton (namespace, op))
                   | unseen answers qualifier (namespace, op)
                   ]
             }
@@ -974,8 +969,8 @@ withReexports reach modName summary =
                   Map.findWithDefault Nothing (qualifier, parent) reexported
              in found
                   <> mempty
-                    { establishedUntold =
-                        Map.keysSet (establishedUnsettled found)
+                    { exportsUnknownNames =
+                        Map.keysSet (exportsUnknownFixities found)
                     }
                   <> untoldIf (unseen answers qualifier (InTypes, parent))
                   <> foldMap
@@ -989,7 +984,7 @@ withReexports reach modName summary =
                         parent
                         (certainMembersOf answers qualifier parent)
                         <> mempty
-                          { establishedMembers = Map.singleton parent known
+                          { exportsMembers = Map.singleton parent known
                           }
       ExportSome qualifier parent kids ->
         settled answers True qualifier (InTypes, parent)
@@ -1034,40 +1029,41 @@ withReexports reach modName summary =
     unseen answers qualifier name@(_, op) =
       not (local qualifier op)
         && and
-          [ not (certainlyExports established name i)
-              && null (unsettledThrough established name)
-          | (i, established) <- candidates answers qualifier name
+          [ not (certainlyExports exports name i)
+              && null (unsettledThrough exports name)
+          | (i, exports) <- candidates answers qualifier name
           ]
-    untoldIf b = mempty{establishedUntold = Set.fromList [[] | b]}
+    untoldIf b = mempty{exportsUnknownNames = Set.fromList [ThisModule | b]}
 
-    certainly names members = mempty{establishedCertain = Certain names members}
+    certainly names members =
+      mempty{exportsCertainNames = names, exportsCertainMembers = members}
     withMembers parent kids =
       certainly (Set.insert (InTypes, parent) kids) (Map.singleton parent kids)
     member answers qualifier parent kid
       | local qualifier kid = mempty
       | otherwise =
-          case [ (i, established, certainKids)
-               | (i, established) <-
+          case [ (i, exports, certainKids)
+               | (i, exports) <-
                    candidates answers qualifier (InTypes, parent),
-                 decides established (InTypes, parent) i,
+                 decides exports (InTypes, parent) i,
                  let certainKids =
                        Set.filter
                          ( \name ->
                              snd name == kid
                                && certainlyBrings
-                                 (establishedMembers established)
+                                 (exportsMembers exports)
                                  name
                                  i
                          )
                          ( Map.findWithDefault
                              Set.empty
                              parent
-                             (certainMembers (establishedCertain established))
+                             (exportsCertainMembers exports)
                          ),
                  not (Set.null certainKids)
                ] of
-            (i, established, certainKids) : _ ->
-              foldMap (from [(i, established)]) certainKids
+            (i, exports, certainKids) : _ ->
+              foldMap (from [(i, exports)]) certainKids
             [] ->
               foldMap
                 ( \namespace ->
@@ -1076,18 +1072,18 @@ withReexports reach modName summary =
                 [InTypes, InTerms]
 
     candidates answers qualifier name =
-      [ (i, established)
+      [ (i, exports)
       | i <- imports,
-        Just established <- [Map.lookup (importedFrom i) answers],
-        maySupply (establishedMembers established) qualifier name i
+        Just exports <- [Map.lookup (importedFrom i) answers],
+        maySupply (exportsMembers exports) qualifier name i
       ]
 
     settled answers certain qualifier name@(_, op)
       | local qualifier op = mempty
-      | otherwise = case [ (i, established)
+      | otherwise = case [ (i, exports)
                          | certain,
-                           (i, established) <- found,
-                           decides established name i
+                           (i, exports) <- found,
+                           decides exports name i
                          ] of
           decider : _ -> from [decider] name
           [] -> from found name
@@ -1095,31 +1091,31 @@ withReexports reach modName summary =
         found = candidates answers qualifier name
 
     from imported name =
-      case [ importModule i : chain
-           | (i, established) <- imported,
-             chain <- unsettledThrough established name
+      case [ OtherModule (moduleChainFrom (importModule i) chain)
+           | (i, exports) <- imported,
+             chain <- unsettledThrough exports name
            ] of
         [] ->
           mempty
-            { establishedFixities =
+            { exportsFixities =
                 Map.fromList
                   ( take
                       1
                       [ (name, fixity)
                       | (_, a) <- imported,
-                        Just fixity <- [Map.lookup name (establishedFixities a)]
+                        Just fixity <- [Map.lookup name (exportsFixities a)]
                       ]
                   )
             }
         chains ->
           mempty
-            { establishedUnsettled =
+            { exportsUnknownFixities =
                 Map.fromList [(chain, Set.singleton name) | chain <- chains]
             }
 
     membersFrom answers qualifier parent =
       case mapMaybe
-        (Map.lookup parent . establishedMembers . snd)
+        (Map.lookup parent . exportsMembers . snd)
         (candidates answers qualifier (InTypes, parent)) of
         [] -> Nothing
         kids -> Just (Set.unions kids)
@@ -1127,67 +1123,63 @@ withReexports reach modName summary =
     certainMembersOf answers qualifier parent =
       Set.unions
         [ Set.filter
-            (\kid -> certainlyBrings (establishedMembers established) kid i)
+            (\kid -> certainlyBrings (exportsMembers exports) kid i)
             kids
-        | (i, established) <- candidates answers qualifier (InTypes, parent),
-          let certain = establishedCertain established,
-          Set.member (InTypes, parent) (certainNames certain),
-          Just kids <- [Map.lookup parent (certainMembers certain)]
+        | (i, exports) <- candidates answers qualifier (InTypes, parent),
+          Set.member (InTypes, parent) (exportsCertainNames exports),
+          Just kids <- [Map.lookup parent (exportsCertainMembers exports)]
         ]
 
     whole answers m i j =
-      Established
-        { establishedFixities =
+      Exports
+        { exportsFixities =
             Map.filterWithKey
               (\name _ -> admitted name)
-              (establishedFixities established),
-          establishedUnsettled =
+              (exportsFixities exports),
+          exportsUnknownFixities =
             Map.mapKeys
-              (importModule i :)
+              (OtherModule . moduleChainFrom (importModule i))
               ( Map.mapMaybe
                   (inhabited . Set.filter admitted)
-                  (establishedUnsettled established)
+                  (exportsUnknownFixities exports)
               ),
-          establishedUntold =
+          exportsUnknownNames =
             Set.map
-              (importModule i :)
-              (establishedUntold established),
-          establishedCertain =
-            Certain
-              { certainNames = Set.filter included (certainNames certain),
-                certainMembers =
-                  Map.map
-                    (Set.filter included)
-                    ( Map.filterWithKey
-                        (\parent _ -> included (InTypes, parent))
-                        (certainMembers certain)
-                    )
-              },
-          establishedMembers = establishedMembers established
+              (OtherModule . moduleChainFrom (importModule i))
+              (exportsUnknownNames exports),
+          exportsCertainNames =
+            Set.filter included (exportsCertainNames exports),
+          exportsCertainMembers =
+            Map.map
+              (Set.filter included)
+              ( Map.filterWithKey
+                  (\parent _ -> included (InTypes, parent))
+                  (exportsCertainMembers exports)
+              ),
+          exportsMembers = exportsMembers exports
         }
       where
-        established = Map.findWithDefault mempty (importedFrom i) answers
-        certain = establishedCertain established
+        exports = Map.findWithDefault mempty (importedFrom i) answers
         admitted name =
-          maySupply (establishedMembers established) Nothing name i
-            && all (maySupply (establishedMembers established) (Just m) name) j
+          maySupply (exportsMembers exports) Nothing name i
+            && all (maySupply (exportsMembers exports) (Just m) name) j
         included name =
-          certainlyBrings (establishedMembers established) name i
-            && all (certainlyBrings (establishedMembers established) name) j
+          certainlyBrings (exportsMembers exports) name i
+            && all (certainlyBrings (exportsMembers exports) name) j
 
 -- | The parts of what a module exports, together.
 --
 -- A name one part certainly exports with a settled fixity is the one every
 -- other part exports under that name too, or the module would not compile,
 -- so no part leaves it unsettled.
-together :: [Established] -> Established
+together :: [Exports] -> Exports
 together parts =
   settledOnly
     combined
-      { establishedUnsettled =
+      { exportsUnknownFixities =
           Map.mapMaybe
             (inhabited . (`Set.difference` certain))
-            (establishedUnsettled combined)
+            (exportsUnknownFixities combined)
       }
   where
     combined = mconcat parts
@@ -1195,20 +1187,20 @@ together parts =
       Set.unions
         [ Set.filter
             (null . unsettledThrough part)
-            (certainNames (establishedCertain part))
+            (exportsCertainNames part)
         | part <- parts
         ]
 
 -- | An answer without the fixities of the names it leaves unsettled.
-settledOnly :: Established -> Established
-settledOnly established
-  | settlesEverything established = established
+settledOnly :: Exports -> Exports
+settledOnly exports
+  | settlesEverything exports = exports
   | otherwise =
-      established
-        { establishedFixities =
+      exports
+        { exportsFixities =
             Map.filterWithKey
-              (\name _ -> null (unsettledThrough established name))
-              (establishedFixities established)
+              (\name _ -> null (unsettledThrough exports name))
+              (exportsFixities exports)
         }
 
 -- | A set, unless it is empty.
@@ -1249,7 +1241,7 @@ configurationsOf macros extensions modName unread text =
     settled = withoutRuledOut (macros <> defaultsMacros extensions) text
     parsed leaf =
       including . summarize (hasImplicitPrelude extensions leaf) . pmModule
-        <$> whatParsed (parseModule (ParserConfig extensions) named leaf)
+        <$> whatParsed (parseModule extensions named leaf)
     including summary =
       summary{summarySpliced = summarySpliced summary || unreadTaken}
     unreadTaken = isTrue unread && not (null (includes settled))

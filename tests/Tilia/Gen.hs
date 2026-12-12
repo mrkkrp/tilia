@@ -30,19 +30,21 @@ instance Arbitrary AnySpan where
   arbitrary = AnySpan <$> genSpan
   shrink (AnySpan s) = AnySpan <$> shrinkSpan s
 
+-- | A span that does not end before it starts.
 genSpan :: Gen Span
 genSpan = do
   l0 <- choose (1, 20)
   n <- choose (0, 5)
   c0 <- choose (1, 40)
-  c1 <- choose (1, 80)
+  c1 <- choose (if n == 0 then c0 else 1, 80)
   pure (mkSpan (l0, c0) (l0 + n, c1))
 
+-- | A span over several lines cut down to its first line.
 shrinkSpan :: Span -> [Span]
 shrinkSpan s =
   [ mkSpan
       (spanStartLine s, spanStartColumn s)
-      (spanStartLine s, spanEndColumn s)
+      (spanStartLine s, max (spanStartColumn s) (spanEndColumn s))
   | spanStartLine s /= spanEndLine s
   ]
 
@@ -51,7 +53,7 @@ shrinkSpan s =
 
 -- | Text for a 'DText' node.
 genText :: Gen Text
-genText = T.pack <$> resize 4 (listOf1 (elements "abcxyz(),;"))
+genText = T.pack <$> resize 4 (listOf1 (elements "abcxyz(),;#+'"))
 
 -- | Any document at all.
 newtype AnyDoc = AnyDoc Doc
@@ -134,6 +136,14 @@ genDoc withVariant withBreaks = go
         [ pure DEmpty,
           DText <$> genText,
           pure DSpace,
+          DSpaceGuardAgainst
+            <$> elements
+              [ UnboxedOpening,
+                UnboxedClosing,
+                OneOperator,
+                CharacterLiteral,
+                Tick
+              ],
           pure DBreak,
           pure DBreak',
           pure DDeclarationsStart,
@@ -178,6 +188,7 @@ shrinkDoc = \case
   DEmpty -> []
   DText t -> DText <$> filter (not . T.null) (T.inits t)
   DSpace -> [DEmpty]
+  DSpaceGuardAgainst _ -> [DEmpty, DSpace]
   DBreak -> [DEmpty, DSpace]
   DBreak' -> [DEmpty]
   DNewline -> [DEmpty]
@@ -221,6 +232,7 @@ docTexts = \case
   DEmpty -> []
   DText t -> [t]
   DSpace -> []
+  DSpaceGuardAgainst _ -> []
   DBreak -> []
   DBreak' -> []
   DNewline -> []

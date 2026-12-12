@@ -1,14 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The rendering engine's primitives.
+-- | The rendering engine: what it makes of each primitive, and what holds
+-- of every document it renders.
 module Tilia.Doc.InternalSpec (spec) where
 
+import Data.Char (isSpace)
 import Data.Text (Text)
+import Data.Text qualified as T
 import Test.Hspec
+import Test.QuickCheck
 import Prelude hiding (break)
 
 import Tilia.Doc
 import Tilia.Doc.Combinators
+import Tilia.Gen
+import Tilia.Settings (Settings (..))
 import Tilia.Span
 import Tilia.TestUtils (indentedBy, withEachSettings)
 
@@ -30,6 +36,39 @@ spec = withEachSettings $ \settings -> do
       out (space <> txt "a") `shouldBe` "a\n"
     it "ignores an empty fragment" $
       out (txt "a" <> txt "" <> txt "b") `shouldBe` "ab\n"
+    it "puts a space guard against a clash the texts either side make" $
+      out (txt "(" <> spaceGuardAgainst UnboxedOpening <> txt "#x")
+        `shouldBe` "( #x\n"
+    it "puts no space guard against a clash the texts either side do not make" $
+      out (txt "x" <> spaceGuardAgainst UnboxedClosing <> txt "#)")
+        `shouldBe` "x#)\n"
+    it "holds a comment off a text a space guard against an operator follows" $
+      out (txt "-" <> spaceGuardAgainst OneOperator <> txt "{- c -}")
+        `shouldBe` "- {- c -}\n"
+    it "puts no space guard against a clash after a space" $
+      out (txt "-" <> space <> spaceGuardAgainst OneOperator <> txt "{- c -}")
+        `shouldBe` "- {- c -}\n"
+    it "aligns to the text a space guard against a clash holds off" $
+      out
+        ( txt "\\"
+            <> spaceGuardAgainst OneOperator
+            <> align (txt "!x" <> newline <> txt "!y")
+        )
+        `shouldBe` "\\ !x\n  !y\n"
+    it "counts a space guard against a clash toward the column limit" $ do
+      let limit = settingsColumnLimit settings
+          line end =
+            frangible $
+              txt "x"
+                <> break
+                <> txt (T.replicate (limit - 4) "a")
+                <> txt end
+                <> spaceGuardAgainst OneOperator
+                <> txt "+"
+      out (line "a")
+        `shouldBe` "x " <> T.replicate (limit - 3) "a" <> "+\n"
+      out (line "-")
+        `shouldBe` "x\n" <> T.replicate (limit - 4) "a" <> "- +\n"
 
   describe "blank lines" $ do
     it "collapses runs" $
@@ -157,6 +196,53 @@ spec = withEachSettings $ \settings -> do
         )
         `shouldBe` step 1 <> "{- x -} a\n#if X\n"
 
+  describe "output shape" $ do
+    it "never leaves trailing whitespace on a line" $
+      property $ \(AnyDoc d) ->
+        let ls = T.lines (out d)
+         in counterexample (show ls) (all (\l -> l == T.stripEnd l) ls)
+
+    it "is empty or ends in exactly one newline" $
+      property $ \(AnyDoc d) ->
+        let t = out d
+         in T.null t || (T.isSuffixOf "\n" t && not (T.isSuffixOf "\n\n" t))
+
+    it "never begins with a blank line" $
+      property $ \(AnyDoc d) ->
+        let t = out d
+         in not (T.isPrefixOf "\n" t)
+
+    it "never carries two blank lines in a row" $
+      property $ \(AnyDoc d) ->
+        let ls = T.lines (out d)
+            pairs = zip ls (drop 1 ls)
+         in counterexample
+              (show ls)
+              (not (any (\(a, b) -> T.null a && T.null b) pairs))
+
+  describe "content" $
+    it "emits exactly the text it was given, and nothing else" $
+      property $ \(PlainDoc d) ->
+        let expected = squash (T.concat (docTexts d))
+            actual = squash (out d)
+         in counterexample (show (expected, actual)) (expected == actual)
+
+  describe "layout" $ do
+    it "keeps a flat document on one line" $
+      property $ \(FlatSafeDoc d) ->
+        let t = out (flat d)
+         in counterexample (show t) (length (T.lines t) <= 1)
+
+  describe "monoid" $ do
+    it "renders associatively" $
+      property $ \(AnyDoc a) (AnyDoc b) (AnyDoc c) ->
+        out (broken ((a <> b) <> c)) === out (broken (a <> (b <> c)))
+
+    it "has mempty as a rendering identity" $
+      property $ \(AnyDoc d) -> do
+        out (broken (mempty <> d)) === out (broken d)
+          .&&. out (broken (d <> mempty)) === out (broken d)
+
 -- | A step in from an empty part placed right before it, so from the
 -- indentation in force.
 stepIn :: Doc -> Doc
@@ -169,3 +255,10 @@ underPrevious =
 
 directive :: Doc
 directive = DCppDirective (mkSpan (9, 1) (9, 6)) "if X"
+
+-- | Everything that is not whitespace, in order.
+--
+-- Whitespace is exactly what the engine is entitled to add, move and
+-- remove; what remains is what it must not touch.
+squash :: Text -> Text
+squash = T.filter (not . isSpace)

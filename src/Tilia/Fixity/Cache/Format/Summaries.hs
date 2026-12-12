@@ -20,6 +20,7 @@ import Data.Text qualified as T
 
 import Tilia.Fixity
 import Tilia.Fixity.Cache.Format
+import Tilia.Fixity.Source
 
 -- | Render what each configuration of a module says, a line for each thing.
 renderSummaries :: Maybe (NonEmpty ModuleSummary) -> [Text]

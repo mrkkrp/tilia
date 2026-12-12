@@ -5,8 +5,10 @@
 
 -- | This project, prepared the way the specs that read it need it.
 module Tilia.WithProjectPlan
-  ( withProjectPlan,
-    compilerShipped,
+  ( -- * The plan
+    withProjectPlan,
+
+    -- * Dependencies
     Dependency (..),
     dependenciesOf,
     testsFor,
@@ -15,17 +17,16 @@ where
 
 import Control.Monad (filterM, unless)
 import Data.Choice (pattern Do)
-import Data.Maybe (listToMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import System.Directory (doesFileExist)
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath ((</>))
 import System.IO.Unsafe (unsafePerformIO)
 import Test.Hspec (Spec)
 
-import Tilia.Cabal.Fetch (fetchTarball, fetchUninstalled)
+import Tilia.Cabal.Fetch (fetchTarball)
 import Tilia.Cabal.Plan
   ( BuildPlan (..),
     PackageSource (..),
@@ -35,12 +36,16 @@ import Tilia.Cabal.Plan
 import Tilia.Cabal.Project (findProjectRoot)
 import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target (describeProjectProblem, packageFilesOf)
-import Tilia.Fixity.PackageDb
+import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
     readInstalledPackages,
   )
 import Tilia.Terminal.Progress (noProgressReporting)
+import Tilia.Utils (inParallel)
+
+----------------------------------------------------------------------------
+-- The plan
 
 -- | Build a spec around the build plan of this very project, with the
 -- package sources that spec reads alongside it already fetched.
@@ -71,7 +76,6 @@ prepare =
               "."
               packages
               noProgressReporting
-          fetchUninstalled (Do #useCache) "." plan noProgressReporting
           Right plan <$ fetchMissingSources plan
 
 -- | Fetch the source of every planned package the specs read that is not
@@ -87,34 +91,13 @@ fetchMissingSources plan = do
   unless (null absent) $ do
     putStrLn
       ("fetching the source of " <> show (length absent) <> " package(s)")
-    refused <- filterM (fmap not . uncurry fetchTarball) absent
-    unless (null refused) $
+    _ <- inParallel (uncurry fetchTarball) absent
+    unfetched <- filterM (fmap not . doesFileExist . snd) absent
+    unless (null unfetched) $
       putStrLn
-        ("no source on Hackage for " <> unwords (fmap (named . fst) refused))
+        ("no source on Hackage for " <> unwords (fmap (named . fst) unfetched))
   where
     named p = T.unpack (ppName p <> "-" <> ppVersion p)
-
--- | The packages that came with the compiler rather than from a release of
--- their own, by the directory they are installed beside @ghc@ in.
-compilerShipped :: IO (Set Text)
-compilerShipped = shippedIn <$> readInstalledPackages
-
--- | The same, of packages already read.
-shippedIn :: Installed -> Set Text
-shippedIn installed = case compilerDir of
-  Nothing -> Set.empty
-  Just dir ->
-    Set.fromList
-      [ipName p | p <- installedPackages installed, beside p == Just dir]
-  where
-    beside p = takeDirectory <$> listToMaybe (ipImportDirs p)
-    compilerDir =
-      listToMaybe
-        [ dir
-        | p <- installedPackages installed,
-          ipName p == "ghc",
-          Just dir <- [beside p]
-        ]
 
 -- | Packages none of whose libraries holds a module, such as the runtime
 -- system.
@@ -128,9 +111,12 @@ modulelessIn installed =
     named wanted =
       Set.fromList [ipName p | p <- installedPackages installed, wanted p]
 
+----------------------------------------------------------------------------
+-- Dependencies
+
 -- | A package this project is built against, as the compiler holds it.
 data Dependency = Dependency
-  { -- | The package name
+  { -- | The package's name.
     depPackage :: Text,
     -- | Each module the package holds, with the interface file the compiler
     -- wrote for it.
@@ -139,7 +125,14 @@ data Dependency = Dependency
 
 -- | The modules of every package in the plan that the compiler can also
 -- see at the version the plan has, keeping the ones the predicate wants.
-dependenciesOf :: (Text -> Bool) -> BuildPlan -> Installed -> IO [Dependency]
+dependenciesOf ::
+  -- | Which modules to keep, by name.
+  (Text -> Bool) ->
+  -- | The plan.
+  BuildPlan ->
+  -- | What the compiler holds.
+  Installed ->
+  IO [Dependency]
 dependenciesOf wanted plan installed =
   filter (not . null . depModules) <$> traverse ofPackage candidates
   where
@@ -175,6 +168,7 @@ testsFor dependency = case chunksOf 32 (depModules dependency) of
   where
     name = T.unpack (depPackage dependency)
 
+-- | A list cut into pieces of the given length, the last perhaps shorter.
 chunksOf :: Int -> [a] -> [[a]]
 chunksOf n = \case
   [] -> []

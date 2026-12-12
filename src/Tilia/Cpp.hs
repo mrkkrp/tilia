@@ -1,11 +1,9 @@
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | Formatting a module with the C preprocessor involved.
---
--- Each configuration is printed on its own and the documents are merged.
--- Working out what the configurations are is "Tilia.Cpp.Directives", whose
--- vocabulary this module re-exports.
 module Tilia.Cpp
   ( -- * Formatting
     formatWithCpp,
@@ -20,7 +18,7 @@ module Tilia.Cpp
 
     -- * Splitting
     Guard (..),
-    Configurations (..),
+    Split (..),
     branchLeaves,
     correspondingBranches,
     countLeaves,
@@ -35,6 +33,7 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, catchE, except, runExceptT, throwE)
 import Control.Monad.Trans.State.Strict (State, evalState, gets, modify')
 import Data.Array (bounds, inRange, listArray, (!))
+import Data.Choice (pattern Don't)
 import Data.Foldable (traverse_)
 import Data.Generics.Schemes (listify)
 import Data.IntMap.Strict (IntMap)
@@ -65,15 +64,26 @@ import GHC.Types.Name.Reader (rdrNameOcc)
 import GHC.Types.SrcLoc (GenLocated (..))
 
 import Tilia.Cpp.Directives
-import Tilia.Cpp.Expansion (Macro (..))
+import Tilia.Cpp.Error (CppError (..), describeCppError)
+import Tilia.Cpp.Expansion
+  ( Directive (..),
+    Macro (..),
+    blanking,
+    definedMacros,
+    directivePresentOnLine,
+    endsInBackslash,
+    macroArguments,
+    macroLines,
+    usesCpp,
+  )
 import Tilia.Cpp.Fragment
   ( bodyOf,
     fragmentLines,
     fragmentText,
     fragmentsOf,
-    linesHeld,
     reassembled,
   )
+import Tilia.Cpp.Macros (Guard (..))
 import Tilia.Cpp.Merge (Settled (..), combine, merge)
 import Tilia.Cpp.Place
   ( CommentSummary,
@@ -91,32 +101,25 @@ import Tilia.Doc
     mapChildren,
     printDoc,
     printedFrom,
+    printedRange,
     spine,
   )
 import Tilia.Parser
   ( ParsedModule,
-    ParserConfig,
     codeLines,
     importLayout,
     parseConfiguration,
     parseModule,
-    pmExtensions,
-    pmGathered,
+    pmAstNodes,
     pmModule,
     pmSource,
     readAlike,
   )
+import Tilia.Pragma (Defaults)
 import Tilia.Render (RenderConfig (..), renderConfiguration)
 import Tilia.Render.Haddock (haddockSpans)
-import Tilia.Source
-  ( Lines,
-    Written (..),
-    comments,
-    directivePresentOnLine,
-    dropping,
-    endsInBackslash,
-    linesOf,
-  )
+import Tilia.Source (Source (..))
+import Tilia.Source.Lines (Lines, dropping, linesHeld, linesOf)
 import Tilia.Span (spanEndLine, spanStartLine, startPoint)
 import Tilia.Span.Ghc (spanOf)
 
@@ -129,8 +132,8 @@ import Tilia.Span.Ghc (spanOf)
 -- resulting documents are merged. The conditionals, the comments, and the
 -- directives are then injected into the merged document.
 formatWithCpp ::
-  -- | What to parse each configuration with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | What to print each configuration with.
   RenderConfig ->
   -- | The file this is, for the positions in an error.
@@ -139,7 +142,7 @@ formatWithCpp ::
   Text ->
   -- | The formatted module, or why not.
   Either CppError Text
-formatWithCpp parser render path source = do
+formatWithCpp defaults render path source = do
   traverse_ (Left . RuledOutBranch) (ruledOutBranch source)
   (document, found) <-
     evalState
@@ -158,12 +161,12 @@ formatWithCpp parser render path source = do
   where
     formatter =
       Formatter
-        { formatterParser = parser,
+        { formatterDefaults = defaults,
           formatterRender = known,
           formatterPath = path,
           formatterMacroLines = macros
         }
-    macros = macroLines source
+    macros = macroLines defined source
     known =
       render
         { rcDirectiveLines = maybe [] (sort . concatMap gsOwnLines) groups,
@@ -177,7 +180,7 @@ formatWithCpp parser render path source = do
     layout =
       fromMaybe
         IntMap.empty
-        (importLayout parser conditional (blankCpp source))
+        (importLayout defaults conditional (blankCpp source))
     conditional n =
       any
         (any (\g -> fst (gsWhole g) <= n && n <= snd (gsWhole g)))
@@ -220,23 +223,26 @@ importBoundsAt groups starts count = \case
 -- | A module's branches, parsed: as one module where they parse together,
 -- and otherwise as the branch leaves that parse.
 everyBranch ::
-  -- | What to parse with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | The file this is, for the positions in a parse error.
   FilePath ->
   -- | The module, directives and all.
   Text ->
   -- | 'Nothing' where nothing parses.
   Maybe (NonEmpty ParsedModule)
-everyBranch parser path source =
-  case parseModule parser path (blankCpp source) of
+everyBranch defaults path source =
+  case parseModule defaults path (blankCpp source) of
     Right whole -> Just (pure whole)
     Left _ ->
       nonEmpty
         [ parsed
         | Right texts <-
-            [branchLeaves (withoutOpaque (macroLines source)) source],
-          Right parsed <- fmap (parseModule parser path) texts
+            [ branchLeaves
+                (withoutOpaque (macroLines (definedMacros source) source))
+                source
+            ],
+          Right parsed <- fmap (parseModule defaults path) texts
         ]
 
 -- | The first line holding code that cpp joins to the line before it, since
@@ -246,16 +252,16 @@ everyBranch parser path source =
 -- joins to a line of a string becomes part of the string, so Tilia does not
 -- read such a module as GHC does.
 joinedByCpp ::
-  -- | What to lex with.
-  ParserConfig ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
   -- | The module, directives and all.
   Text ->
   Maybe Int
-joinedByCpp parser source
+joinedByCpp defaults source
   | any endsInBackslash (T.lines source) =
       fmap minimum . nonEmpty $
         [ n
-        | (from, to) <- codeLines parser blanked,
+        | (from, to) <- codeLines defaults blanked,
           Just n <- [IntSet.lookupGE from joined],
           n <= to
         ]
@@ -349,8 +355,8 @@ attempt formatting =
 
 -- | What every configuration of a module is parsed and printed with.
 data Formatter = Formatter
-  { -- | What to parse a configuration with.
-    formatterParser :: ParserConfig,
+  { -- | What the module's component puts in force before its pragmas.
+    formatterDefaults :: Defaults,
     -- | What to print it with.
     formatterRender :: RenderConfig,
     -- | The file this is, for the positions in a parse error.
@@ -408,7 +414,8 @@ reading formatter reached source =
     forest = readConditionals source
     withForest f = either (const Nothing) f forest
     pragma =
-      withForest (\f -> splitOnPragma (formatterParser formatter) f source)
+      withForest
+        (\f -> splitOnPragma (formatterDefaults formatter) f source)
     tied f = maybe [] (`sameGuard` f) pragma
 
 -- | What the first configuration 'formatAllConfigs' formats comes to, where
@@ -469,7 +476,7 @@ formatAllConfigs formatter r = do
       case fragmented <|> linear of
         Just found -> pure found
         Nothing -> case maybeToList pragma <> forest of
-          g : _ -> together formatter reached (configurationsOn g forest source)
+          g : _ -> together formatter reached (splitOn g forest source)
           [] ->
             error "Tilia: a module that varies has a conditional to split on"
   where
@@ -527,7 +534,7 @@ data Variation = Variation
     -- | The line ranges that answer leaves out.
     vaBaselineDropped :: [(Int, Int)],
     -- | One question varied, with all the others held at the baseline.
-    vaGroups :: [Configurations]
+    vaGroups :: [Split]
   }
 
 -- | Split a module on every conditional at its top level, one at a time,
@@ -549,13 +556,14 @@ variations tied forest source
           { vaBaseline = held (const 0),
             vaBaselineDropped = gone (const 0),
             vaGroups =
-              [ Configurations
-                  { cfgGuards = gsGuards gs,
-                    cfgTexts = [held (varying k i) | i <- [0 .. gsCount gs - 1]],
-                    cfgDropped =
+              [ Split
+                  { splitGuards = gsGuards gs,
+                    splitTexts =
+                      [held (varying k i) | i <- [0 .. gsCount gs - 1]],
+                    splitDropped =
                       [gone (varying k i) | i <- [0 .. gsCount gs - 1]],
-                    cfgWholes = Varied (fmap gsWhole unit),
-                    cfgConditionals = fmap gsConditional unit
+                    splitWholes = Varied (fmap gsWhole unit),
+                    splitConditionals = fmap gsConditional unit
                   }
               | (k, unit@(gs : _)) <- zip [0 ..] units
               ]
@@ -604,7 +612,7 @@ separately formatter reached v (baseDoc, baseFound) = do
       [ [ if t == vaBaseline v
             then Nothing
             else Just (reading formatter (answering c i reached) t)
-        | (i, t) <- zip [0 ..] (cfgTexts c)
+        | (i, t) <- zip [0 ..] (splitTexts c)
         ]
       | c <- vaGroups v
       ]
@@ -660,13 +668,22 @@ inFragments formatter reached forest source (baseDoc, baseFound) =
 --
 -- Formatting a fragment on its own takes the rest of the module to be
 -- parsed alike in every configuration.
-splitOnPragma :: ParserConfig -> [GroupSpec] -> Text -> Maybe GroupSpec
-splitOnPragma parser forest source =
+splitOnPragma ::
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | The module's conditionals.
+  [GroupSpec] ->
+  -- | The module, directives and all.
+  Text ->
+  Maybe GroupSpec
+splitOnPragma defaults forest source =
   listToMaybe
     [ o
     | g <- groups,
       holdsPragma g,
-      any (not . readAlike parser baseline . answered g) [1 .. gsCount g - 1],
+      any
+        (not . readAlike defaults baseline . answered g)
+        [1 .. gsCount g - 1],
       o <- forest,
       fst (gsWhole o) <= fst (gsWhole g),
       snd (gsWhole g) <= snd (gsWhole o)
@@ -696,10 +713,10 @@ together ::
   -- | How this configuration was reached.
   Reached ->
   -- | The group to split on, and the branch texts to split it into.
-  Configurations ->
+  Split ->
   Spending (Doc, CommentSummary)
 together formatter reached c
-  | differentlyRead parser c = settledOr (fst <$> formatted False)
+  | differentlyRead defaults c = settledOr (fst <$> formatted False)
   | otherwise =
       (fst <$> formatted False) `catchE` \case
         e@(ConfigurationNotParsed answers _)
@@ -710,8 +727,8 @@ together formatter reached c
       (found, blind) <- formatted True
       if blind then unsettled else pure found
     readingOf = reading formatter
-    parser = formatterParser formatter
-    texts = cfgTexts c
+    defaults = formatterDefaults formatter
+    texts = splitTexts c
     formatted settle = do
       let (settledBy, tries) =
             unzip . (if settle then settling else fmap ((,) [] . pure)) $
@@ -729,12 +746,12 @@ together formatter reached c
             | otherwise = foldMap ((settledBy !!) . fst) (listToMaybe found)
           settled = settledAcross (fmap settledIn [0 .. length answers - 1])
           ranges = mapMaybe (conditionalRange . settledConditional) settled
-          varied = Varied (variedLines (variedBy parser c) <> ranges)
+          varied = Varied (variedLines (variedBy defaults c) <> ranges)
           merged =
             merge
               (reachedLines reached)
-              (cfgConditionals c)
-              (cfgGuards c)
+              (splitConditionals c)
+              (splitGuards c)
               varied
               settled
               docs
@@ -748,14 +765,14 @@ together formatter reached c
         e -> refuse e
     blindOver ranges d = case d of
       DCppChoice [] bs _
-        | fmap fst bs == fmap guardText (cfgGuards c),
+        | fmap fst bs == fmap guardText (splitGuards c),
           any (\(a, b) -> any (\(from, to) -> a <= to && from <= b) ranges) $
             printedFrom d ->
             True
       _ -> getAny (foldChildren (Any . blindOver ranges) d)
     complete found (i, t) = case lookup i found of
       Just d -> Right d
-      Nothing -> case listToMaybe found >>= errorBranch (cfgWholes c) t . snd of
+      Nothing -> case listToMaybe found >>= errorBranch (splitWholes c) t . snd of
         Just d -> Right d
         Nothing ->
           Left
@@ -805,26 +822,23 @@ formatSingleConfig ::
   Either CppError (Doc, CommentSummary)
 formatSingleConfig formatter reached text =
   case parseConfiguration
-    (formatterParser formatter)
+    (formatterDefaults formatter)
     (formatterPath formatter)
     (reachedLines reached)
-    (reachedLines reached)
+    (Don't #macrosExpanded)
     text of
     Left e -> Left (ConfigurationNotParsed (reachedAnswers reached) e)
     Right parsed ->
-      let render =
-            (formatterRender formatter)
-              { rcExtensions = pmExtensions parsed
-              }
-          (document, loose) = renderConfiguration render parsed
+      let (document, loose) =
+            renderConfiguration (formatterRender formatter) parsed
        in Right
             ( apartAtDirectives
                 (`directivePresentOnLine` reachedLines reached)
                 document,
               summarizeComments
-                (fmap startPoint (haddockSpans (pmGathered parsed)))
+                (fmap startPoint (haddockSpans (pmAstNodes parsed)))
                 loose
-                (comments (pmSource parsed))
+                (sourceComments (pmSource parsed))
             )
 
 -- | Leave an empty line between two items of a run with a directive
@@ -841,9 +855,8 @@ apartAtDirectives directiveOn d =
   where
     xs = spine d
     beginnings = drop 1 (scanr beginning Nothing xs)
-    ending previous x = maybe previous (Just . maximum . fmap snd) (lines' x)
-    beginning x next = maybe next (Just . minimum . fmap fst) (lines' x)
-    lines' = nonEmpty . printedFrom
+    ending previous x = maybe previous (Just . snd) (printedRange x)
+    beginning x next = maybe next (Just . fst) (printedRange x)
     apart x above below = case x of
       DDeclDelimiter style
         | style /= DeclSeparate,
@@ -869,17 +882,17 @@ noAnswers :: Text -> Reached
 noAnswers source =
   Reached
     { reachedAnswers = [],
-      reachedLines = linesOf (Written source)
+      reachedLines = linesOf source
     }
 
 -- | Answer one group's question with the branch at the given index.
-answering :: Configurations -> Int -> Reached -> Reached
+answering :: Split -> Int -> Reached -> Reached
 answering c i reached =
   reached
-    { reachedAnswers = reachedAnswers reached <> [(cfgGuards c, i)],
+    { reachedAnswers = reachedAnswers reached <> [(splitGuards c, i)],
       reachedLines =
         dropping
-          (concat (take 1 (drop i (cfgDropped c))))
+          (concat (take 1 (drop i (splitDropped c))))
           (reachedLines reached)
     }
 
@@ -974,44 +987,44 @@ mergeOf ::
   Formatter ->
   -- | The module as written.
   Lines ->
-  -- | The configurations.
-  Configurations ->
-  -- | What each of them printed to.
+  -- | The group's split.
+  Split ->
+  -- | What each of its texts printed to.
   [Doc] ->
   (Varied, Doc)
 mergeOf formatter written c docs =
   ( varied,
     merge
       written
-      (cfgConditionals c)
-      (cfgGuards c)
+      (splitConditionals c)
+      (splitGuards c)
       varied
       []
       docs
   )
   where
-    varied = variedBy (formatterParser formatter) c
+    varied = variedBy (formatterDefaults formatter) c
 
 -- | Are a group's configurations read with different extensions?
 differentlyRead ::
-  -- | What they are parsed with.
-  ParserConfig ->
-  -- | The configurations.
-  Configurations ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | The group's split.
+  Split ->
   Bool
-differentlyRead parser c =
-  or (zipWith (\a b -> not (readAlike parser a b)) texts (drop 1 texts))
+differentlyRead defaults c =
+  or (zipWith (\a b -> not (readAlike defaults a b)) texts (drop 1 texts))
   where
-    texts = cfgTexts c
+    texts = splitTexts c
 
 -- | The lines a group's answer can change: every line where its
 -- configurations are read differently.
 variedBy ::
-  -- | What they are parsed with.
-  ParserConfig ->
-  -- | The configurations.
-  Configurations ->
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | The group's split.
+  Split ->
   Varied
-variedBy parser c
-  | differentlyRead parser c = Varied [(1, maxBound)]
-  | otherwise = cfgWholes c
+variedBy defaults c
+  | differentlyRead defaults c = Varied [(1, maxBound)]
+  | otherwise = splitWholes c
