@@ -35,13 +35,12 @@ import Tilia.Comments
   )
 import Tilia.Comments.Attach (Margin (..), attachScopedComments)
 import Tilia.Cpp.Directives
-  ( CppError (..),
-    GroupSpec (..),
-    Guard (..),
+  ( GroupSpec (..),
     allGroups,
     opaqueDirectives,
     readConditionals,
   )
+import Tilia.Cpp.Error (CppError (..))
 import Tilia.Cpp.Expansion
   ( Directive (..),
     dSpan,
@@ -49,6 +48,7 @@ import Tilia.Cpp.Expansion
     directives,
     isDirective,
   )
+import Tilia.Cpp.Macros (Guard (..))
 import Tilia.Doc
   ( Conditional (..),
     Doc (..),

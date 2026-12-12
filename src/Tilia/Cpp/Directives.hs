@@ -11,15 +11,10 @@ module Tilia.Cpp.Directives
     withoutRuledOut,
     withoutOpaque,
     opaqueDirectives,
-    CppError (..),
-    Malformation,
-    describeCppError,
 
     -- * Splitting
-    Guard (..),
-    guardOf,
-    Configurations (..),
-    configurationsOn,
+    Split (..),
+    splitOn,
     sameGuard,
     Varied (..),
     untouched,
@@ -31,7 +26,7 @@ module Tilia.Cpp.Directives
     ruledOutBranch,
     unconditionalErrors,
     Assignment,
-    configurations,
+    split,
     countLeaves,
     answeredLeaves,
     answeredLinearLeaves,
@@ -58,6 +53,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 
+import Tilia.Cpp.Error (CppError (..), Malformation (..))
 import Tilia.Cpp.Expansion
   ( Directive (..),
     blanking,
@@ -70,12 +66,10 @@ import Tilia.Cpp.Expansion
     opaqueKeywords,
     opensGroup,
   )
-import Tilia.Cpp.Macros (Macros, guardHolds, impliedBy, questionOf)
+import Tilia.Cpp.Macros (Guard (..), Macros, guardHolds, guardOf, impliedBy)
 import Tilia.Doc (Conditional (..))
-import Tilia.Parser (ParseError, describeParseError)
 import Tilia.Source.Lines (blankAt, linesOf)
 import Tilia.Span (Span, spanEndLine, spanStartLine)
-import Tilia.Utils (tshow)
 
 ----------------------------------------------------------------------------
 -- Reading a module
@@ -156,19 +150,10 @@ withoutRuledOut macros source = case scanConditionals source of
 
 -- | Which branch of a conditional the macros settle on.
 branchTaken :: Macros -> GroupSpec -> Maybe Int
-branchTaken macros = branchFor (guardHolds macros . guardText)
-
--- | Which branch of a conditional is taken, given which of its guards hold
--- where that is settled.
-branchFor :: (Guard -> Maybe Bool) -> GroupSpec -> Maybe Int
-branchFor holds = go 0 . gsGuards
-  where
-    go i = \case
-      [] -> Just i
-      g : rest -> case holds g of
-        Just True -> Just i
-        Just False -> go (i + 1) rest
-        Nothing -> Nothing
+branchTaken macros gs =
+  case branchesFor (guardHolds macros . guardText) gs of
+    [i] -> Just i
+    _ -> Nothing
 
 -- | The directives that do not introduce configurations.
 opaqueDirectives :: Text -> [Directive]
@@ -198,153 +183,46 @@ withoutDirectives ::
 withoutDirectives ds macros =
   blanking ([(dLine d, dLastLine d) | d <- ds] <> [(n, n) | (n, _) <- macros])
 
--- | Why a module using the preprocessor could not be formatted.
-data CppError
-  = -- | A conditional that does not make sense: the line and the keyword of
-    -- the directive that gives it away, and what is wrong with it.
-    MalformedConditional Int Text Malformation
-  | -- | Configurations that would format the module's lines more times over
-    -- than 'Tilia.Cpp.configurationBudget' allows.
-    TooManyConfigurations
-  | -- | A configuration the parser rejected, and which one it was.
-    ConfigurationNotParsed [([Guard], Int)] ParseError
-  | -- | A directive written inside a quasi-quote or a multi-line string, its
-    -- line, and its keyword.
-    DirectiveInQuotedText Int Text
-  | -- | A line using a macro written inside a quasi-quote or a multi-line
-    -- string, its line, and what is written on it.
-    MacroInQuotedText Int Text
-  | -- | A line using a macro or an @#include@ written before a leading
-    -- comma, its line, and what is written on it.
-    BeforeLeadingComma Int Text
-  | -- | A branch holding something that a conditional around it, asking the
-    -- same question, rules out, and the line of the directive opening it.
-    RuledOutBranch Int
-  | -- | An alternative that aborts with @#error@ that cannot be formatted
-    -- without parsing it, and the line of the @#error@.
-    AbortingAlternative Int
-  | -- | A Haddock that some configurations read and others ignore, and the
-    -- line it begins on.
-    HaddockReadDifferently Int
-
--- | What is wrong with a conditional directive.
-data Malformation
-  = -- | It opens a conditional that nothing closes.
-    NeverClosed
-  | -- | It continues or closes a conditional where none is open.
-    NothingOpen
-  | -- | It continues a conditional after its @#else@.
-    AfterElse
-
--- | Say what went wrong, in one line. The edge of the system.
-describeCppError :: CppError -> Text
-describeCppError = \case
-  MalformedConditional n k m ->
-    "the #" <> k <> " at line " <> tshow n <> case m of
-      NeverClosed -> " is never closed"
-      NothingOpen -> " has no conditional to belong to"
-      AfterElse -> " comes after the #else of its conditional"
-  TooManyConfigurations -> "too many configurations to format"
-  ConfigurationNotParsed c e -> describeParseError e <> inConfiguration c
-  DirectiveInQuotedText n k ->
-    "the #"
-      <> k
-      <> " at line "
-      <> tshow n
-      <> " is inside a quasi-quote or a multi-line string"
-  MacroInQuotedText n t ->
-    t
-      <> " at line "
-      <> tshow n
-      <> " is inside a quasi-quote or a multi-line string"
-  BeforeLeadingComma n t ->
-    t
-      <> " at line "
-      <> tshow n
-      <> " comes before a leading comma, where it cannot be put back"
-  RuledOutBranch n ->
-    "the branch at line "
-      <> tshow n
-      <> " is ruled out by a conditional around it that asks the same question"
-  AbortingAlternative n ->
-    "the alternative that the #error at line "
-      <> tshow n
-      <> " aborts cannot be formatted without parsing it"
-  HaddockReadDifferently n ->
-    "the Haddock at line "
-      <> tshow n
-      <> " is read by some configurations and ignored by others"
-
--- | Which configuration, in words. Empty where there is only one.
-inConfiguration :: [([Guard], Int)] -> Text
-inConfiguration [] = ""
-inConfiguration answers =
-  ", in the configuration taking "
-    <> T.intercalate ", then " (fmap said answers)
-  where
-    said (guards, i) = case (drop i guards, guards) of
-      (g : _, _) -> "#" <> guardText g
-      ([], g : _) -> "no branch of #" <> guardText g
-      ([], []) -> "no branch"
-
 ----------------------------------------------------------------------------
 -- Splitting
 
--- | One conditional directive, as written after its hash, equal to another
--- that asks the same question.
-data Guard = Guard
-  { guardText :: Text,
-    guardQuestion :: Either Text Text
-  }
-  deriving (Show)
-
-instance Eq Guard where
-  a == b = guardQuestion a == guardQuestion b
-
-instance Ord Guard where
-  compare a b = compare (guardQuestion a) (guardQuestion b)
-
--- | The guard a conditional directive is written with.
-guardOf :: Text -> Guard
-guardOf written = Guard written (questionOf written)
-
 -- | What one conditional splits a module into.
-data Configurations = Configurations
+data Split = Split
   { -- | The directives: the @#if@ of the group, and then one per @#elif@.
-    cfgGuards :: [Guard],
+    splitGuards :: [Guard],
     -- | One module text per branch, in the same order as the directives,
     -- and then one more for the @#else@.
-    cfgTexts :: [Text],
+    splitTexts :: [Text],
     -- | What each of those branches leaves out, in the same order.
-    cfgDropped :: [[(Int, Int)]],
+    splitDropped :: [[(Int, Int)]],
     -- | From each tied group's @#if@ to its @#endif@, inclusive.
-    cfgWholes :: Varied,
+    splitWholes :: Varied,
     -- | Each tied group as its author wrote it, in the same order.
-    cfgConditionals :: [Conditional]
+    splitConditionals :: [Conditional]
   }
   deriving (Eq, Show)
 
 -- | Split a module on one of its conditionals, and on every other one
 -- written behind the same directives.
-configurationsOn ::
+splitOn ::
   -- | The conditional.
   GroupSpec ->
   -- | The module's conditionals.
   [GroupSpec] ->
   -- | The module.
   Text ->
-  Configurations
-configurationsOn gs forest source =
-  Configurations
-    { cfgGuards = gsGuards gs,
-      cfgTexts =
+  Split
+splitOn gs forest source =
+  Split
+    { splitGuards = gsGuards gs,
+      splitTexts =
         [ blanking (concatMap (`blankingFor` i) tied) source
         | i <- [0 .. gsCount gs - 1]
         ],
-      cfgDropped =
+      splitDropped =
         [concatMap (`droppedFor` i) tied | i <- [0 .. gsCount gs - 1]],
-      cfgWholes = Varied (fmap gsWhole tied),
-      cfgConditionals = fmap gsConditional tied
+      splitWholes = Varied (fmap gsWhole tied),
+      splitConditionals = fmap gsConditional tied
     }
   where
     tied = sameGuard gs forest
@@ -509,11 +387,16 @@ implied answers
 -- An @#if 0@ is how code is put aside, and is formatted as though it asked
 -- something.
 possibleBranches :: Macros -> GroupSpec -> [Int]
-possibleBranches known = go 0 . gsGuards
+possibleBranches known = branchesFor (settledGuard known)
+
+-- | The branches of a conditional that may be taken, given which of its
+-- guards hold where that is settled, one where it is settled.
+branchesFor :: (Guard -> Maybe Bool) -> GroupSpec -> [Int]
+branchesFor holds = go 0 . gsGuards
   where
     go i = \case
       [] -> [i]
-      g : rest -> case settledGuard known g of
+      g : rest -> case holds g of
         Just True -> [i]
         Just False -> go (i + 1) rest
         Nothing -> i : go (i + 1) rest
@@ -604,11 +487,11 @@ type Assignment = Map [Guard] Int
 
 -- | Split a module on its first outermost conditional, and on every other
 -- one written behind the same directives, wherever in the module it sits.
-configurations :: Text -> Maybe Configurations
-configurations source = do
+split :: Text -> Maybe Split
+split source = do
   forest <- scanConditionals source
   gs <- listToMaybe forest
-  pure (configurationsOn gs forest source)
+  pure (splitOn gs forest source)
 
 -- | How many configurations a module has, without building any of them,
 -- and so counting those no definition of the macros gives.
@@ -655,28 +538,30 @@ answeredLeaves :: Text -> Either CppError [(Assignment, Text)]
 answeredLeaves =
   fmap (filter (isJust . implied . Map.toList . fst)) . go Map.empty
   where
-    go answers source = case configurations source of
+    go answers source = case split source of
       Nothing -> answeredLeaf answers source
       Just c ->
         concat
           <$> traverse
-            (\(i, t) -> go (Map.insert (cfgGuards c) i answers) t)
-            (zip [0 ..] (cfgTexts c))
+            (\(i, t) -> go (Map.insert (splitGuards c) i answers) t)
+            (zip [0 ..] (splitTexts c))
 
--- | The same, labelled by the answers that reach each one, and for the same
--- reason as 'answeredLeaves'.
+-- | Configurations enough for each branch of each conditional to be taken
+-- in one of them, as cpp hands them to GHC, and the answers that reach
+-- each: the first branch of a conditional is followed through, and every
+-- other one with each conditional still to answer taking its first branch.
 answeredLinearLeaves :: Text -> Either CppError [(Assignment, Text)]
 answeredLinearLeaves =
   fmap (filter (isJust . implied . Map.toList . fst)) . go Map.empty
   where
-    go answers source = case configurations source of
+    go answers source = case split source of
       Nothing -> answeredLeaf answers source
-      Just c -> case zip [0 ..] (cfgTexts c) of
+      Just c -> case zip [0 ..] (splitTexts c) of
         [] -> Right []
         (i, first) : rest ->
           (<>)
-            <$> go (Map.insert (cfgGuards c) i answers) first
-            <*> (concat <$> traverse (held answers (cfgGuards c)) rest)
+            <$> go (Map.insert (splitGuards c) i answers) first
+            <*> (concat <$> traverse (held answers (splitGuards c)) rest)
       where
         held before gs (i, t) = answeredBaseline (Map.insert gs i before) t
 
@@ -689,11 +574,11 @@ answeredBaseline ::
   -- | What they leave of the module.
   Text ->
   Either CppError [(Assignment, Text)]
-answeredBaseline answers source = case configurations source of
+answeredBaseline answers source = case split source of
   Nothing -> answeredLeaf answers source
-  Just c -> case cfgTexts c of
+  Just c -> case splitTexts c of
     [] -> Right [(answers, source)]
-    t : _ -> answeredBaseline (Map.insert (cfgGuards c) 0 answers) t
+    t : _ -> answeredBaseline (Map.insert (splitGuards c) 0 answers) t
 
 -- | A module with every conditional answered, as cpp hands it to GHC, and
 -- the answers that reach it, unless it aborts with @#error@.
@@ -777,11 +662,19 @@ scanConditionals = either (const Nothing) Just . readConditionals
 
 -- | One conditional group, read off the directives that make it up.
 data GroupSpec = GroupSpec
-  { gsGuards :: [Guard],
+  { -- | The guards of its @#if@ and of each @#elif@, in order.
+    gsGuards :: [Guard],
+    -- | Whether it has an @#else@.
     gsHasElse :: Bool,
+    -- | The group as its author wrote it.
     gsConditional :: Conditional,
+    -- | The lines each of its directives is written on, the @#if@ first and
+    -- the @#endif@ last.
     gsOwnRanges :: [(Int, Int)],
+    -- | The lines between each of its directives and the next, one range
+    -- per branch.
     gsBranches :: [(Int, Int)],
+    -- | The lines from its @#if@ to its @#endif@, inclusive.
     gsWhole :: (Int, Int),
     -- | The groups inside each of its branches.
     gsNested :: [[GroupSpec]]

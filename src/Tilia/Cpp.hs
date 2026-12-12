@@ -4,10 +4,6 @@
 {-# LANGUAGE PatternSynonyms #-}
 
 -- | Formatting a module with the C preprocessor involved.
---
--- Each configuration is printed on its own and the documents are merged.
--- Working out what the configurations are is "Tilia.Cpp.Directives", whose
--- vocabulary this module re-exports.
 module Tilia.Cpp
   ( -- * Formatting
     formatWithCpp,
@@ -22,7 +18,7 @@ module Tilia.Cpp
 
     -- * Splitting
     Guard (..),
-    Configurations (..),
+    Split (..),
     branchLeaves,
     correspondingBranches,
     countLeaves,
@@ -68,6 +64,7 @@ import GHC.Types.Name.Reader (rdrNameOcc)
 import GHC.Types.SrcLoc (GenLocated (..))
 
 import Tilia.Cpp.Directives
+import Tilia.Cpp.Error (CppError (..), describeCppError)
 import Tilia.Cpp.Expansion
   ( Directive (..),
     Macro (..),
@@ -87,6 +84,7 @@ import Tilia.Cpp.Fragment
     linesHeld,
     reassembled,
   )
+import Tilia.Cpp.Macros (Guard (..))
 import Tilia.Cpp.Merge (Settled (..), combine, merge)
 import Tilia.Cpp.Place
   ( CommentSummary,
@@ -478,7 +476,7 @@ formatAllConfigs formatter r = do
       case fragmented <|> linear of
         Just found -> pure found
         Nothing -> case maybeToList pragma <> forest of
-          g : _ -> together formatter reached (configurationsOn g forest source)
+          g : _ -> together formatter reached (splitOn g forest source)
           [] ->
             error "Tilia: a module that varies has a conditional to split on"
   where
@@ -536,7 +534,7 @@ data Variation = Variation
     -- | The line ranges that answer leaves out.
     vaBaselineDropped :: [(Int, Int)],
     -- | One question varied, with all the others held at the baseline.
-    vaGroups :: [Configurations]
+    vaGroups :: [Split]
   }
 
 -- | Split a module on every conditional at its top level, one at a time,
@@ -558,13 +556,14 @@ variations tied forest source
           { vaBaseline = held (const 0),
             vaBaselineDropped = gone (const 0),
             vaGroups =
-              [ Configurations
-                  { cfgGuards = gsGuards gs,
-                    cfgTexts = [held (varying k i) | i <- [0 .. gsCount gs - 1]],
-                    cfgDropped =
+              [ Split
+                  { splitGuards = gsGuards gs,
+                    splitTexts =
+                      [held (varying k i) | i <- [0 .. gsCount gs - 1]],
+                    splitDropped =
                       [gone (varying k i) | i <- [0 .. gsCount gs - 1]],
-                    cfgWholes = Varied (fmap gsWhole unit),
-                    cfgConditionals = fmap gsConditional unit
+                    splitWholes = Varied (fmap gsWhole unit),
+                    splitConditionals = fmap gsConditional unit
                   }
               | (k, unit@(gs : _)) <- zip [0 ..] units
               ]
@@ -613,7 +612,7 @@ separately formatter reached v (baseDoc, baseFound) = do
       [ [ if t == vaBaseline v
             then Nothing
             else Just (reading formatter (answering c i reached) t)
-        | (i, t) <- zip [0 ..] (cfgTexts c)
+        | (i, t) <- zip [0 ..] (splitTexts c)
         ]
       | c <- vaGroups v
       ]
@@ -714,7 +713,7 @@ together ::
   -- | How this configuration was reached.
   Reached ->
   -- | The group to split on, and the branch texts to split it into.
-  Configurations ->
+  Split ->
   Spending (Doc, CommentSummary)
 together formatter reached c
   | differentlyRead defaults c = settledOr (fst <$> formatted False)
@@ -729,7 +728,7 @@ together formatter reached c
       if blind then unsettled else pure found
     readingOf = reading formatter
     defaults = formatterDefaults formatter
-    texts = cfgTexts c
+    texts = splitTexts c
     formatted settle = do
       let (settledBy, tries) =
             unzip . (if settle then settling else fmap ((,) [] . pure)) $
@@ -751,8 +750,8 @@ together formatter reached c
           merged =
             merge
               (reachedLines reached)
-              (cfgConditionals c)
-              (cfgGuards c)
+              (splitConditionals c)
+              (splitGuards c)
               varied
               settled
               docs
@@ -766,14 +765,14 @@ together formatter reached c
         e -> refuse e
     blindOver ranges d = case d of
       DCppChoice [] bs _
-        | fmap fst bs == fmap guardText (cfgGuards c),
+        | fmap fst bs == fmap guardText (splitGuards c),
           any (\(a, b) -> any (\(from, to) -> a <= to && from <= b) ranges) $
             printedFrom d ->
             True
       _ -> getAny (foldChildren (Any . blindOver ranges) d)
     complete found (i, t) = case lookup i found of
       Just d -> Right d
-      Nothing -> case listToMaybe found >>= errorBranch (cfgWholes c) t . snd of
+      Nothing -> case listToMaybe found >>= errorBranch (splitWholes c) t . snd of
         Just d -> Right d
         Nothing ->
           Left
@@ -888,13 +887,13 @@ noAnswers source =
     }
 
 -- | Answer one group's question with the branch at the given index.
-answering :: Configurations -> Int -> Reached -> Reached
+answering :: Split -> Int -> Reached -> Reached
 answering c i reached =
   reached
-    { reachedAnswers = reachedAnswers reached <> [(cfgGuards c, i)],
+    { reachedAnswers = reachedAnswers reached <> [(splitGuards c, i)],
       reachedLines =
         dropping
-          (concat (take 1 (drop i (cfgDropped c))))
+          (concat (take 1 (drop i (splitDropped c))))
           (reachedLines reached)
     }
 
@@ -989,17 +988,17 @@ mergeOf ::
   Formatter ->
   -- | The module as written.
   Lines ->
-  -- | The configurations.
-  Configurations ->
-  -- | What each of them printed to.
+  -- | The group's split.
+  Split ->
+  -- | What each of its texts printed to.
   [Doc] ->
   (Varied, Doc)
 mergeOf formatter written c docs =
   ( varied,
     merge
       written
-      (cfgConditionals c)
-      (cfgGuards c)
+      (splitConditionals c)
+      (splitGuards c)
       varied
       []
       docs
@@ -1011,22 +1010,22 @@ mergeOf formatter written c docs =
 differentlyRead ::
   -- | What the module's component puts in force before its pragmas.
   Defaults ->
-  -- | The configurations.
-  Configurations ->
+  -- | The group's split.
+  Split ->
   Bool
 differentlyRead defaults c =
   or (zipWith (\a b -> not (readAlike defaults a b)) texts (drop 1 texts))
   where
-    texts = cfgTexts c
+    texts = splitTexts c
 
 -- | The lines a group's answer can change: every line where its
 -- configurations are read differently.
 variedBy ::
   -- | What the module's component puts in force before its pragmas.
   Defaults ->
-  -- | The configurations.
-  Configurations ->
+  -- | The group's split.
+  Split ->
   Varied
 variedBy defaults c
   | differentlyRead defaults c = Varied [(1, maxBound)]
-  | otherwise = cfgWholes c
+  | otherwise = splitWholes c

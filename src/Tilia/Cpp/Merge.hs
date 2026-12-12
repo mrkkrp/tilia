@@ -42,7 +42,8 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 
-import Tilia.Cpp.Directives (Guard, Varied (..), guardText, untouched)
+import Tilia.Cpp.Directives (Varied (..), untouched)
+import Tilia.Cpp.Macros (Guard, guardText)
 import Tilia.Doc
   ( Conditional (..),
     DeclDelimiterStyle (..),
