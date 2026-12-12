@@ -75,7 +75,7 @@ compilerBound =
   [ "Tilia.Editor",
     "Tilia.Fixity.Dependencies",
     "Tilia.Fixity.Resolver",
-    "Tilia.Interface",
+    "Tilia.Fixity.Interface",
     "Tilia.PackageDb",
     "Tilia.Session"
   ]
