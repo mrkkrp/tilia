@@ -1,13 +1,17 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Placing elements that the configurations of a module do not print (CPP
--- conditionals, directives, and comments).
+-- | Putting back what no configuration of a module prints into the
+-- document they were merged into: conditionals, directives, macro lines and
+-- comments.
 module Tilia.Cpp.Place
-  ( CommentSummary,
+  ( -- * Comments the configurations found
+    CommentSummary,
     summarizeComments,
     carriedBetween,
     readDifferently,
+
+    -- * Restoring what no configuration prints
     restoreUnprinted,
   )
 where
@@ -15,7 +19,6 @@ where
 import Control.Applicative ((<|>))
 import Control.Monad (foldM)
 import Data.Char (isSpace)
-import Data.Foldable (traverse_)
 import Data.List (find, sortOn, unsnoc)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -68,9 +71,20 @@ import Tilia.Doc.Combinators
     declDelimiter,
     includeWhen,
     newline,
+    txt,
   )
-import Tilia.Source.Lines (Lines, blankAt, lineAt, lineTextsFrom, linesOf)
+import Tilia.Source.Lines
+  ( Lines,
+    blankAt,
+    lineAt,
+    lineTextsFrom,
+    linesOf,
+    opensLineComment,
+  )
 import Tilia.Span (Span (..), farRight, mkSpan, startPoint)
+
+----------------------------------------------------------------------------
+-- Comments the configurations found
 
 -- | What the configurations of a module had besides their code.
 data CommentSummary = CommentSummary
@@ -146,6 +160,9 @@ readDifferently found =
           (Set.map startPoint (Map.keysSet (summaryLoose found)))
       )
 
+----------------------------------------------------------------------------
+-- Restoring what no configuration prints
+
 -- | Put the conditionals, comments, opaque directives and macro lines back
 -- into the document the configurations were merged into.
 restoreUnprinted ::
@@ -160,8 +177,9 @@ restoreUnprinted ::
   Either CppError Doc
 restoreUnprinted source macros found doc = do
   forest <- readConditionals source
-  traverse_ (Left . quotedDirective) . find (quoted . dLine) $
-    filter (not . inComment . dLine) (directives source)
+  case find (quoted . dLine) (uncommented (directives source)) of
+    Just d -> Left (DirectiveInQuotedText (dLine d) (dKeyword d))
+    Nothing -> pure ()
   let groups = [gs | gs <- allGroups forest, not (inComment (fst (gsWhole gs)))]
       notes =
         [ if any directiveAt [spanStartLine s + 1 .. spanEndLine s - 1]
@@ -170,7 +188,7 @@ restoreUnprinted source macros found doc = do
         | c <- Map.elems (summaryLoose found),
           let s = commentSpan c
         ]
-  let shelled = foldl (restoreConditional written) (widened doc) groups
+      shelled = foldl (restoreConditional written) (widened doc) groups
       marked = spacedApart written (realized (widened shelled))
       partial = partiallyPrinted writtenIn marked
       writtenIn = scopeIn (fmap gsConditional groups)
@@ -187,13 +205,11 @@ restoreUnprinted source macros found doc = do
     foldM
       (putDirective written)
       noted
-      (filter (not . inComment . dLine) (opaqueDirectives source))
-  placed <-
-    foldM
-      (putMacroLine written quoted)
-      directed
-      (filter (not . inComment . fst) macros)
-  pure placed
+      (uncommented (opaqueDirectives source))
+  foldM
+    (putMacroLine written quoted)
+    directed
+    (filter (not . inComment . fst) macros)
   where
     written = linesOf source
     directiveAt n =
@@ -203,7 +219,10 @@ restoreUnprinted source macros found doc = do
         (\s -> spanStartLine s < n && n < spanEndLine s)
         (summaryComments found)
     quoted = quotedIn doc
-    quotedDirective d = DirectiveInQuotedText (dLine d) (dKeyword d)
+    uncommented = filter (not . inComment . dLine)
+
+----------------------------------------------------------------------------
+-- Choices
 
 -- | Widen every region to take in the choices printed inside it, each past
 -- the end of the last line it prints, after which comes its @#endif@.
@@ -417,6 +436,9 @@ beforeWrittenAfter point body = go
       DVariant a b -> DVariant (fromMaybe (a <> body) (go a)) <$> go b
       d -> unwrap d >>= \(w, x) -> wrap w <$> go x
 
+----------------------------------------------------------------------------
+-- Putting lines back
+
 -- | Make sure a conditional is in the document, putting it where it was
 -- written if the merge left it out.
 restoreConditional :: Lines -> Doc -> GroupSpec -> Doc
@@ -470,7 +492,7 @@ putMacroLine written quoted doc (n, t)
     line relations =
       DLocated
         (mkSpan (n, 1) (n, 1))
-        (DNewline <> relations (DText t) <> DNewline)
+        (newline <> relations (txt t) <> newline)
         <> includeWhen
           (blankAt (n + 1) written)
           (newline <> declDelimiter DeclSeparate)
@@ -488,7 +510,7 @@ commaUnder written n = case dropWhile passed (lineTextsFrom (n + 1) written) of
   [] -> False
   where
     passed l =
-      T.all isSpace l || isDirective l || T.isPrefixOf "--" (T.stripStart l)
+      T.all isSpace l || isDirective l || opensLineComment (T.stripStart l)
 
 -- | Is a line inside something the document reproduces verbatim, such as
 -- a quasi-quotation, where a line cannot be put back?
@@ -512,6 +534,9 @@ quotedIn doc = \n -> any (\(from, to) -> from < n && n <= to) ranges
       DLocated{} -> False
       DFence{} -> False
       d -> getAny (foldChildren (Any . reproduced) d)
+
+----------------------------------------------------------------------------
+-- Placing
 
 -- | Put a document at a line of the input, in every alternative that line
 -- is printed in.
