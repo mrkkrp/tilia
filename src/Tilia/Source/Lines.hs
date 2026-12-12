@@ -12,6 +12,7 @@ module Tilia.Source.Lines
     lineAt,
     writtenLineAt,
     blankAt,
+    linesHeld,
 
     -- * Columns
     offsetOf,
@@ -92,6 +93,11 @@ writtenLineAt n = IntMap.lookup n . lnWritten
 -- | Was this line empty?
 blankAt :: Int -> Lines -> Bool
 blankAt n = maybe False (T.all isSpace) . lineAt n
+
+-- | How many lines of a text hold anything, which is what formatting it
+-- costs.
+linesHeld :: Text -> Int
+linesHeld = length . filter (not . T.null . T.strip) . T.lines
 
 ----------------------------------------------------------------------------
 -- Columns
