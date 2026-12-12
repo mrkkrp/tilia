@@ -40,7 +40,6 @@ import GHC.Types.SrcLoc (getLoc)
 import GHC.Utils.Outputable (Outputable, ppr, showSDocUnsafe)
 import Prelude hiding (break)
 
-import Tilia.Doc (BracketSide (..), edgeTexts)
 import Tilia.Doc.Combinators
 import Tilia.Parser (SourceType (..))
 import Tilia.Render.Context
@@ -172,10 +171,8 @@ hashesApart ::
   Doc
 hashesApart ctx d
   | unboxedParens ctx =
-      gap OpeningBracket (T.isPrefixOf "#") <> d <> gap ClosingBracket (== "#")
+      spaceGuardAgainst UnboxedOpening <> d <> spaceGuardAgainst UnboxedClosing
   | otherwise = d
-  where
-    gap side hashed = includeWhen (any hashed (edgeTexts side d)) space
 
 -- | Do @(#@ and @#)@ lex as brackets, so that a @#@ next to a parenthesis
 -- has to keep its distance, as with @UnboxedTuples@ or @UnboxedSums@ on?

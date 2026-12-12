@@ -9,6 +9,8 @@ module Tilia.Doc.Combinators
     -- * Atoms
     txt,
     space,
+    Clash (..),
+    spaceGuardAgainst,
     break,
     break',
     newline,
@@ -89,6 +91,7 @@ import Prelude hiding (break)
 
 import Tilia.Doc
   ( BracketSide (..),
+    Clash (..),
     CommentPlacement (..),
     Conditional (..),
     DeclDelimiterStyle (..),
@@ -118,6 +121,11 @@ txt = DText
 -- dropped.
 space :: Doc
 space = DSpace
+
+-- | A space only where the texts printed either side of it would lex as
+-- one, as the clash says.
+spaceGuardAgainst :: Clash -> Doc
+spaceGuardAgainst = DSpaceGuardAgainst
 
 -- | A place the line may break. It becomes a line break if the enclosing
 -- group is broken, and a space if it is flat. This is the workhorse: it
