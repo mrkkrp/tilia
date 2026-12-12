@@ -194,33 +194,6 @@ formatWithCpp defaults render path source = do
           (length (T.lines source))
       _ -> const Nothing
 
--- | The first and the last line an import begins on in every configuration
--- that has the given line, or in every configuration at all.
-importBoundsAt ::
-  -- | Every conditional of the module, nested ones included.
-  [GroupSpec] ->
-  -- | The lines an import of some configuration begins on, in order.
-  [Int] ->
-  -- | How many lines the module has.
-  Int ->
-  -- | The line, or 'Nothing' for every configuration.
-  Maybe Int ->
-  Maybe (Int, Int)
-importBoundsAt groups starts count = \case
-  Just n | inRange (bounds byLine) n -> byLine ! n
-  _ -> hull starts
-  where
-    byLine = listArray (1, count) (fmap (hull . heldWith) [1 .. count])
-    heldWith n =
-      let taken = [(g, k) | g <- groups, Just k <- [branchOf g n]]
-       in [ i
-          | i <- starts,
-            all (\(g, k) -> maybe True (== k) (branchOf g i)) taken
-          ]
-    branchOf g n =
-      findIndex (\(from, to) -> from <= n && n <= to) (gsBranches g)
-    hull = fmap (\ls -> (NE.head ls, NE.last ls)) . nonEmpty
-
 -- | A module's branches, parsed: as one module where they parse together,
 -- and otherwise as the branch leaves that parse.
 everyBranch ::
@@ -309,6 +282,36 @@ contextBeforeHaddock source branches
             (,name) . spanStartLine <$> spanOf l
       _ -> Nothing
 
+----------------------------------------------------------------------------
+-- Imports
+
+-- | The first and the last line an import begins on in every configuration
+-- that has the given line, or in every configuration at all.
+importBoundsAt ::
+  -- | Every conditional of the module, nested ones included.
+  [GroupSpec] ->
+  -- | The lines an import of some configuration begins on, in order.
+  [Int] ->
+  -- | How many lines the module has.
+  Int ->
+  -- | The line, or 'Nothing' for every configuration.
+  Maybe Int ->
+  Maybe (Int, Int)
+importBoundsAt groups starts count = \case
+  Just n | inRange (bounds byLine) n -> byLine ! n
+  _ -> hull starts
+  where
+    byLine = listArray (1, count) (fmap (hull . heldWith) [1 .. count])
+    heldWith n =
+      let taken = [(g, k) | g <- groups, Just k <- [branchOf g n]]
+       in [ i
+          | i <- starts,
+            all (\(g, k) -> maybe True (== k) (branchOf g i)) taken
+          ]
+    branchOf g n =
+      findIndex (\(from, to) -> from <= n && n <= to) (gsBranches g)
+    hull = fmap (\ls -> (NE.head ls, NE.last ls)) . nonEmpty
+
 -- | The lines imports must not be sorted across: the directives of every
 -- conditional but one that only continues the item above it, such as a
 -- @hiding@ clause written behind a condition.
@@ -329,21 +332,20 @@ importBarriers layout groups =
               fst (IntMap.split to (snd (IntMap.split from layout)))
        in not (null held) && not (or held)
 
+----------------------------------------------------------------------------
+-- The budget
+
 -- | Formatting that spends the lines it formats out of the budget left, or
 -- fails with a 'CppError', and files what each configuration came to under
 -- its text.
 type Spending =
   ExceptT CppError (State (Int, Map Text (Doc, CommentSummary)))
 
--- | Give up on formatting the module.
-refuse :: CppError -> Spending a
-refuse = throwE
-
 -- | Take lines out of the budget, or give up where fewer are left.
 spend :: Int -> Spending ()
 spend n = do
   budget <- lift (gets fst)
-  when (budget < n) (refuse TooManyConfigurations)
+  when (budget < n) (throwE TooManyConfigurations)
   lift (modify' (\(left, filed) -> (left - n, filed)))
 
 -- | What formatting comes to, or 'Nothing' where it fails for a reason
@@ -351,8 +353,15 @@ spend n = do
 attempt :: Spending a -> Spending (Maybe a)
 attempt formatting =
   (Just <$> formatting) `catchE` \case
-    TooManyConfigurations -> refuse TooManyConfigurations
+    TooManyConfigurations -> throwE TooManyConfigurations
     _ -> pure Nothing
+
+-- | How many times over one call may format the lines of a module.
+configurationBudget :: Int
+configurationBudget = 64
+
+----------------------------------------------------------------------------
+-- Configurations
 
 -- | What every configuration of a module is parsed and printed with.
 data Formatter = Formatter
@@ -365,6 +374,53 @@ data Formatter = Formatter
     -- | The module's macro lines, which every configuration leaves out.
     formatterMacroLines :: [(Int, Text)]
   }
+
+-- | How a configuration was reached, and what to call it.
+data Reached = Reached
+  { -- | Which branch each question was answered with, outermost first.
+    reachedAnswers :: [([Guard], Int)],
+    -- | Every line the author wrote, except for those written inside a
+    -- branch this configuration did not take.
+    reachedLines :: Lines
+  }
+
+-- | The configuration nothing has been decided about yet.
+noAnswers :: Text -> Reached
+noAnswers source =
+  Reached
+    { reachedAnswers = [],
+      reachedLines = linesOf source
+    }
+
+-- | Answer one group's question with the branch at the given index.
+answering ::
+  -- | The group's split.
+  Split ->
+  -- | The branch.
+  Int ->
+  -- | How the configuration was reached so far.
+  Reached ->
+  Reached
+answering c i reached =
+  reached
+    { reachedAnswers = reachedAnswers reached <> [(splitGuards c, i)],
+      reachedLines =
+        dropping
+          (concat (take 1 (drop i (splitDropped c))))
+          (reachedLines reached)
+    }
+
+-- | Leave out the branches a baseline does not take, without answering
+-- anything: the baseline is every question taken at its first branch, and
+-- which question is being varied is not settled until 'answering'.
+without ::
+  -- | The line ranges the baseline leaves out.
+  [(Int, Int)] ->
+  -- | How the configuration was reached so far.
+  Reached ->
+  Reached
+without gone reached =
+  reached{reachedLines = dropping gone (reachedLines reached)}
 
 -- | A configuration, with what its conditionals come to worked out once
 -- for everything that asks.
@@ -419,21 +475,66 @@ reading formatter reached source =
         (\f -> splitOnPragma (formatterDefaults formatter) f source)
     tied f = maybe [] (`sameGuard` f) pragma
 
--- | What the first configuration 'formatAllConfigs' formats comes to, where
--- it is sure to start with the one every question is answered in with its
--- first branch.
-firstFormatted :: Reading -> Maybe (Either CppError (Doc, CommentSummary))
-firstFormatted r = case (readingForest r, readingApart r) of
-  (Left _, _) -> Nothing
-  (Right _, Nothing) -> Just (readingFormatted r)
-  (Right _, Just (_, baseline))
-    | isNothing (readingPragma r) -> firstFormatted baseline
-    | otherwise -> Nothing
+-- | Format one configuration's code with the ordinary printer, and gather
+-- what else it holds.
+formatSingleConfig ::
+  -- | What to parse and print it with.
+  Formatter ->
+  -- | How this configuration was reached.
+  Reached ->
+  -- | The configuration itself, with no directives left in it.
+  Text ->
+  Either CppError (Doc, CommentSummary)
+formatSingleConfig formatter reached text =
+  case parseConfiguration
+    (formatterDefaults formatter)
+    (formatterPath formatter)
+    (reachedLines reached)
+    (Don't #macrosExpanded)
+    text of
+    Left e -> Left (ConfigurationNotParsed (reachedAnswers reached) e)
+    Right parsed ->
+      let (document, loose) =
+            renderConfiguration (formatterRender formatter) parsed
+       in Right
+            ( apartAtDirectives
+                (`directivePresentOnLine` reachedLines reached)
+                document,
+              summarizeComments
+                (fmap startPoint (haddockSpans (pmAstNodes parsed)))
+                loose
+                (sourceComments (pmSource parsed))
+            )
 
--- | Start working out on the side, as far as its outermost constructor,
--- what each configuration formats first.
-aheadOf :: [Reading] -> a -> a
-aheadOf readings x = foldr par x (mapMaybe firstFormatted readings)
+-- | Leave an empty line between two items of a run with a directive
+-- written between them, which sets a conditional apart from what is
+-- around it.
+apartAtDirectives ::
+  -- | Is a directive written on the line?
+  (Int -> Bool) ->
+  -- | The document.
+  Doc ->
+  Doc
+apartAtDirectives directiveOn d =
+  mconcat (zipWith3 apart xs (scanl ending Nothing xs) beginnings)
+  where
+    xs = spine d
+    beginnings = drop 1 (scanr beginning Nothing xs)
+    ending previous x = maybe previous (Just . snd) (printedRange x)
+    beginning x next = maybe next (Just . fst) (printedRange x)
+    apart x above below = case x of
+      DDeclDelimiter style
+        | style /= DeclSeparate,
+          Just a <- above,
+          Just b <- below,
+          any directiveOn [a + 1 .. b - 1] ->
+            DDeclDelimiter DeclSeparate
+      DLocated s _
+        | not (any directiveOn [spanStartLine s .. spanEndLine s]) -> x
+      _ -> mapChildren (apartAtDirectives directiveOn) x
+
+----------------------------------------------------------------------------
+-- Varying the conditionals
 
 -- | Format every configuration of a module, and merge them into one
 -- document, with what they found besides their code.
@@ -490,6 +591,27 @@ formatAllConfigs formatter r = do
         d <- combine Broken (fst base) merged
         pure (d, found)
 
+-- | What the first configuration 'formatAllConfigs' formats comes to, where
+-- it is sure to start with the one every question is answered in with its
+-- first branch.
+firstFormatted :: Reading -> Maybe (Either CppError (Doc, CommentSummary))
+firstFormatted r = case (readingForest r, readingApart r) of
+  (Left _, _) -> Nothing
+  (Right _, Nothing) -> Just (readingFormatted r)
+  (Right _, Just (_, baseline))
+    | isNothing (readingPragma r) -> firstFormatted baseline
+    | otherwise -> Nothing
+
+-- | Start working out on the side, as far as its outermost constructor,
+-- what each configuration formats first.
+aheadOf ::
+  -- | The configurations.
+  [Reading] ->
+  -- | What to go on with meanwhile.
+  a ->
+  a
+aheadOf readings x = foldr par x (mapMaybe firstFormatted readings)
+
 -- | Do the configurations that vary every conditional asking a question as
 -- one, holding the others at their first branch, reach each of them?
 reachedAsOne ::
@@ -508,7 +630,12 @@ reachedAsOne forest gs =
 
 -- | How many configurations varying a module's conditionals one at a time
 -- goes through, counted as far as one past the given number.
-linearCost :: Int -> [GroupSpec] -> Int
+linearCost ::
+  -- | The number to count as far as.
+  Int ->
+  -- | The conditionals at the top level.
+  [GroupSpec] ->
+  Int
 linearCost limit forest = go forest
   where
     go = \case
@@ -601,7 +728,7 @@ separately formatter reached v (baseDoc, baseFound) = do
       maybe (pure (baseDoc, mempty)) (formatAllConfigs formatter)
   let merged =
         zipWith
-          (mergeOf formatter (reachedLines reached))
+          (mergeOf (formatterDefaults formatter) (reachedLines reached))
           (vaGroups v)
           (fmap (fmap fst) groups)
   pure
@@ -617,6 +744,31 @@ separately formatter reached v (baseDoc, baseFound) = do
         ]
       | c <- vaGroups v
       ]
+
+-- | Merge the documents one group's configurations printed to, with the
+-- lines its answer can change.
+mergeOf ::
+  -- | What the module's component puts in force before its pragmas.
+  Defaults ->
+  -- | The module as written.
+  Lines ->
+  -- | The group's split.
+  Split ->
+  -- | What each of its texts printed to.
+  [Doc] ->
+  (Varied, Doc)
+mergeOf defaults written c docs =
+  ( varied,
+    merge
+      written
+      (splitConditionals c)
+      (splitGuards c)
+      varied
+      []
+      docs
+  )
+  where
+    varied = variedBy defaults c
 
 -- | Format each fragment of declarations the outermost conditionals reach
 -- on its own, and put the results into what the baseline was formatted to.
@@ -721,8 +873,8 @@ together formatter reached c
   | otherwise =
       (fst <$> formatted False) `catchE` \case
         e@(ConfigurationNotParsed answers _)
-          | isNothing (implied answers) -> settledOr (refuse e)
-        e -> refuse e
+          | isNothing (implied answers) -> settledOr (throwE e)
+        e -> throwE e
   where
     settledOr unsettled = do
       (found, blind) <- formatted True
@@ -763,7 +915,7 @@ together formatter reached c
           | isNothing (implied answers),
             next : more <- rest ->
               firstParsed (next :| more)
-        e -> refuse e
+        e -> throwE e
     blindOver ranges d = case d of
       DCppChoice [] bs _
         | fmap fst bs == fmap guardText (splitGuards c),
@@ -785,7 +937,14 @@ together formatter reached c
 
 -- | The document of a configuration whose varied lines hold nothing but an
 -- @#error@: a sibling's, with what it printed from those lines taken out.
-errorBranch :: Varied -> Text -> Doc -> Maybe Doc
+errorBranch ::
+  -- | The lines the answer can change.
+  Varied ->
+  -- | The configuration.
+  Text ->
+  -- | What a sibling printed to.
+  Doc ->
+  Maybe Doc
 errorBranch (Varied ranges) source reference =
   foldl step (Just reference) ranges
   where
@@ -811,102 +970,10 @@ errorBranch (Varied ranges) source reference =
             _ -> mapChildren outside d
       if not (null here) && onlyErrors then Just (outside doc) else Nothing
 
--- | Format one configuration's code with the ordinary printer, and gather
--- what else it holds.
-formatSingleConfig ::
-  -- | What to parse and print it with.
-  Formatter ->
-  -- | How this configuration was reached.
-  Reached ->
-  -- | The configuration itself, with no directives left in it.
-  Text ->
-  Either CppError (Doc, CommentSummary)
-formatSingleConfig formatter reached text =
-  case parseConfiguration
-    (formatterDefaults formatter)
-    (formatterPath formatter)
-    (reachedLines reached)
-    (Don't #macrosExpanded)
-    text of
-    Left e -> Left (ConfigurationNotParsed (reachedAnswers reached) e)
-    Right parsed ->
-      let (document, loose) =
-            renderConfiguration (formatterRender formatter) parsed
-       in Right
-            ( apartAtDirectives
-                (`directivePresentOnLine` reachedLines reached)
-                document,
-              summarizeComments
-                (fmap startPoint (haddockSpans (pmAstNodes parsed)))
-                loose
-                (sourceComments (pmSource parsed))
-            )
-
--- | Leave an empty line between two items of a run with a directive
--- written between them, which sets a conditional apart from what is
--- around it.
-apartAtDirectives ::
-  -- | Is a directive written on the line?
-  (Int -> Bool) ->
-  -- | The document.
-  Doc ->
-  Doc
-apartAtDirectives directiveOn d =
-  mconcat (zipWith3 apart xs (scanl ending Nothing xs) beginnings)
-  where
-    xs = spine d
-    beginnings = drop 1 (scanr beginning Nothing xs)
-    ending previous x = maybe previous (Just . snd) (printedRange x)
-    beginning x next = maybe next (Just . fst) (printedRange x)
-    apart x above below = case x of
-      DDeclDelimiter style
-        | style /= DeclSeparate,
-          Just a <- above,
-          Just b <- below,
-          any directiveOn [a + 1 .. b - 1] ->
-            DDeclDelimiter DeclSeparate
-      DLocated s _
-        | not (any directiveOn [spanStartLine s .. spanEndLine s]) -> x
-      _ -> mapChildren (apartAtDirectives directiveOn) x
-
--- | How a configuration was reached, and what to call it.
-data Reached = Reached
-  { -- | Which branch each question was answered with, outermost first.
-    reachedAnswers :: [([Guard], Int)],
-    -- | Every line the author wrote, except for those written inside a
-    -- branch this configuration did not take.
-    reachedLines :: Lines
-  }
-
--- | The configuration nothing has been decided about yet.
-noAnswers :: Text -> Reached
-noAnswers source =
-  Reached
-    { reachedAnswers = [],
-      reachedLines = linesOf source
-    }
-
--- | Answer one group's question with the branch at the given index.
-answering :: Split -> Int -> Reached -> Reached
-answering c i reached =
-  reached
-    { reachedAnswers = reachedAnswers reached <> [(splitGuards c, i)],
-      reachedLines =
-        dropping
-          (concat (take 1 (drop i (splitDropped c))))
-          (reachedLines reached)
-    }
-
--- | Leave out the branches a baseline does not take, without answering
--- anything: the baseline is every question taken at its first branch, and
--- which question is being varied is not settled until 'answering'.
-without :: [(Int, Int)] -> Reached -> Reached
-without gone reached =
-  reached{reachedLines = dropping gone (reachedLines reached)}
-
 -- | The conditionals each answer settles or rules branches out of, and its
 -- configurations with what they rule out left out.
 settling ::
+  -- | Each answer's configuration, and how it was reached.
   [(Reached, Text)] ->
   -- | The branches each answer can take, and its configurations.
   [([(GroupSpec, [Int])], NonEmpty (Reached, Text))]
@@ -976,35 +1043,6 @@ settledAcross perAnswer =
       }
   | gs <- Map.elems (Map.fromList [(gsWhole g, g) | (g, _) <- concat perAnswer])
   ]
-
--- | How many times over one call may format the lines of a module.
-configurationBudget :: Int
-configurationBudget = 64
-
--- | Merge the documents one group's configurations printed to, with the
--- lines its answer can change.
-mergeOf ::
-  -- | What the configurations were parsed and printed with.
-  Formatter ->
-  -- | The module as written.
-  Lines ->
-  -- | The group's split.
-  Split ->
-  -- | What each of its texts printed to.
-  [Doc] ->
-  (Varied, Doc)
-mergeOf formatter written c docs =
-  ( varied,
-    merge
-      written
-      (splitConditionals c)
-      (splitGuards c)
-      varied
-      []
-      docs
-  )
-  where
-    varied = variedBy (formatterDefaults formatter) c
 
 -- | Are a group's configurations read with different extensions?
 differentlyRead ::
