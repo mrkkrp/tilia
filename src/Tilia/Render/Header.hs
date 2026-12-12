@@ -555,7 +555,9 @@ hsModule ctx ModuleCtx{..} pragmas HsModule{hsmodExt = XModulePs{..}, ..} =
       at
         ctx
         w
-        (indent 1 (ptr (headName modName)) . warningTxt ctx (warningSquares w))
+        ( indent 1 (ptr (headName modName))
+            . warningTxt ctx (warningSquares w)
+        )
         <> break
     exports' modName l@(L ann _) =
       at
@@ -737,30 +739,27 @@ isDocEntry = \case
 -- and its import list, each a node of its own past the keyword's column.
 importDecl :: Ctx -> ImportDecl GhcPs -> Doc
 importDecl ctx ImportDecl{..} =
-  ref keyword
-    <> indent
-      1
-      (ptr keyword)
-      ( space
-          <> includeWhen
-            (ideclSource == IsBoot)
-            (keywordAt sourceSpan "{-# SOURCE #-}")
-          <> space
-          <> includeWhen
-            ideclSafe
-            (keywordAt (spanOf =<< importDeclAnnSafe annotation) "safe")
-          <> space
-          <> levelBefore
-          <> space
-          <> includeWhen (isQualified && not qualifiedLast) qualified
-          <> space
-          <> packageQualifier
-          <> space
-          <> at ctx ideclName outputable
-          <> space
-          <> levelAfter
-          <> includeWhen (isQualified && qualifiedLast) (space <> qualified)
-      )
+  ( keyword
+      >+> space
+        <> includeWhen
+          (ideclSource == IsBoot)
+          (keywordAt sourceSpan "{-# SOURCE #-}")
+        <> space
+        <> includeWhen
+          ideclSafe
+          (keywordAt (spanOf =<< importDeclAnnSafe annotation) "safe")
+        <> space
+        <> levelBefore
+        <> space
+        <> includeWhen (isQualified && not qualifiedLast) qualified
+        <> space
+        <> packageQualifier
+        <> space
+        <> at ctx ideclName outputable
+        <> space
+        <> levelAfter
+        <> includeWhen (isQualified && qualifiedLast) (space <> qualified)
+  )
     <> foldMap
       ( \a ->
           indent

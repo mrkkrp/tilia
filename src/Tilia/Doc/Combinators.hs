@@ -45,9 +45,10 @@ module Tilia.Doc.Combinators
     -- * Indentation
     ref,
     refAt,
+    Ptr,
+    ptr,
     indent,
     (>+>),
-    ptr,
     align,
 
     -- * Combining
@@ -85,6 +86,7 @@ module Tilia.Doc.Combinators
 where
 
 import Data.List (intersperse)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import Prelude hiding (break)
@@ -98,6 +100,7 @@ import Tilia.Doc
     Doc (..),
     Layout (..),
     LineStart (..),
+    Ptr (..),
     SeparatorSide (..),
     TrailingWhitespace (..),
     mapChildren,
@@ -318,10 +321,9 @@ ref = \case
 refAt :: Maybe Span -> Doc -> Doc
 refAt = DReferent
 
--- | A referent that prints nothing but shares an identity with a part that
--- is printed elsewhere.
-ptr :: Doc -> Doc
-ptr a = DReferent (referentOf a) mempty
+-- | A pointer to the referent.
+ptr :: Doc -> Ptr
+ptr a = Ptr (referentOf a :| [])
 
 -- | What a part is named by as a 'ref': the regions it holds.
 referentOf :: Doc -> Maybe Span
@@ -329,32 +331,33 @@ referentOf = \case
   DReferent k _ -> k
   a -> regionOf a
 
--- | Print the first part, then the second indented by this many steps in
--- relation to the referent in the first part.
+-- | Print a part indented by this many steps in relation to a referent
+-- printed before it.
 indent ::
   -- | The steps.
   Int ->
-  -- | The first part.
-  Doc ->
-  -- | The second part.
+  -- | The referent.
+  Ptr ->
+  -- | The part.
   Doc ->
   Doc
-indent n a = \case
-  DEmpty
-    | printsNothing a -> DEmpty
-    | otherwise -> ref a
-  b -> DIndented n (ref a) b
+indent n p = \case
+  DEmpty -> DEmpty
+  d -> DIndented n p d
 
 infixr 5 >+>
 
--- | 'indent' by one step.
+-- | Print the first part, then the second indented by one step in relation
+-- to it.
 (>+>) ::
   -- | The first part.
   Doc ->
   -- | The second part.
   Doc ->
   Doc
-(>+>) = indent 1
+a >+> b
+  | DEmpty <- b, printsNothing a = DEmpty
+  | otherwise = ref a <> indent 1 (ptr a) b
 
 -- | Indent to the column the line has already reached, so that a broken
 -- construct lines up under its own beginning rather than under the start of

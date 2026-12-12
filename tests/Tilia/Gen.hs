@@ -11,7 +11,8 @@ module Tilia.Gen
   )
 where
 
-import Data.Maybe (isJust)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Test.QuickCheck
@@ -100,7 +101,7 @@ genDoc withVariant withBreaks = go
           [ DCat <$> go half <*> go half,
             DAligned 0 <$> go (n - 1),
             ( \s steps a b ->
-                DIndented steps (DReferent s a) b
+                DReferent s a <> DIndented steps (Ptr (s :| [])) b
             )
               <$> liftArbitrary genSpan
               <*> choose (0, 2)
@@ -182,9 +183,14 @@ genDoc withVariant withBreaks = go
         <*> elements [AtIndent, AtMargin]
         <*> genText
 
--- | Smaller documents, none with a relation measuring from a pointer.
+-- | Smaller documents, none with a relation naming no referent written
+-- before it.
 shrinkDoc :: Doc -> [Doc]
-shrinkDoc = \case
+shrinkDoc = filter (not . dangles) . smaller
+
+-- | Smaller documents.
+smaller :: Doc -> [Doc]
+smaller = \case
   DEmpty -> []
   DText t -> DText <$> filter (not . T.null) (T.inits t)
   DSpace -> [DEmpty]
@@ -195,31 +201,47 @@ shrinkDoc = \case
   DVerbatimBreak _ _ -> [DEmpty]
   DCat a b ->
     [DEmpty, a, b]
-      <> [DCat a' b | a' <- shrinkDoc a]
-      <> [DCat a b' | b' <- shrinkDoc b]
-  DReferent k d -> [DEmpty, d] <> [DReferent k d' | d' <- shrinkDoc d]
-  DIndented n a d ->
-    [DEmpty, a, d]
-      <> [DIndented n a' d | a' <- shrinkDoc a, not (pointer a')]
-      <> [DIndented n a d' | d' <- shrinkDoc d]
-  DAligned n d -> [DEmpty, d] <> [DAligned n d' | d' <- shrinkDoc d]
-  DCppMarginNote d -> [DEmpty, d] <> [DCppMarginNote d' | d' <- shrinkDoc d]
-  DGroup l d -> [DEmpty, d] <> [DGroup l d' | d' <- shrinkDoc d]
+      <> [DCat a' b | a' <- smaller a]
+      <> [DCat a b' | b' <- smaller b]
+  DReferent k d -> [DEmpty, d] <> [DReferent k d' | d' <- smaller d]
+  DIndented n p d -> [DEmpty, d] <> [DIndented n p d' | d' <- smaller d]
+  DAligned n d -> [DEmpty, d] <> [DAligned n d' | d' <- smaller d]
+  DCppMarginNote d -> [DEmpty, d] <> [DCppMarginNote d' | d' <- smaller d]
+  DGroup l d -> [DEmpty, d] <> [DGroup l d' | d' <- smaller d]
   DVariant a b -> [DEmpty, a, b]
-  DLocated s d -> [DEmpty, d] <> [DLocated s d' | d' <- shrinkDoc d]
-  DFence s d -> [DEmpty, d] <> [DFence s d' | d' <- shrinkDoc d]
+  DLocated s d -> [DEmpty, d] <> [DLocated s d' | d' <- smaller d]
+  DFence s d -> [DEmpty, d] <> [DFence s d' | d' <- smaller d]
   DDeclDelimiter _ -> [DEmpty]
   DSeparator e l t ->
     [DEmpty, l, t]
-      <> [DSeparator e l' t | l' <- shrinkDoc l]
-      <> [DSeparator e l t' | t' <- shrinkDoc t]
-  DBracket b s d -> [DEmpty, d] <> [DBracket b s d' | d' <- shrinkDoc d]
-  DComment s c d -> [DEmpty, d] <> [DComment s c d' | d' <- shrinkDoc d]
+      <> [DSeparator e l' t | l' <- smaller l]
+      <> [DSeparator e l t' | t' <- smaller t]
+  DBracket b s d -> [DEmpty, d] <> [DBracket b s d' | d' <- smaller d]
+  DComment s c d -> [DEmpty, d] <> [DComment s c d' | d' <- smaller d]
   DCppChoice _ bs e -> [DEmpty, e] <> fmap snd bs
   DCppDirective _ _ -> [DEmpty]
   DDeclarationsStart -> [DEmpty]
+
+-- | Does a relation name no referent written before it?
+dangles :: Doc -> Bool
+dangles = isNothing . written []
   where
-    pointer a = namesOnly a && isJust (referentIn a)
+    written seen = \case
+      DReferent k d -> written (k : seen) d
+      DIndented _ (Ptr ks) d
+        | any (`elem` seen) ks -> written seen d
+        | otherwise -> Nothing
+      DCat a b -> written seen a >>= (`written` b)
+      DVariant a b -> both seen a b
+      DSeparator _ l t -> both seen l t
+      DCppChoice _ bs e ->
+        foldr
+          (\x acc -> common <$> acc <*> written seen x)
+          (written seen e)
+          (fmap snd bs)
+      d -> maybe (Just seen) (written seen . snd) (unwrap d)
+    both seen a b = common <$> written seen a <*> written seen b
+    common xs ys = filter (`elem` ys) xs
 
 -- | Every fragment of literal text the document prints, in order.
 --
@@ -239,7 +261,7 @@ docTexts = \case
   DVerbatimBreak _ _ -> []
   DCat a b -> docTexts a <> docTexts b
   DReferent _ d -> docTexts d
-  DIndented _ a d -> docTexts a <> docTexts d
+  DIndented _ _ d -> docTexts d
   DAligned _ d -> docTexts d
   DCppMarginNote d -> docTexts d
   DGroup _ d -> docTexts d
