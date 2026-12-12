@@ -1,6 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE PatternSynonyms #-}
 
 -- | Placing elements that the configurations of a module do not print (CPP
 -- conditionals, directives, and comments).
@@ -58,13 +57,11 @@ import Tilia.Doc
     foldRegions,
     mapChildren,
     onlySpacing,
-    referentIn,
     regionOf,
     separatorSide,
     spine,
     unwrap,
     wrap,
-    pattern Cat,
   )
 import Tilia.Doc.Combinators
   ( DeclDelimiterStyle (..),
@@ -227,7 +224,7 @@ widened = fst . go
                   <> c
                   <> regionOf choice
             )
-      Cat a b ->
+      DCat a b ->
         let (a', ca) = go a
             (b', cb) = go b
          in (DCat a' b', ca <> cb)
@@ -345,7 +342,7 @@ spacedApart ::
 spacedApart written = go
   where
     go = \case
-      d@(Cat _ _) -> mconcat (apart (fmap go (spine d)))
+      d@(DCat _ _) -> mconcat (apart (fmap go (spine d)))
       d -> mapChildren go d
     apart = \case
       x : rest
@@ -416,7 +413,7 @@ beforeWrittenAfter point body = go
       d@(DLocated s x)
         | startPoint s > point -> Just (body <> d)
         | otherwise -> DLocated s <$> go x
-      Cat a b -> (`DCat` b) <$> go a <|> DCat a <$> go b
+      DCat a b -> (`DCat` b) <$> go a <|> DCat a <$> go b
       DVariant a b -> DVariant (fromMaybe (a <> body) (go a)) <$> go b
       d -> unwrap d >>= \(w, x) -> wrap w <$> go x
 
@@ -692,8 +689,8 @@ alternativeAt n cs = case branches of
 firstNesting :: Doc -> Maybe Int
 firstNesting = \case
   DText _ -> Just 0
-  Cat a b -> firstNesting a <|> firstNesting b
-  DIndented n a x | isJust (referentIn a) -> (+ 2 * n) <$> firstNesting x
+  DCat a b -> firstNesting a <|> firstNesting b
+  DIndented n _ x -> (+ 2 * n) <$> firstNesting x
   DAligned n x -> (+ n) <$> firstNesting x
   DVariant _ x -> firstNesting x
   DCppChoice _ bs e -> foldr ((<|>) . firstNesting . snd) (firstNesting e) bs
@@ -707,10 +704,10 @@ nestedLike ::
   Doc ->
   Doc
 nestedLike = \case
-  Cat a b
+  DCat a b
     | isJust (firstNesting a) -> nestedLike a
     | otherwise -> nestedLike b
-  DIndented n a x | isJust (referentIn a) -> DIndented n a . nestedLike x
+  DIndented n a x -> DIndented n a . nestedLike x
   DAligned n x -> DAligned n . nestedLike x
   DVariant _ x -> nestedLike x
   DCppChoice _ bs e ->
@@ -728,7 +725,7 @@ boundsOf = \case
       ( mapMaybe conditionalRange cs
           <> [b | Just b <- boundsOf e : fmap (boundsOf . snd) bs]
       )
-  Cat a b -> case (boundsOf a, boundsOf b) of
+  DCat a b -> case (boundsOf a, boundsOf b) of
     (Just (from, _), Just (_, to)) -> Just (from, to)
     (found, Nothing) -> found
     (Nothing, found) -> found

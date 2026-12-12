@@ -1,6 +1,4 @@
 {-# LANGUAGE LambdaCase #-}
-{-# LANGUAGE PatternSynonyms #-}
-{-# LANGUAGE ViewPatterns #-}
 
 -- | The intermediate representation that we manipulate and print from.
 module Tilia.Doc
@@ -17,6 +15,7 @@ module Tilia.Doc
     Spill (..),
     Conditional (..),
     conditionalRange,
+    Ptr (..),
     printDoc,
 
     -- * Taking documents apart
@@ -29,14 +28,11 @@ module Tilia.Doc
     mapChildren,
     foldRegions,
     regionOf,
-    pattern Cat,
     spine,
     spineAt,
 
     -- * Questions about a document
     printsNothing,
-    namesOnly,
-    referentIn,
     separatorSide,
     printsOnOneLine,
     choosing,
@@ -59,16 +55,15 @@ import Tilia.Doc.Internal
     Doc (..),
     Layout (..),
     LineStart (..),
+    Ptr (..),
     SeparatorSide (..),
     Spill (..),
     TrailingWhitespace (..),
     Wrapper (..),
     conditionalRange,
     layoutInside,
-    namesOnly,
     printDoc,
     printsNothing,
-    referentIn,
     unwrap,
     wrap,
   )
@@ -88,7 +83,6 @@ foldChildren ::
   m
 foldChildren f = \case
   DCat a b -> f a <> f b
-  DIndented _ a b | not (namesOnly a) -> f a <> f b
   DVariant _ d -> f d
   DCppChoice _ bs e -> foldr ((<>) . f . snd) (f e) bs
   d -> maybe mempty (f . snd) (unwrap d)
@@ -106,7 +100,6 @@ foldlChildren' ::
   a
 foldlChildren' f z = \case
   DCat a b -> let !z' = f z a in f z' b
-  DIndented _ a b | not (namesOnly a) -> let !z' = f z a in f z' b
   DVariant _ d -> f z d
   DCppChoice _ bs e -> let !z' = foldl' (\acc -> f acc . snd) z bs in f z' e
   d -> maybe z (f z . snd) (unwrap d)
@@ -122,7 +115,6 @@ mapChildren ::
   Doc
 mapChildren f = \case
   DCat a b -> f a <> f b
-  DIndented n a b | not (namesOnly a) -> DIndented n (f a) (f b)
   DVariant a b -> DVariant (f a) (f b)
   DCppChoice cs bs e -> DCppChoice cs [(g, f d) | (g, d) <- bs] (f e)
   d -> maybe d (\(w, x) -> wrap w (f x)) (unwrap d)
@@ -149,27 +141,11 @@ foldRegions f = go
 regionOf :: Doc -> Maybe Span
 regionOf = foldRegions (\s _ _ -> Just s)
 
--- | A document that prints one document and then another: a
--- concatenation, or a relation printing the part it measures from, as that
--- part and the relation left with only the name of its referent.
-pattern Cat :: Doc -> Doc -> Doc
-pattern Cat a b <- (halves -> Just (a, b))
-
--- | The two documents a document prints one after the other, if it does.
-halves :: Doc -> Maybe (Doc, Doc)
-halves = \case
-  DCat a b -> Just (a, b)
-  DIndented n a b
-    | not (namesOnly a) ->
-        Just
-          (a, DIndented n (maybe mempty (`DReferent` mempty) (referentIn a)) b)
-  _ -> Nothing
-
 -- | A document as the sequence of things it concatenates.
 spine :: Doc -> [Doc]
 spine = \case
   DEmpty -> []
-  Cat a b -> spine a <> spine b
+  DCat a b -> spine a <> spine b
   d -> [d]
 
 -- | 'spine', with the variants resolved the way this layout will print them.
@@ -181,7 +157,7 @@ spineAt ::
   [Doc]
 spineAt layout = \case
   DEmpty -> []
-  Cat a b -> spineAt layout a <> spineAt layout b
+  DCat a b -> spineAt layout a <> spineAt layout b
   DVariant flatD brokenD ->
     spineAt layout (case layout of Broken -> brokenD; _ -> flatD)
   d -> [d]
@@ -208,7 +184,6 @@ printsOnOneLine ::
   Bool
 printsOnOneLine layout = \case
   DCat a b -> printsOnOneLine layout a && printsOnOneLine layout b
-  DIndented _ a b -> printsOnOneLine layout a && printsOnOneLine layout b
   DVariant flatD brokenD ->
     printsOnOneLine layout (case layout of Broken -> brokenD; _ -> flatD)
   DNewline -> False

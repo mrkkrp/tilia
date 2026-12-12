@@ -27,11 +27,9 @@ import Tilia.Doc
     Doc (..),
     SeparatorSide (..),
     foldlChildren',
-    namesOnly,
     printsNothing,
     unwrap,
     wrap,
-    pattern Cat,
   )
 import Tilia.Doc.Combinators
 import Tilia.Span
@@ -286,8 +284,7 @@ walk margin = go
       | nothingPlaced p = (d, p)
       | otherwise = step p d
     step p = \case
-      DIndented n a b | not (namesOnly a) -> both (DIndented n) p a b
-      Cat a b -> both DCat p a b
+      DCat a b -> both DCat p a b
       DLocated s d -> case claimPlaced s p of
         ([], p') -> first (DLocated s) (go p' d)
         (mine, p') ->
@@ -388,7 +385,6 @@ regionAfterBreak d = go False [d]
         DBreak' -> go True rest
         DNewline -> go True rest
         DCat a b -> go broke (a : b : rest)
-        DIndented _ a b -> go broke (a : b : rest)
         DVariant _ brokenD -> go broke (brokenD : rest)
         _
           | Just (_, y) <- unwrap x -> go broke (y : rest)
@@ -405,7 +401,6 @@ openingRegions :: Doc -> [Span]
 openingRegions = \case
   DLocated s d -> s : openingRegions d
   DCat a b -> after a b
-  DIndented _ a b | not (namesOnly a) -> after a b
   DVariant _ b -> openingRegions b
   d -> foldMap (openingRegions . snd) (unwrap d)
   where

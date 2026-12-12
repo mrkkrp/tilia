@@ -1,6 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE PatternSynonyms #-}
 
 -- | Merging the documents the configurations of a module printed to.
 module Tilia.Cpp.Merge
@@ -20,12 +19,12 @@ import Data.List
     isPrefixOf,
     maximumBy,
     minimumBy,
-    nub,
     sortOn,
     transpose,
     uncons,
     unsnoc,
   )
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe
   ( catMaybes,
     fromMaybe,
@@ -37,6 +36,7 @@ import Data.Maybe
   )
 import Data.Monoid (All (..), Any (..))
 import Data.Ord (comparing)
+import Data.Semigroup (sconcat)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -57,21 +57,18 @@ import Tilia.Doc
     foldRegions,
     layoutInside,
     mapChildren,
-    namesOnly,
     onlyBreaks,
     onlySpacing,
     printedFrom,
     printedRange,
     printsNothing,
     printsOnOneLine,
-    referentIn,
     regionOf,
     separatorSide,
     spine,
     spineAt,
     unwrap,
     wrap,
-    pattern Cat,
   )
 import Tilia.Doc.Combinators qualified as Doc
 import Tilia.Source.Lines (Lines, lineAt, offsetOf)
@@ -284,11 +281,9 @@ merge written conditionals guards varied settledOthers = go Broken
     woven _ _ [] _ = []
 
     -- The trailing separator a part begins with, in the indentation it was
-    -- written in or as the referent the part is indented from, and the rest.
+    -- written in, and the rest.
     separatorFirst = \case
       DIndented n a d
-        | separatorSide a == Just TrailingSeparator ->
-            Just (a, DIndented n (Doc.ptr a) d)
         | t : rest <- spine d,
           separatorSide t == Just TrailingSeparator ->
             Just (DIndented n a t, DIndented n a (mconcat rest))
@@ -593,7 +588,7 @@ merge written conditionals guards varied settledOthers = go Broken
                       [(g, onEdge edge t (aligned b)) | (g, b) <- bs]
                       (onEdge edge t (aligned e))
                   )
-          Cat a b -> case edge of
+          DCat a b -> case edge of
             First
               | printsNothing a -> (a <>) <$> inAlternatives aligned b
               | otherwise -> (<> b) <$> inAlternatives aligned a
@@ -661,7 +656,7 @@ merge written conditionals guards varied settledOthers = go Broken
 
     breaking = \case
       DDeclarationsStart -> True
-      Cat a b -> breaking a && breaking b
+      DCat a b -> breaking a && breaking b
       DGroup _ d -> not (printsNothing d) && breaking d
       d
         | Just (w, x) <- unwrap d,
@@ -733,7 +728,7 @@ agree varied layout a0 b0
     a = unreferred a0
     b = unreferred b0
     lone = \case
-      Cat _ _ -> False
+      DCat _ _ -> False
       DVariant{} -> False
       d -> not (onlySpacing d)
 
@@ -794,8 +789,7 @@ aliased ::
 aliased x y = case (unwrap x, unwrap y) of
   (Just (w@WIndented{}, x'), Just (v, y'))
     | Just j <- joint [w, v] -> wrap j (aliased x' y')
-  (_, Just (WReferent k, y'))
-    | referentIn x /= Just k -> DReferent k (aliased x y')
+  (_, Just (WReferent k, y')) -> DReferent k (aliased x y')
   _ -> x
 
 -- | A document less the marks that make it a referent, which print it as
@@ -1022,7 +1016,7 @@ joint = \case
       | WGroup Broken `elem` (w : ws) -> WGroup Broken
       | WGroup Frangible `elem` (w : ws) -> WGroup Frangible
       | otherwise -> WGroup Flat
-    WIndented n _ -> WIndented n (mconcat (nub [s | WIndented _ s <- w : ws]))
+    WIndented n p -> WIndented n (sconcat (p :| [q | WIndented _ q <- ws]))
     _ -> w
   _ -> Nothing
 
@@ -1354,7 +1348,7 @@ weigh :: Layout -> Doc -> Int
 weigh layout = go
   where
     go = \case
-      Cat a b -> go a + go b
+      DCat a b -> go a + go b
       DVariant flatD brokenD ->
         go (case layout of Broken -> brokenD; _ -> flatD)
       DCppChoice _ bs e -> sum (fmap (go . snd) bs) + go e
@@ -1404,7 +1398,7 @@ anchoring = \case
   DSeparator{} -> False
   DText "|" -> False
   DDeclarationsStart -> False
-  DIndented _ a d | namesOnly a -> located d || not (blank d)
+  DIndented _ _ d -> located d || not (blank d)
   DAligned _ d -> located d || not (blank d)
   DReferent _ d -> located d || not (blank d)
   DGroup _ d -> located d || not (blank d)
@@ -1413,7 +1407,7 @@ anchoring = \case
     located = \case
       DLocated{} -> True
       DFence{} -> True
-      Cat a b -> located a || located b
+      DCat a b -> located a || located b
       DIndented _ _ d -> located d
       DAligned _ d -> located d
       DReferent _ d -> located d

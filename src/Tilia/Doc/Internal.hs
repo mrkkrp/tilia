@@ -8,6 +8,7 @@ module Tilia.Doc.Internal
     LineStart (..),
     TrailingWhitespace (..),
     Layout (..),
+    Ptr (..),
     SeparatorSide (..),
     BracketSide (..),
     Clash (..),
@@ -17,8 +18,6 @@ module Tilia.Doc.Internal
     Conditional (..),
     conditionalRange,
     printsNothing,
-    namesOnly,
-    referentIn,
     Wrapper (..),
     unwrap,
     wrap,
@@ -34,6 +33,8 @@ import Data.Foldable (asum)
 import Data.HashMap.Strict (HashMap)
 import Data.HashMap.Strict qualified as HashMap
 import Data.List (unsnoc)
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NE
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -97,11 +98,11 @@ data Doc
   | -- | A referent identifies an element which provides the reference
     -- indentation level for relative indentation encoded by 'DIndented'.
     DReferent !(Maybe Span) !Doc
-  | -- | Print the left 'Doc', then the right one indented by so many steps
-    -- relative to the first referent found in the left 'Doc'. Steps entered
-    -- on one line with no line begun between them count once: the same
-    -- principle as with consecutive newlines and spaces.
-    DIndented !Int !Doc !Doc
+  | -- | Print the 'Doc' indented by so many steps relative to the referent
+    -- the pointer names. Steps entered on one line with no line begun
+    -- between them count once: the same principle as with consecutive
+    -- newlines and spaces.
+    DIndented !Int !Ptr !Doc
   | -- | Print the 'Doc' with its lines so many columns right of the column
     -- it begins at. This interrupts collapsing of consecutive indentation
     -- steps.
@@ -179,6 +180,16 @@ data Layout
     -- not.
     Frangible
   deriving (Eq, Show)
+
+-- | The names of the referents a relation measures from. The renderer gives
+-- a relation one name, which is the normal case. However, the CPP merge may
+-- need to join pointers from different configurations and this is why it is
+-- 'NonEmpty' underneath.
+newtype Ptr = Ptr (NonEmpty (Maybe Span))
+  deriving (Eq, Show)
+
+instance Semigroup Ptr where
+  Ptr a <> Ptr b = Ptr (NE.nub (a <> b))
 
 -- | Which side of the part it goes with a 'DSeparator' is written on.
 data SeparatorSide
@@ -282,35 +293,9 @@ printsNothing = \case
   DEmpty -> True
   DDeclarationsStart -> True
   DCat a b -> printsNothing a && printsNothing b
-  DIndented _ a b -> printsNothing a && printsNothing b
   DVariant flatD brokenD -> printsNothing flatD && printsNothing brokenD
   DDeclDelimiter style -> style /= DeclSeparate
   d -> maybe False (printsNothing . snd) (unwrap d)
-
--- | Is this document nothing but pointers to parts printed elsewhere?
-namesOnly :: Doc -> Bool
-namesOnly = \case
-  DEmpty -> True
-  DReferent _ DEmpty -> True
-  DCat a b -> namesOnly a && namesOnly b
-  _ -> False
-
--- | The name of the first referent a document holds, if it holds one.
-referentIn :: Doc -> Maybe (Maybe Span)
-referentIn = \case
-  DReferent k _ -> Just k
-  DCat a b -> referentIn a <|> referentIn b
-  DIndented _ a b -> referentIn a <|> referentIn b
-  DVariant flatD brokenD -> referentIn flatD <|> referentIn brokenD
-  DCppChoice _ bs e -> asum (fmap (referentIn . snd) bs) <|> referentIn e
-  d -> referentIn . snd =<< unwrap d
-
--- | The names of the referents a document holds side by side.
-referentsIn :: Doc -> [Maybe Span]
-referentsIn = \case
-  DReferent k _ -> [k]
-  DCat a b -> referentsIn a <> referentsIn b
-  _ -> []
 
 -- | A node holding exactly one document, less the document.
 data Wrapper
@@ -321,7 +306,7 @@ data Wrapper
   | WBracket !BracketSide !(Maybe Span)
   | WComment !CommentPlacement !Span
   | WReferent !(Maybe Span)
-  | WIndented !Int !Doc
+  | WIndented !Int !Ptr
   | WAligned !Int
   | WCppMarginNote
   | WGroup !Layout
@@ -337,7 +322,7 @@ unwrap = \case
   DBracket b s d -> Just (WBracket b s, d)
   DComment s c d -> Just (WComment s c, d)
   DReferent k d -> Just (WReferent k, d)
-  DIndented n a d | namesOnly a -> Just (WIndented n a, d)
+  DIndented n p d -> Just (WIndented n p, d)
   DAligned n d -> Just (WAligned n, d)
   DCppMarginNote d -> Just (WCppMarginNote, d)
   DGroup l d -> Just (WGroup l, d)
@@ -359,7 +344,7 @@ wrap = \case
   WBracket b s -> DBracket b s
   WComment s c -> DComment s c
   WReferent k -> DReferent k
-  WIndented n a -> DIndented n a
+  WIndented n p -> DIndented n p
   WAligned n -> DAligned n
   WCppMarginNote -> DCppMarginNote
   WGroup l -> DGroup l
@@ -662,25 +647,20 @@ go env = \case
                       (k, current out, envIndent env) : outUnwritten out,
                     outVacant = filter (/= k) (outVacant out)
                   }
-  DIndented n a d -> \out ->
-    let names = referentsIn a
-        pointer = namesOnly a && not (null names)
-        printed = if pointer then out else go env (unnamed a) out
-        base
-          | pointer =
-              fromMaybe (error "Tilia: dangling pointer") . asum $
-                fmap (`HashMap.lookup` outReferents out) names
-          | otherwise = baseAt env out
+  DIndented n (Ptr names) d -> \out ->
+    let base =
+          fromMaybe (error "Tilia: dangling pointer") . asum $
+            fmap (`HashMap.lookup` outReferents out) names
         aliased = case names of
-          _ : _ : _ ->
-            printed
+          _ :| [] -> out
+          _ ->
+            out
               { outReferents =
-                  foldr (`HashMap.insert` base) (outReferents printed) names
+                  foldr (`HashMap.insert` base) (outReferents out) names
               }
-          _ -> printed
         column = nestedBy (step (envSettings env)) n base
      in go
-          env{envIndent = column, envBase = base, envWithin = current printed}
+          env{envIndent = column, envBase = base, envWithin = current out}
           d
           aliased
   DAligned n d -> \out ->
@@ -718,36 +698,40 @@ go env = \case
   DBracket OpeningBracket _ d -> opened . go env d
   DBracket ClosingBracket _ d -> go env d
   DComment placement c d ->
-    (\out -> out{outComment = Just c}) . case placement of
-      InPlace -> go env d . crowding False
-      EndsTheLine ->
-        endLine
-          . go env d
-          . putSpace
-          . crowding True
-          . endedByComment c d
-          . apartFromHaddock c d
-      HeldBack spill -> \out ->
-        let begun = apartFromHaddock c d out
-            held =
-              foldl
-                ( \o (s, t) ->
-                    placed (putHeldBack (envIndent env) s t (noting False o))
-                )
-                ( crowding False $
-                    if hasContent begun then begun else endedByComment c d begun
-                )
-                (heldBackLines spill d)
-         in if isNothing (outRemark out) && not (null (outHeldBack held))
-              then held{outRemark = Just (c, outColumn out)}
-              else held
-      OnItsOwnLines gap -> \out ->
-        let begun
-              | outEnding out == Opened && null (outHeldBack out) = putSpace out
-              | gap = emptyLine (endLine out)
-              | otherwise = endLine out
-         in endLine
-              (go env d (endedByComment c d (apartFromHaddock c d begun)))
+    passedOver $
+      (\out -> out{outComment = Just c}) . case placement of
+        InPlace -> go env d . crowding False
+        EndsTheLine ->
+          endLine
+            . go env d
+            . putSpace
+            . crowding True
+            . endedByComment c d
+            . apartFromHaddock c d
+        HeldBack spill -> \out ->
+          let begun = apartFromHaddock c d out
+              held =
+                foldl
+                  ( \o (s, t) ->
+                      placed (putHeldBack (envIndent env) s t (noting False o))
+                  )
+                  ( crowding False $
+                      if hasContent begun
+                        then begun
+                        else endedByComment c d begun
+                  )
+                  (heldBackLines spill d)
+           in if isNothing (outRemark out) && not (null (outHeldBack held))
+                then held{outRemark = Just (c, outColumn out)}
+                else held
+        OnItsOwnLines gap -> \out ->
+          let begun
+                | outEnding out == Opened && null (outHeldBack out) =
+                    putSpace out
+                | gap = emptyLine (endLine out)
+                | otherwise = endLine out
+           in endLine
+                (go env d (endedByComment c d (apartFromHaddock c d begun)))
   DCppChoice cs branches fallback -> \out ->
     let afterElse = foldMap conditionalElse (listToMaybe cs)
         afterEndif = foldMap conditionalEndif (listToMaybe cs)
@@ -870,12 +854,6 @@ baseAt env out
   | started out, outBegun out == envWithin env = envBase env
   | otherwise = envIndent env
 
--- | A part with the mark that makes it a referent taken off it.
-unnamed :: Doc -> Doc
-unnamed = \case
-  DReferent _ d -> d
-  d -> d
-
 -- | Leave the referent with this region begun where it was entered if
 -- nothing was written in it, until a later part of it is.
 unplaced ::
@@ -891,6 +869,16 @@ unplaced k out
           outVacant = k : outVacant out
         }
   | otherwise = out
+
+-- | Print a comment as no part of the referents it is written in, which
+-- begin where their code does, past the lines the comment takes.
+passedOver :: (Out -> Out) -> Out -> Out
+passedOver f out =
+  let out' = f out{outUnwritten = []}
+   in out'
+        { outUnwritten =
+            [(k, outBegun out', i) | (k, _, i) <- outUnwritten out]
+        }
 
 -- | Note that text was written in each referent being written, the base
 -- of one that begins a later line than it was entered on becoming the
@@ -985,8 +973,6 @@ columnReached limit bound = walk
         Broken -> (column, edge, True)
         _ -> walk column edge rest
       DCat a b -> item column edge layout held a ((layout, held, b) : rest)
-      DIndented _ a b ->
-        item column edge layout held a ((layout, held, b) : rest)
       DGroup Frangible y
         | not held -> case fracture limit column edge y of
             Just (c, s, True) -> (c, s, True)
@@ -1323,7 +1309,6 @@ opensUp d = case go' (Bracketing 0 False False) d of
         HeldBack _ -> b
       DGroup _ _ -> printed
       DCat x y -> after x y
-      DIndented _ x y -> after x y
       DVariant flatD _ -> go' b flatD
       DNewline -> lineEnded
       DVerbatimBreak{} -> lineEnded
@@ -1377,7 +1362,6 @@ endingTheirLines crowded = go'
     go' = \case
       DComment (HeldBack _) c d | c `elem` crowded -> DComment EndsTheLine c d
       DCat a b -> DCat (go' a) (go' b)
-      DIndented n a b -> DIndented n (go' a) (go' b)
       DVariant a b -> DVariant (go' a) (go' b)
       DCppChoice cs bs e -> DCppChoice cs [(t, go' d) | (t, d) <- bs] (go' e)
       d

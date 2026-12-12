@@ -127,11 +127,13 @@ exprBody ctx site here = \case
     ifThenElse ctx (ExprBody ctx (bodySite site)) anns c t e
   HsMultiIf (ifToken, _, _) guards ->
     brokenWhen (siteFollowed site) $
-      underKeyword
-        site
-        (keywordAt (spanOf ifToken) "if")
-        (sepBy break (fmap alternative (NE.toList guards)))
+      ref keyword
+        <> underKeyword
+          site
+          (ptr keyword)
+          (sepBy break (fmap alternative (NE.toList guards)))
     where
+      keyword = keywordAt (spanOf ifToken) "if"
       alternative =
         guardedRhs ctx Normal (siteBracing site) (ExprBody ctx) RightArrow
   HsLet tokens binds e ->
@@ -209,14 +211,15 @@ exprBody ctx site here = \case
     align $
       if isJust (exprEndingBlock (unLoc x))
         then
-          indent
-            (closingFor site)
-            subject
-            ( break
-                <> ( txt (reserved ctx "::")
-                       >+> space <> hsSigType ctx hswc_body
-                   )
-            )
+          ref subject
+            <> indent
+              (closingFor site)
+              (ptr subject)
+              ( break
+                  <> ( txt (reserved ctx "::")
+                         >+> space <> hsSigType ctx hswc_body
+                     )
+              )
         else subject >+> typeAscription ctx (spanOf x) hswc_body
     where
       subject =
@@ -257,12 +260,12 @@ exprBody ctx site here = \case
         <> hsExprIn ctx (bodySite site) e
   HsPragE _ prag x -> case prag of
     HsPragSCC _ n ->
-      indent
-        (if siteInBlock site then 1 else 0)
-        (txt "{-# SCC " <> writtenString n <> txt " #-}")
-        ( break
-            <> hsExprIn ctx (bodySite site) x
-        )
+      let pragma = txt "{-# SCC " <> writtenString n <> txt " #-}"
+       in ref pragma
+            <> indent
+              (if siteInBlock site then 1 else 0)
+              (ptr pragma)
+              (break <> hsExprIn ctx (bodySite site) x)
   HsEmbTy tok HsWC{hswc_body} ->
     keywordAt (spanOf tok) "type" <> space <> hsType ctx hswc_body
   HsHole holeKind -> case holeKind of
@@ -816,7 +819,7 @@ statements ::
   XRec GhcPs [LStmt GhcPs (XRec GhcPs body)] ->
   Doc
 statements ctx site mkBody keyword es =
-  underKeyword site keyword (stmtBlock ctx site mkBody es)
+  ref keyword <> underKeyword site (ptr keyword) (stmtBlock ctx site mkBody es)
 
 -- | The statements of a block, each laid out as an item of it.
 stmtBlock ::
@@ -917,14 +920,11 @@ caseOf ::
   MatchGroup GhcPs (LocatedA body) ->
   Doc
 caseOf ctx site mkBody EpAnnHsCase{..} scrutinee mg =
-  ref keyword
-    <> indent
-      1
-      (ptr keyword)
-      ( space
-          <> hsExpr ctx scrutinee
-          <> trailing (keywordAt (spanOf hsCaseAnnOf) "of")
-      )
+  ( keyword
+      >+> space
+        <> hsExpr ctx scrutinee
+        <> trailing (keywordAt (spanOf hsCaseAnnOf) "of")
+  )
     <> underKeyword
       site
       (ptr keyword)
@@ -955,10 +955,13 @@ lambda ::
 lambda ctx site ann variant' mkBody mg = case keyword of
   Nothing -> matchGroup ctx (siteBracing site) mkBody LambdaStyle mg
   Just kw ->
-    underKeyword
-      site
-      (keywordAt (spanOf (epl_lambda ann) <> spanOf (epl_case ann)) kw)
-      (matchGroup ctx (siteBracing site) mkBody LambdaCaseStyle mg)
+    let written =
+          keywordAt (spanOf (epl_lambda ann) <> spanOf (epl_case ann)) kw
+     in ref written
+          <> underKeyword
+            site
+            (ptr written)
+            (matchGroup ctx (siteBracing site) mkBody LambdaCaseStyle mg)
   where
     keyword = case variant' of
       LamSingle -> Nothing
@@ -1353,7 +1356,7 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
             )
       (_, [])
         | not (isFunction style) ->
-            ref rightHandSide <> indent 1 (ptr rightHandSide) whereClause
+            rightHandSide >+> whereClause
       (LambdaStyle, _) -> ref head' <> fromArguments head'
       (_, [p])
         | not (isFunction style) ->
@@ -1361,7 +1364,8 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
       _ -> ref head' <> fromArguments head'
   where
     fromArguments from =
-      indent 1 (ptr from) rightHandSide <> indent 1 (ptr from) whereClause
+      indent 1 (ptr from) rightHandSide
+        <> indent 1 (ptr from) whereClause
     isFunction = \case
       FunctionStyle _ -> True
       _ -> False
@@ -1621,19 +1625,16 @@ patSynBind ctx PSB{..} =
             ctx
             (spanOf l <> spanOf r)
             ( space
-                <> ref left
-                <> indent
-                  1
-                  (ptr left)
-                  ( attachOperator
-                      Normal
-                      id
-                      (spanOf l)
-                      (spanOf psb_id)
-                      (spanOf r)
-                      (name ctx psb_id)
-                      (name ctx r)
-                  )
+                <> ( left
+                       >+> attachOperator
+                         Normal
+                         id
+                         (spanOf l)
+                         (spanOf psb_id)
+                         (spanOf r)
+                         (name ctx psb_id)
+                         (name ctx r)
+                   )
             )
             <> indent 1 (ptr left) (definition (spanOf l <> spanOf r))
   where
@@ -1875,8 +1876,8 @@ rightmost site = site{siteInBlock = False}
 underKeyword ::
   -- | Where the node stands.
   Site ->
-  -- | The keyword, or a pointer to it.
-  Doc ->
+  -- | The keyword.
+  Ptr ->
   -- | The block.
   Doc ->
   Doc

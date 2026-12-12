@@ -240,7 +240,8 @@ standaloneDerivDecl
             )
 
       strategy = case deriv_strategy of
-        Nothing -> indent 1 (ptr keyword) instanceWord <> instanceHead keyword
+        Nothing ->
+          indent 1 (ptr keyword) instanceWord <> instanceHead keyword
         Just (L _ s) -> case s of
           StockStrategy tok -> named tok "stock"
           AnyclassStrategy tok -> named tok "anyclass"

@@ -146,8 +146,12 @@ adorn ctx closing here x = go
       | fmap endPoint (spanOf o) == fmap startPoint (spanOf c) =
           opening <> spaced mempty <> closing'
       | otherwise =
-          align . indent closing opening $
-            spaced (insideBrackets here mempty) <> closing'
+          align $
+            ref opening
+              <> indent
+                closing
+                (ptr opening)
+                (spaced (insideBrackets here mempty) <> closing')
       where
         opening = openingAt (spanOf o) open
         closing' = closingAt (spanOf c) close
