@@ -35,14 +35,14 @@ import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Plan
 import Tilia.Cpp (blankCpp)
 import Tilia.Fixity
-import Tilia.Fixity.Resolver
-import Tilia.Fixity.Scope
-import Tilia.Fixity.Source
-import Tilia.Interface (readInterface)
-import Tilia.Interface.Summary
+import Tilia.Fixity.Interface (readInterface)
+import Tilia.Fixity.Interface.Summary
   ( InterfaceSummary (..),
     summarizeInterface,
   )
+import Tilia.Fixity.Resolver
+import Tilia.Fixity.Scope
+import Tilia.Fixity.Source
 import Tilia.PackageDb
 import Tilia.Parser
 import Tilia.Parser.AstNodes (collectAstNodes)
