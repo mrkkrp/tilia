@@ -228,6 +228,7 @@ test-suite tests
     Tilia.Corpus.Manifest
     Tilia.Corpus.Session
     Tilia.CorpusSpec
+    Tilia.Cpp.ExpansionSpec
     Tilia.Cpp.MacrosSpec
     Tilia.Cpp.PropertiesSpec
     Tilia.CppSpec

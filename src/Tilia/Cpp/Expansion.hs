@@ -1,15 +1,20 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Reading a module as cpp, in the traditional mode GHC runs it in, hands
+-- | Reading a module as CPP, in the traditional mode GHC runs it in, hands
 -- it to GHC.
 module Tilia.Cpp.Expansion
-  ( cppExpansion,
+  ( -- * What CPP hands to GHC
+    cppExpansion,
     hashLines,
     changedByCpp,
     joinedTo,
+
+    -- * Macro definitions
     Macro (..),
     definition,
+
+    -- * Macro uses
     argumentLists,
   )
 where
@@ -31,11 +36,14 @@ import Tilia.Source.Lines
     isDirective,
   )
 
--- | A configuration as cpp hands it to GHC: lines ending in a backslash
+----------------------------------------------------------------------------
+-- What CPP hands to GHC
+
+-- | A configuration as CPP hands it to GHC: lines ending in a backslash
 -- joined to the next, directives blanked, and the macros it defines
 -- expanded, each line keeping its number.
 --
--- cpp reads a quote as running to the next one or to the end of the line
+-- CPP reads a quote as running to the next one or to the end of the line
 -- and expands nothing inside it, so a macro after a primed name on its line
 -- is not expanded.
 cppExpansion :: Text -> Text
@@ -51,11 +59,11 @@ cppExpansion = T.unlines . go Map.empty . spliced . T.lines
             let (pieces, taken, rest) = scan macros Set.empty l ls
              in T.concat pieces : replicate taken "" <> go macros rest
 
--- | The lines cpp acts on but for the directives of conditionals, and the
--- lines GHC reads past, such as line markers, with lines joined as cpp
+-- | The lines CPP acts on but for the directives of conditionals, and the
+-- lines GHC reads past, such as line markers, with lines joined as CPP
 -- joins them and spaces after the hash and at the end left out.
 --
--- cpp passes any other line beginning with a hash on to GHC as it is.
+-- CPP passes any other line beginning with a hash on to GHC as it is.
 hashLines :: Text -> [Text]
 hashLines = mapMaybe hashed . spliced . T.lines
   where
@@ -67,12 +75,12 @@ hashLines = mapMaybe hashed . spliced . T.lines
         _ -> Nothing
       pure ("#" <> T.stripEnd rest)
 
--- | Does cpp change a module before GHC reads it: is a line a directive,
+-- | Does CPP change a module before GHC reads it: is a line a directive,
 -- or one it joins to the next?
 changedByCpp :: Text -> Bool
 changedByCpp = any (\l -> isDirective l || endsInBackslash l) . T.lines
 
--- | Lines with the backslash ending each joined to the next, as cpp joins
+-- | Lines with the backslash ending each joined to the next, as CPP joins
 -- them, and an empty line in place of each line joined on.
 spliced :: [Text] -> [Text]
 spliced = \case
@@ -85,7 +93,7 @@ spliced = \case
       [] -> [l]
       n : ns -> T.dropEnd 1 (T.stripEnd l) : cut n ns
 
--- | The lines cpp joins to a line, each because the line before it ends in
+-- | The lines CPP joins to a line, each because the line before it ends in
 -- a backslash, and the lines after them.
 joinedTo ::
   -- | The line.
@@ -97,6 +105,9 @@ joinedTo l = \case
   n : ls | endsInBackslash l -> case joinedTo n ls of
     (more, rest) -> (n : more, rest)
   ls -> ([], ls)
+
+----------------------------------------------------------------------------
+-- Macro definitions
 
 -- | A macro: its parameters, unless it is object-like, and its body.
 data Macro = Macro (Maybe [Text]) Text
@@ -141,6 +152,9 @@ definition body = case named body of
 -- | The name a directive is about, and what follows it.
 named :: Text -> (Text, Text)
 named = T.span isNameChar . T.stripStart . T.dropWhile isAsciiLower
+
+----------------------------------------------------------------------------
+-- Macro uses
 
 -- | Expand the macros used on a line, taking the lines after it that the
 -- arguments of a use go on to: the pieces of the line, how many lines it
@@ -303,7 +317,7 @@ substituted bound = T.concat . go
         | otherwise ->
             let (plain, rest) = T.break isNameStart t in plain : go rest
 
--- | Does a quote, as cpp reads quotes, begin with this character?
+-- | Does a quote, as CPP reads quotes, begin with this character?
 isQuote :: Char -> Bool
 isQuote c = c == '"' || c == '\''
 
