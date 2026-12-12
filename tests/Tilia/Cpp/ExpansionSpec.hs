@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | What CPP, in the traditional mode GHC runs it in, hands to GHC.
+-- | What cpp, in the traditional mode GHC runs it in, hands to GHC.
 module Tilia.Cpp.ExpansionSpec (spec) where
 
 import Data.Text qualified as T
@@ -10,7 +10,7 @@ import Tilia.Cpp.Expansion
 
 spec :: Spec
 spec = do
-  describe "what CPP hands to GHC" $ do
+  describe "what cpp hands to GHC" $ do
     it "keeps every line, a directive becoming an empty one" $
       cppExpansion "#define N 1\nx = N\n" `shouldBe` "\nx = 1\n"
 
@@ -50,7 +50,7 @@ spec = do
         `shouldBe` ["x = 1 + 2", "", "y = 3"]
 
   describe "the hash lines that count" $ do
-    it "are what CPP acts on and the lines GHC reads past" $
+    it "are what cpp acts on and the lines GHC reads past" $
       hashLines
         "#!/usr/bin/env runghc\n# 1 \"M.hs\"\n#define N 1\n\
         \#include \"a.h\"\nx = N\n"
@@ -63,14 +63,14 @@ spec = do
     it "leave out the directives of conditionals" $
       hashLines "#if A\nx = 1\n#else\nx = 2\n#endif\n" `shouldBe` []
 
-    it "leave out a line CPP passes on to GHC as it is" $
+    it "leave out a line cpp passes on to GHC as it is" $
       hashLines "#label = 1\n" `shouldBe` []
 
     it "join a directive's lines, without the spaces after its hash and at its end" $
       hashLines "#  define F(a) \\\n  a  \nx = F(1)\n"
         `shouldBe` ["#define F(a)   a"]
 
-  describe "whether CPP changes a module" $ do
+  describe "whether cpp changes a module" $ do
     it "is so where a line is a directive" $
       changedByCpp "#define N 1\nx = N\n" `shouldBe` True
 

@@ -93,7 +93,7 @@ describeFormatError coloration = \case
   JoinedByCpp path n ->
     "will not format "
       <> file path
-      <> ": CPP joins the code at line "
+      <> ": cpp joins the code at line "
       <> tshow n
       <> " to the line above it"
   ContextBeforeHaddock path n macro ->

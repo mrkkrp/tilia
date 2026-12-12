@@ -174,7 +174,7 @@
 * Comments and empty lines around conditionals stay where they were
   written, and a conditional around a pragma stays whole. [PR 436],
   [PR 475], [PR 507], [PR 546], [PR 548], [PR 550], [PR 557].
-* A module that CPP would read otherwise than Tilia does is declined.
+* A module that cpp would read otherwise than Tilia does is declined.
   [PR 536], [PR 539], [PR 546], [PR 548].
 * A module with many conditionals in one construct is no longer refused as
   having too many configurations. [PR 436], [PR 477].

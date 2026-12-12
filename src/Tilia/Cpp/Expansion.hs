@@ -1,10 +1,10 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Reading a module as CPP, in the traditional mode GHC runs it in, hands
+-- | Reading a module as cpp, in the traditional mode GHC runs it in, hands
 -- it to GHC.
 module Tilia.Cpp.Expansion
-  ( -- * What CPP hands to GHC
+  ( -- * What cpp hands to GHC
     cppExpansion,
     hashLines,
     changedByCpp,
@@ -37,13 +37,13 @@ import Tilia.Source.Lines
   )
 
 ----------------------------------------------------------------------------
--- What CPP hands to GHC
+-- What cpp hands to GHC
 
--- | A configuration as CPP hands it to GHC: lines ending in a backslash
+-- | A configuration as cpp hands it to GHC: lines ending in a backslash
 -- joined to the next, directives blanked, and the macros it defines
 -- expanded, each line keeping its number.
 --
--- CPP reads a quote as running to the next one or to the end of the line
+-- cpp reads a quote as running to the next one or to the end of the line
 -- and expands nothing inside it, so a macro after a primed name on its line
 -- is not expanded.
 cppExpansion :: Text -> Text
@@ -59,11 +59,11 @@ cppExpansion = T.unlines . go Map.empty . spliced . T.lines
             let (pieces, taken, rest) = scan macros Set.empty l ls
              in T.concat pieces : replicate taken "" <> go macros rest
 
--- | The lines CPP acts on but for the directives of conditionals, and the
--- lines GHC reads past, such as line markers, with lines joined as CPP
+-- | The lines cpp acts on but for the directives of conditionals, and the
+-- lines GHC reads past, such as line markers, with lines joined as cpp
 -- joins them and spaces after the hash and at the end left out.
 --
--- CPP passes any other line beginning with a hash on to GHC as it is.
+-- cpp passes any other line beginning with a hash on to GHC as it is.
 hashLines :: Text -> [Text]
 hashLines = mapMaybe hashed . spliced . T.lines
   where
@@ -75,12 +75,12 @@ hashLines = mapMaybe hashed . spliced . T.lines
         _ -> Nothing
       pure ("#" <> T.stripEnd rest)
 
--- | Does CPP change a module before GHC reads it: is a line a directive,
+-- | Does cpp change a module before GHC reads it: is a line a directive,
 -- or one it joins to the next?
 changedByCpp :: Text -> Bool
 changedByCpp = any (\l -> isDirective l || endsInBackslash l) . T.lines
 
--- | Lines with the backslash ending each joined to the next, as CPP joins
+-- | Lines with the backslash ending each joined to the next, as cpp joins
 -- them, and an empty line in place of each line joined on.
 spliced :: [Text] -> [Text]
 spliced = \case
@@ -93,7 +93,7 @@ spliced = \case
       [] -> [l]
       n : ns -> T.dropEnd 1 (T.stripEnd l) : cut n ns
 
--- | The lines CPP joins to a line, each because the line before it ends in
+-- | The lines cpp joins to a line, each because the line before it ends in
 -- a backslash, and the lines after them.
 joinedTo ::
   -- | The line.
@@ -317,7 +317,7 @@ substituted bound = T.concat . go
         | otherwise ->
             let (plain, rest) = T.break isNameStart t in plain : go rest
 
--- | Does a quote, as CPP reads quotes, begin with this character?
+-- | Does a quote, as cpp reads quotes, begin with this character?
 isQuote :: Char -> Bool
 isQuote c = c == '"' || c == '\''
 
