@@ -10,23 +10,13 @@ module Tilia.Source.Lines
     lineTexts,
     lineTextsFrom,
     lineAt,
+    writtenLineAt,
     blankAt,
 
     -- * Columns
     offsetOf,
     columnOf,
     contentColumn,
-
-    -- * The preprocessor
-    directivePresentOnLine,
-    directiveWrittenOnLine,
-    directiveOnLine,
-    isDirective,
-    endsInBackslash,
-    conditionalKeywords,
-    opensGroup,
-    continuesGroup,
-    opaqueKeywords,
 
     -- * Comments
     opensLineComment,
@@ -35,12 +25,11 @@ module Tilia.Source.Lines
   )
 where
 
-import Data.Char (isAsciiLower, isSpace)
+import Data.Char (isSpace)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
 import Data.IntSet (IntSet)
 import Data.IntSet qualified as IntSet
-import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Lexeme (okSymChar)
@@ -95,6 +84,11 @@ lineAt n ls
   | IntSet.member n (lnDropped ls) = Nothing
   | otherwise = IntMap.lookup n (lnWritten ls)
 
+-- | The text of a line as written, whether or not this configuration has
+-- it.
+writtenLineAt :: Int -> Lines -> Maybe Text
+writtenLineAt n = IntMap.lookup n . lnWritten
+
 -- | Was this line empty?
 blankAt :: Int -> Lines -> Bool
 blankAt n = maybe False (T.all isSpace) . lineAt n
@@ -129,73 +123,6 @@ afterChar :: Char -> Int -> Int
 afterChar ch c
   | ch == '\t' = ((c - 1) `div` 8 + 1) * 8 + 1
   | otherwise = c + 1
-
-----------------------------------------------------------------------------
--- The preprocessor
-
--- | Does this line hold a preprocessor directive?
-directivePresentOnLine ::
-  -- | The line's number.
-  Int ->
-  -- | The lines.
-  Lines ->
-  Bool
-directivePresentOnLine n ls = any isDirective (lineAt n ls)
-
--- | Was this line written as a preprocessor directive, whether or not this
--- configuration has it?
-directiveWrittenOnLine ::
-  -- | The line's number.
-  Int ->
-  -- | The lines.
-  Lines ->
-  Bool
-directiveWrittenOnLine n = any isDirective . IntMap.lookup n . lnWritten
-
--- | The keyword a directive line opens with, and everything after its @#@.
---
--- The @#@ is the first character of the line: cpp, in the traditional mode
--- GHC runs it in, passes a line indented further on to GHC, which may read
--- an OverloadedLabels label there.
-directiveOnLine :: Text -> Maybe (Text, Text)
-directiveOnLine l = case T.uncons l of
-  Just ('#', rest)
-    | keyword `elem` directiveKeywords -> Just (keyword, body)
-    where
-      body = T.stripStart rest
-      keyword = T.takeWhile isAsciiLower body
-  _ -> Nothing
-
--- | Does this line begin with a preprocessor directive?
-isDirective :: Text -> Bool
-isDirective = isJust . directiveOnLine
-
--- | Does cpp join the line after this one to it?
-endsInBackslash :: Text -> Bool
-endsInBackslash l
-  | T.null l = False
-  | otherwise = case T.last l of
-      '\\' -> True
-      c -> isSpace c && endsInBackslash (T.init l)
-
--- | Every directive the C preprocessor takes, whether or not this module
--- can do anything with the ones it names.
-directiveKeywords :: [Text]
-directiveKeywords = conditionalKeywords <> opaqueKeywords
-
--- | The directives that ask a question, and so split a module in two.
-conditionalKeywords :: [Text]
-conditionalKeywords = opensGroup <> continuesGroup <> ["endif"]
-
--- | The keywords that open a group or continue one.
-opensGroup, continuesGroup :: [Text]
-opensGroup = ["if", "ifdef", "ifndef"]
-continuesGroup = ["elif", "elifdef", "elifndef", "else"]
-
--- | The unconditional directives that do not split the source code.
-opaqueKeywords :: [Text]
-opaqueKeywords =
-  ["define", "undef", "include", "line", "error", "warning", "pragma"]
 
 ----------------------------------------------------------------------------
 -- Comments

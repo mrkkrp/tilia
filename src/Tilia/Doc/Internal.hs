@@ -44,8 +44,9 @@ import Tilia.Comments
     opensLineHaddock,
     triggered,
   )
+import Tilia.Cpp.Expansion (endsInBackslash)
 import Tilia.Settings (Settings (..), indentationColumns)
-import Tilia.Source.Lines (commentDepthAfter, endsInBackslash, opensLineComment)
+import Tilia.Source.Lines (commentDepthAfter, opensLineComment)
 import Tilia.Span (Span)
 
 ----------------------------------------------------------------------------
