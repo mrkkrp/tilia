@@ -20,13 +20,8 @@ import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 
 import Tilia.Cpp
-import Tilia.Cpp.Directives
-  ( configurations,
-    coveringLeaves,
-    guardOf,
-    implied,
-    withIncluded,
-  )
+import Tilia.Cpp.Directives (coveringLeaves, implied, split, withIncluded)
+import Tilia.Cpp.Macros (guardOf)
 import Tilia.Doc (Doc, foldRegions)
 import Tilia.Equivalence (programDifference, syntaxDifference)
 import Tilia.Parser (parseModule, pmModule)
@@ -92,37 +87,37 @@ spec = do
 
   describe "splitting a module on its conditional" $ do
     it "keeps the directive as written, keyword and all" $
-      fmap guardText . cfgGuards <$> configurations atDeclarations
+      fmap guardText . splitGuards <$> split atDeclarations
         `shouldBe` Just ["ifdef FOO"]
 
     it "keeps every line where it was" $
       let sameLength c =
             all
               ((== length (T.lines atDeclarations)) . length . T.lines)
-              (cfgTexts c)
-       in (sameLength <$> configurations atDeclarations) `shouldBe` Just True
+              (splitTexts c)
+       in (sameLength <$> split atDeclarations) `shouldBe` Just True
 
     it "has one more configuration than it has directives" $
-      let balanced c = length (cfgTexts c) == length (cfgGuards c) + 1
+      let balanced c = length (splitTexts c) == length (splitGuards c) + 1
        in fmap
-            (fmap balanced . configurations)
+            (fmap balanced . split)
             [atDeclarations, withoutElse, withElif]
             `shouldBe` [Just True, Just True, Just True]
 
     it "finds every directive of an #elif chain, in order" $
-      fmap guardText . cfgGuards <$> configurations withElif
+      fmap guardText . splitGuards <$> split withElif
         `shouldBe` Just ["if A", "elif B"]
 
     it "takes only the outermost conditional, leaving the nested one alone" $
-      fmap guardText . cfgGuards <$> configurations nested
+      fmap guardText . splitGuards <$> split nested
         `shouldBe` Just ["if OUTER"]
 
     it "takes only the first of two conditionals side by side" $
-      fmap guardText . cfgGuards <$> configurations twoConditionals
+      fmap guardText . splitGuards <$> split twoConditionals
         `shouldBe` Just ["if FIRST"]
 
     it "declines a module with no conditional at all" $
-      configurations "module M where\nf = 1\n" `shouldBe` Nothing
+      split "module M where\nf = 1\n" `shouldBe` Nothing
 
   describe "the regions the conditional does not touch" $ do
     it "are most of the module, so the comparison is not vacuous" $
@@ -1178,8 +1173,8 @@ overlap = fmap Map.size . agreement
 -- and whether they all printed them alike.
 agreement :: Text -> Either String (Map.Map Span Bool)
 agreement source = do
-  c <- maybe (Left "no conditional") Right (configurations source)
-  docs <- traverse documentOf (cfgTexts c)
+  c <- maybe (Left "no conditional") Right (split source)
+  docs <- traverse documentOf (splitTexts c)
   case fmap regions docs of
     [] -> Left "a conditional with no branches"
     (first' : rest) -> Right (foldl' (narrow first') (True <$ first') rest)

@@ -128,10 +128,12 @@ opaqueKeywords =
 
 -- | One preprocessor directive, as written.
 data Directive = Directive
-  { dLine :: !Int,
+  { -- | The line it begins on.
+    dLine :: !Int,
     -- | The last line the directive is written on, which is its first unless
     -- a line of it ends in a backslash.
     dLastLine :: !Int,
+    -- | The keyword after its hash, such as @define@ or @if@.
     dKeyword :: !Text,
     -- | What follows its hash, on every line it is written on.
     dText :: !Text
