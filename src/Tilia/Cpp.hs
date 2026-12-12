@@ -81,7 +81,6 @@ import Tilia.Cpp.Fragment
     fragmentLines,
     fragmentText,
     fragmentsOf,
-    linesHeld,
     reassembled,
   )
 import Tilia.Cpp.Macros (Guard (..))
@@ -102,6 +101,7 @@ import Tilia.Doc
     mapChildren,
     printDoc,
     printedFrom,
+    printedRange,
     spine,
   )
 import Tilia.Parser
@@ -119,7 +119,7 @@ import Tilia.Pragma (Defaults)
 import Tilia.Render (RenderConfig (..), renderConfiguration)
 import Tilia.Render.Haddock (haddockSpans)
 import Tilia.Source (Source (..))
-import Tilia.Source.Lines (Lines, dropping, linesOf)
+import Tilia.Source.Lines (Lines, dropping, linesHeld, linesOf)
 import Tilia.Span (spanEndLine, spanStartLine, startPoint)
 import Tilia.Span.Ghc (spanOf)
 
@@ -855,9 +855,8 @@ apartAtDirectives directiveOn d =
   where
     xs = spine d
     beginnings = drop 1 (scanr beginning Nothing xs)
-    ending previous x = maybe previous (Just . maximum . fmap snd) (lines' x)
-    beginning x next = maybe next (Just . minimum . fmap fst) (lines' x)
-    lines' = nonEmpty . printedFrom
+    ending previous x = maybe previous (Just . snd) (printedRange x)
+    beginning x next = maybe next (Just . fst) (printedRange x)
     apart x above below = case x of
       DDeclDelimiter style
         | style /= DeclSeparate,

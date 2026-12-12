@@ -41,6 +41,7 @@ module Tilia.Doc
     printsOnOneLine,
     choosing,
     printedFrom,
+    printedRange,
     onlySpacing,
     onlyBreaks,
     edgeTexts,
@@ -238,6 +239,13 @@ printedFrom = \case
   d@(DCppChoice cs _ _) ->
     mapMaybe conditionalRange cs <> foldChildren printedFrom d
   d -> foldChildren printedFrom d
+
+-- | The first and the last line of the input a document holds something
+-- printed from, if it holds anything.
+printedRange :: Doc -> Maybe (Int, Int)
+printedRange d = case printedFrom d of
+  [] -> Nothing
+  ls -> Just (minimum (fmap fst ls), maximum (fmap snd ls))
 
 -- | Nothing but the whitespace that separates one thing from the next.
 onlySpacing :: Doc -> Bool
