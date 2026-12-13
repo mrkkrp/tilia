@@ -1,4 +1,4 @@
-## Unreleased
+## Tilia 0.3.0.0
 
 * Tilia no longer runs `cabal` and no longer needs it installed. It works
   out what the project depends on from its `.cabal` files, the packages
