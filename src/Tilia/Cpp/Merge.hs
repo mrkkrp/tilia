@@ -270,7 +270,8 @@ merge written conditionals guards varied settledOthers = go Broken
 
     -- The stretches between the parts every spine shares, merged, each
     -- taking in the part after it where it ends with differing separators
-    -- leading that, and the trailing separator the part begins with.
+    -- leading that, the trailing separator the part begins with, and the
+    -- leading separator only some spines print next.
     woven within layout (s : ss) (c : cs)
       | Just leads <- traverse ledInto s,
         (l : ls) <- leads,
@@ -280,6 +281,8 @@ merge written conditionals guards varied settledOthers = go Broken
       | any (not . null) s,
         Just (t, c') <- separatorFirst c =
           woven within layout (fmap (<> [t]) s : ss) (c' : cs)
+      | Just ss' <- separatorBehind s ss =
+          woven within layout ss' (c : cs)
       | otherwise =
           foldMap (varying within layout) (cutAtConditionals s)
             : c
@@ -915,6 +918,32 @@ ledInto :: [Doc] -> Maybe Doc
 ledInto s = case dropWhile onlySpacing (reverse s) of
   x : _ | separatorSide x == Just LeadingSeparator -> Just x
   _ -> Nothing
+
+-- | The stretches around a part every spine shares, with the leading
+-- separator only some spines print next, past nothing but space, put
+-- instead after what each of those prints last before the part.
+separatorBehind ::
+  -- | The stretch before the part.
+  [[Doc]] ->
+  -- | The stretches after it.
+  [[[Doc]]] ->
+  Maybe [[[Doc]]]
+separatorBehind s ss = do
+  guard (not (all (all blank) s))
+  (between, t : rest) <- Just (span (all (all blank)) ss)
+  leads <- traverse (alone . filter (not . blank)) t
+  guard (any isNothing leads)
+  s' <- sequence (zipWith (\x -> maybe (Just x) (trailedBy x)) s leads)
+  Just (s' : between <> (fmap (filter blank) t : rest))
+  where
+    alone = \case
+      [] -> Just Nothing
+      [a] | separatorSide a == Just LeadingSeparator -> Just (Just a)
+      _ -> Nothing
+    trailedBy x a = case span blank (reverse x) of
+      (spacing, y : more) ->
+        Just (reverse more <> [y, otherSide a] <> reverse spacing)
+      _ -> Nothing
 
 -- | A spine seen with the separator by the choice it begins with, before
 -- it or at the far end of every alternative, or of every alternative of
