@@ -614,6 +614,7 @@ aliased ::
 aliased x y = case (unwrap x, unwrap y) of
   (Just (w@WIndented{}, x'), Just (v, y'))
     | Just j <- joint [w, v] -> wrap j (aliased x' y')
+  (Just (WReferent j, _), Just (WReferent k, y')) | j == k -> aliased x y'
   (_, Just (WReferent k, y')) -> DReferent k (aliased x y')
   _ -> x
 
