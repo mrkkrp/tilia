@@ -1018,12 +1018,14 @@ letIn ::
   Doc
 letIn ctx bodyOf nested (letToken, inToken) binds body =
   align $
-    written (spanOf letToken) "let"
-      <> space
-      <> align
-        ( localBinds ctx NoBrace binds
-            <> foldMap (emptyAnchor . startOf) (spanOf inToken)
-        )
+    locatedLet
+      ( txt "let"
+          <> space
+          <> align
+            ( localBinds ctx NoBrace binds
+                <> foldMap (emptyAnchor . startOf) (spanOf inToken)
+            )
+      )
       <> separator
       <> written (spanOf inToken) "in"
       <> (if chained then break else space)
@@ -1032,6 +1034,9 @@ letIn ctx bodyOf nested (letToken, inToken) binds body =
     chained = nested && not (followsOnLine (spanOf inToken) (spanOf body))
     separator = if chained then space else variant space (newline <> txt " ")
     written s = if chained then keywordAt s else txt
+    locatedLet
+      | chained = located (spanOf letToken <> fmap startOf (spanOf inToken))
+      | otherwise = id
 
 -- | The bindings of a @let@ or a @where@.
 localBinds ::
