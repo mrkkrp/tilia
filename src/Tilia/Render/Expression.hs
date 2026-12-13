@@ -29,6 +29,7 @@ import Data.Text qualified as T
 import GHC.Data.FastString (unpackFS)
 import GHC.Hs hiding (Fixity, UnicodeSyntax)
 import GHC.LanguageExtensions.Type (Extension (..))
+import GHC.Parser.CharClass (is_symbol)
 import GHC.Types.Basic (Boxity (..), funPrec)
 import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.Name.Occurrence (occNameString)
@@ -44,6 +45,7 @@ import GHC.Types.SrcLoc
 import Language.Haskell.Syntax.Basic (field_label)
 import Prelude hiding (break)
 
+import Tilia.Doc (beginsWith)
 import Tilia.Doc.Combinators
 import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..))
 import Tilia.Render.Block
@@ -96,7 +98,7 @@ exprBody ctx site here = \case
   NegApp minus e _ ->
     keywordAt (spanOf minus) "-"
       >+> includeWhen (isLiteral e) (negativeLiteralGap ctx)
-        <> spaceGuardAgainst OneOperator
+        <> includeWhen (beginsWith is_symbol operand) space
         <> operand
     where
       operand = hsExprIn ctx (rightmost site) e
@@ -1411,7 +1413,7 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
         CaseStyle -> sepBy break rendered
         LambdaStyle ->
           txt "\\"
-            <> spaceGuardAgainst OneOperator
+            <> includeWhen (beginsWith is_symbol patterns) space
             <> patterns
         LambdaCaseStyle
           | null tailPats -> hsPat ctx headPat

@@ -2,8 +2,8 @@
 
 module Thermostat.Offset where
 
--- A block comment after a minus, a backslash or a tick, which take no space
--- after them, is held off both what it follows and what follows it.
+-- A block comment can follow a minus, a backslash or a tick, which take no
+-- space after them.
 offset :: Int -> Int
 offset reading = - {- below zero -} reading
 
