@@ -10,6 +10,7 @@ module Tilia.Comments
     Above (..),
     commentsOf,
     transcendentComment,
+    lineByLine,
     renderComment,
     withoutGaps,
 
@@ -267,6 +268,43 @@ transcendentComment ls c = case commentStyle c of
   where
     s = commentSpan c
 
+-- | A comment written as @--@ lines, as a comment of its own for each line
+-- from its first to the given one.
+lineByLine ::
+  -- | The module's lines.
+  Lines ->
+  -- | The last line.
+  Int ->
+  -- | The comment.
+  Comment ->
+  [Comment]
+lineByLine ls lastLine c = mapMaybe lineOf [spanStartLine s .. lastLine]
+  where
+    s = commentSpan c
+    lineOf n = do
+      l <- lineAt n ls
+      let piece =
+            Span
+              { spanStartLine = n,
+                spanStartColumn =
+                  if n == spanStartLine s
+                    then spanStartColumn s
+                    else contentColumn l,
+                spanEndLine = n,
+                spanEndColumn =
+                  if n == spanEndLine s
+                    then spanEndColumn s
+                    else columnOf l (T.length l)
+              }
+      pure
+        ( commentAt
+            (fromBool (commentJoined c))
+            ls
+            piece
+            (commentStyle c)
+            (sliceSpan ls piece)
+        )
+
 -- | Split the text of a comment written at the given column into lines,
 -- dedented, with a space after its dashes and no trailing whitespace.
 normalizeBody :: Int -> CommentStyle -> Text -> NonEmpty Text
@@ -461,33 +499,8 @@ asOrdinary ls c
   | commentStyle c == DocComment,
     not (bracketed c),
     not (singleLine c) =
-      fmap escapeTrigger (mapMaybe lineOf [spanStartLine s .. spanEndLine s])
+      fmap escapeTrigger (lineByLine ls (spanEndLine (commentSpan c)) c)
   | otherwise = [escapeTrigger c]
-  where
-    s = commentSpan c
-    lineOf n = do
-      l <- lineAt n ls
-      let piece =
-            Span
-              { spanStartLine = n,
-                spanStartColumn =
-                  if n == spanStartLine s
-                    then spanStartColumn s
-                    else contentColumn l,
-                spanEndLine = n,
-                spanEndColumn =
-                  if n == spanEndLine s
-                    then spanEndColumn s
-                    else columnOf l (T.length l)
-              }
-      pure
-        ( commentAt
-            (fromBool (commentJoined c))
-            ls
-            piece
-            DocComment
-            (sliceSpan ls piece)
-        )
 
 -- | Put a backslash in front of a doc comment's trigger.
 --
