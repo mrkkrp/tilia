@@ -69,6 +69,7 @@ import Tilia.Comments
     carriesOn,
     commentPragma,
     commentTrailing,
+    lineByLine,
     splitTrigger,
     triggerEscaped,
   )
@@ -79,7 +80,7 @@ import Tilia.Cpp
     countLeaves,
     describeCppError,
   )
-import Tilia.Cpp.Expansion (changedByCpp, hashLines)
+import Tilia.Cpp.Expansion (changedByCpp, endsInBackslash, hashLines)
 import Tilia.Imports (normalizeImports, travellingComments)
 import Tilia.Parser
   ( ParsedModule (..),
@@ -93,7 +94,7 @@ import Tilia.Pragma (Defaults, Pragma (..), languageNames, pragmaFlags)
 import Tilia.Pragma.Ghc (InForce (..), inForceAfter)
 import Tilia.Session (AstCheck (..))
 import Tilia.Source (Source (..))
-import Tilia.Source.Lines (linesOf)
+import Tilia.Source.Lines (blankAt, lineAt, linesOf)
 import Tilia.Span (Span (..), covers, startPoint)
 import Tilia.Span.Ghc (spanOf, spansOf)
 import Tilia.Utils (tshow)
@@ -801,16 +802,31 @@ crossed written printed =
 -- comment as 'asOrdinary' reads it.
 --
 -- A Haddock written as @--@ lines that hold only spaces is printed as the
--- comments the next pass reads, so it is read as them as well.
+-- comments the next pass reads, so it is read as them as well. A @--@
+-- comment that cpp joined the lines under it to is read as the comments
+-- written on those lines, as the printer reads them.
 commentsAsRead :: ParsedModule -> [Comment]
 commentsAsRead m = concatMap readIn (sourceComments (pmSource m))
   where
+    ls = sourceLines (pmSource m)
     readIn c
       | commentStyle c == DocComment,
         Set.notMember (startPoint (commentSpan c)) (pmLooseHaddocks m),
         not (onlySpaces c) =
           [c]
-      | otherwise = asOrdinary (sourceLines (pmSource m)) c
+      | readByCpp,
+        not (bracketed c),
+        lastLine > spanEndLine (commentSpan c) =
+          asOrdinary ls =<< lineByLine ls lastLine c
+      | otherwise = asOrdinary ls c
+      where
+        lastLine = joinedThrough (spanEndLine (commentSpan c))
+    joinedThrough n
+      | any endsInBackslash (lineAt n ls),
+        not (blankAt (n + 1) ls) =
+          joinedThrough (n + 1)
+      | otherwise = n
+    readByCpp = Set.member Cpp (pmExtensions m)
     onlySpaces c = case commentBody c of
       first :| rest ->
         not (bracketed c)

@@ -85,6 +85,9 @@ spec = do
     it "notices a string's joined lines moved where nothing is a directive" $
       changedBy joinedString joinedStringMoved `shouldSatisfy` isJust
 
+    it "notices the spaces of a comment line joined to a comment change" $
+      changedBy joinedComments joinedCommentsSpaced `shouldSatisfy` isJust
+
   describe "splitting a module on its conditional" $ do
     it "keeps the directive as written, keyword and all" $
       fmap guardText . splitGuards <$> split atDeclarations
@@ -646,6 +649,32 @@ joinedStringMoved =
       "  id",
       "    \"abc\\",
       "    \\\\x41\""
+    ]
+
+-- | A comment line that cpp joins to the comment above it.
+joinedComments :: Text
+joinedComments =
+  T.unlines
+    [ "{-# LANGUAGE CPP #-}",
+      "module Tree (tree) where",
+      "tree :: ()",
+      "tree =",
+      "    -- /\\",
+      "    -- a  b",
+      "    ()"
+    ]
+
+-- | 'joinedComments' indented again, with a space of the joined line gone.
+joinedCommentsSpaced :: Text
+joinedCommentsSpaced =
+  T.unlines
+    [ "{-# LANGUAGE CPP #-}",
+      "module Tree (tree) where",
+      "tree :: ()",
+      "tree =",
+      "  -- /\\",
+      "  -- a b",
+      "  ()"
     ]
 
 ----------------------------------------------------------------------------
