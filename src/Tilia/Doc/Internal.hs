@@ -838,14 +838,15 @@ unplaced k out
         }
   | otherwise = out
 
--- | Print a comment as no part of the referents it is written in, which
--- begin where their code does, past the lines the comment takes.
+-- | Print a comment as no part of the referents it is written in, the
+-- lines it takes not counting as theirs.
 passedOver :: (Out -> Out) -> Out -> Out
 passedOver f out =
   let out' = f out{outUnwritten = []}
+      taken = outBegun out' - outBegun out
    in out'
         { outUnwritten =
-            [(k, outBegun out', i) | (k, _, i) <- outUnwritten out]
+            [(k, entered + taken, i) | (k, entered, i) <- outUnwritten out]
         }
 
 -- | Note that text was written in each referent being written, the base
