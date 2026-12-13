@@ -54,7 +54,7 @@ shrinkSpan s =
 
 -- | Text for a 'DText' node.
 genText :: Gen Text
-genText = T.pack <$> resize 4 (listOf1 (elements "abcxyz(),;#+'"))
+genText = T.pack <$> resize 4 (listOf1 (elements "abcxyz(),;"))
 
 -- | Any document at all.
 newtype AnyDoc = AnyDoc Doc
@@ -137,14 +137,6 @@ genDoc withVariant withBreaks = go
         [ pure DEmpty,
           DText <$> genText,
           pure DSpace,
-          DSpaceGuardAgainst
-            <$> elements
-              [ UnboxedOpening,
-                UnboxedClosing,
-                OneOperator,
-                CharacterLiteral,
-                Tick
-              ],
           pure DBreak,
           pure DBreak',
           pure DDeclarationsStart,
@@ -194,7 +186,6 @@ smaller = \case
   DEmpty -> []
   DText t -> DText <$> filter (not . T.null) (T.inits t)
   DSpace -> [DEmpty]
-  DSpaceGuardAgainst _ -> [DEmpty, DSpace]
   DBreak -> [DEmpty, DSpace]
   DBreak' -> [DEmpty]
   DNewline -> [DEmpty]
@@ -254,7 +245,6 @@ docTexts = \case
   DEmpty -> []
   DText t -> [t]
   DSpace -> []
-  DSpaceGuardAgainst _ -> []
   DBreak -> []
   DBreak' -> []
   DNewline -> []
