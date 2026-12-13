@@ -203,7 +203,7 @@ exprBody ctx site here = \case
     parens
       (spanOf (apOpen proj_ext), spanOf (apClose proj_ext))
       (foldMap (dotted ctx) proj_flds)
-  ExprWithTySig _ x HsWC{hswc_body} ->
+  ExprWithTySig tok x HsWC{hswc_body} ->
     align $
       if isJust (exprEndingBlock (unLoc x))
         then
@@ -216,7 +216,9 @@ exprBody ctx site here = \case
                          >+> space <> hsSigType ctx hswc_body
                      )
               )
-        else subject >+> typeAscription ctx (spanOf x) hswc_body
+        else
+          subject
+            >+> typeAscription ctx (spanOf x) (spanOf tok) hswc_body
     where
       subject =
         hsExprIn
@@ -286,6 +288,7 @@ exprBody ctx site here = \case
         ctx
         break
         (spanOf qs)
+        (contextArrow qs)
         (spanOf e)
         "=>"
       <> hsExpr ctx e

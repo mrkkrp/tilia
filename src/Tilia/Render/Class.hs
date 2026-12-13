@@ -89,7 +89,9 @@ classDecl
           <> indent
             1
             (ptr keyword)
-            ( foldMap (leftContext ctx headSpan) ctxt
+            ( foldMap
+                (\c -> leftContext ctx (contextArrow c) headSpan c)
+                ctxt
                 <> ( if null fdeps
                        then classHead
                        else classHead >+> funDeps ctx fdeps
@@ -354,7 +356,8 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
         (at_ ctx (tyVarBndr ctx))
         hsq_explicit
 
-    resultSig = familyResultSig ctx headSpan fdResultSig
+    resultSig =
+      familyResultSig ctx headSpan (spanOf (afd_dcolon fdExt)) fdResultSig
 
     equations = case closedEqns of
       Nothing -> mempty
@@ -379,14 +382,16 @@ familyResultSig ::
   Ctx ->
   -- | The head.
   Maybe Span ->
+  -- | Where the @::@ of a kind was written.
+  Maybe Span ->
   -- | What it says.
   LFamilyResultSig GhcPs ->
   Maybe Doc
-familyResultSig ctx headSpan (L _ sig) = case sig of
+familyResultSig ctx headSpan here (L _ sig) = case sig of
   NoSig NoExtField -> Nothing
   KindSig NoExtField k ->
     Just
-      ( joinedByArrow ctx break headSpan (spanOf k) "::"
+      ( joinedByArrow ctx break headSpan here (spanOf k) "::"
           <> hsType ctx k
       )
   TyVarSig NoExtField bndr ->

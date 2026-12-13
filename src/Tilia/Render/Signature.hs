@@ -50,19 +50,26 @@ sigDecl ::
   Sig GhcPs ->
   Doc
 sigDecl ctx = \case
-  TypeSig _ names hswc -> typeSig ctx (Do #indentTail) names (hswc_body hswc)
+  TypeSig ann names hswc ->
+    typeSig ctx (Do #indentTail) ann names (hswc_body hswc)
   PatSynSig ann names sigType -> patSynSig ctx ann names sigType
   ClassOpSig ann isDefault names sigType
     | isDefault ->
         keywordAt (spanOf =<< asDefault ann) "default"
           >+> space
-            <> typeSig ctx (Do #indentTail) names sigType
-    | otherwise -> typeSig ctx (Do #indentTail) names sigType
+            <> typeSig ctx (Do #indentTail) ann names sigType
+    | otherwise -> typeSig ctx (Do #indentTail) ann names sigType
   FixSig ((keyword, written), _) sig ->
     fixitySig ctx (spanOf keyword) written sig
   InlineSig _ n prag -> inlineSig ctx n prag
-  SpecSig _ n types prag ->
-    specialiseSig ctx Nothing (noLocA (HsVar NoExtField n)) types prag
+  SpecSig ann n types prag ->
+    specialiseSig
+      ctx
+      Nothing
+      (noLocA (HsVar NoExtField n))
+      (spanOf (ass_dcolon ann))
+      types
+      prag
   SpecSigE _ binders e prag -> specialiseSigE ctx binders e prag
   SpecInstSig (_, src) sigType ->
     pragma
@@ -71,7 +78,8 @@ sigDecl ctx = \case
   MinimalSig _ formula ->
     layoutFrom ctx (spanOf formula) . pragma "MINIMAL" $
       at ctx formula (booleanFormula ctx)
-  CompleteMatchSig _ names ty -> completeSig ctx names ty
+  CompleteMatchSig ((_, tok, _), _) names ty ->
+    completeSig ctx names (spanOf tok) ty
   SCCFunSig _ n literal -> sccSig ctx n literal
 
 -- | @f, g :: t@.
@@ -80,15 +88,21 @@ typeSig ::
   Ctx ->
   -- | Indent the names after the first?
   Choice "indentTail" ->
+  -- | Where its keywords were written.
+  AnnSig ->
   -- | The names the signature is about.
   [LocatedN RdrName] ->
   -- | The type they are given.
   LHsSigType GhcPs ->
   Doc
-typeSig _ _ [] _ = error "Tilia: a signature names something"
-typeSig ctx indentTail (n : ns) sigType =
+typeSig _ _ _ [] _ = error "Tilia: a signature names something"
+typeSig ctx indentTail ann (n : ns) sigType =
   ascribedNames ctx indentTail names (spanOf sigType) $
-    typeAscription ctx (spanOf (NE.last names)) sigType
+    typeAscription
+      ctx
+      (spanOf (NE.last names))
+      (spanOf (asDcolon ann))
+      sigType
   where
     names = n :| ns
 
@@ -113,7 +127,7 @@ patSynSig ctx ann names sigType
   | otherwise = keyword >+> space <> body
   where
     keyword = keywordAt (spanOf =<< asPattern ann) "pattern"
-    body = typeSig ctx (Don't #indentTail) names sigType
+    body = typeSig ctx (Don't #indentTail) ann names sigType
 
 -- | @infixl 5 <+>@, with the precedence only where one is written.
 fixitySig ::
@@ -165,13 +179,20 @@ inlineSig ctx n InlinePragma{..} =
 
 -- | A @SPECIALIZE@ pragma, spelled as written.
 specialiseSig ::
+  -- | The context.
   Ctx ->
+  -- | The variables its @forall@ binds, if it is written as an expression.
   Maybe (RuleBndrs GhcPs) ->
+  -- | What it specialises.
   LHsExpr GhcPs ->
+  -- | Where the @::@ was written.
+  Maybe Span ->
+  -- | The types it specialises to.
   [LHsSigType GhcPs] ->
+  -- | The pragma.
   InlinePragma ->
   Doc
-specialiseSig ctx binders target types InlinePragma{..} =
+specialiseSig ctx binders target here types InlinePragma{..} =
   pragmaBrackets $
     ( txt (spelledAsWritten "SPECIALIZE" "SPECIALISE" inl_src)
         <> space
@@ -188,6 +209,7 @@ specialiseSig ctx binders target types InlinePragma{..} =
               ctx
               break
               (spanOf target)
+              here
               (spansOf types)
               "::"
               <> commaSepUnderFirst
@@ -204,21 +226,29 @@ specialiseSig ctx binders target types InlinePragma{..} =
 
 -- | A @SPECIALIZE@ pragma written as an expression.
 specialiseSigE ::
+  -- | The context.
   Ctx ->
+  -- | The variables its @forall@ binds.
   RuleBndrs GhcPs ->
+  -- | The expression.
   LHsExpr GhcPs ->
+  -- | The pragma.
   InlinePragma ->
   Doc
 specialiseSigE ctx binders e =
-  specialiseSig ctx (Just binders) target (maybeToList sigTy)
+  specialiseSig ctx (Just binders) target here (maybeToList sigTy)
   where
-    (target, sigTy) = specBody e
+    (target, here, sigTy) = specBody e
 
--- | A @SPECIALIZE@ expression without the type ascription it may carry.
-specBody :: LHsExpr GhcPs -> (LHsExpr GhcPs, Maybe (LHsSigType GhcPs))
+-- | A @SPECIALIZE@ expression without the type ascription it may carry,
+-- where the @::@ of that was written, and its type.
+specBody ::
+  LHsExpr GhcPs ->
+  (LHsExpr GhcPs, Maybe Span, Maybe (LHsSigType GhcPs))
 specBody = \case
-  L _ (ExprWithTySig _ e HsWC{hswc_body}) -> (e, Just hswc_body)
-  e -> (e, Nothing)
+  L _ (ExprWithTySig tok e HsWC{hswc_body}) ->
+    (e, spanOf tok, Just hswc_body)
+  e -> (e, Nothing, Nothing)
 
 -- | The function a @SPECIALIZE@ expression applies, if it applies one.
 --
@@ -236,7 +266,8 @@ specHead (L _ e) = case e of
 specialisedName :: Sig GhcPs -> Maybe RdrName
 specialisedName = \case
   SpecSig _ (L _ n) _ _ -> Just n
-  SpecSigE _ _ e _ -> unLoc <$> specHead (fst (specBody e))
+  SpecSigE _ _ e _
+    | (target, _, _) <- specBody e -> unLoc <$> specHead target
   _ -> Nothing
 
 -- | The formula a @MINIMAL@ pragma is written with.
@@ -268,10 +299,12 @@ completeSig ::
   Ctx ->
   -- | The constructors and pattern synonyms it lists.
   [LIdP GhcPs] ->
+  -- | Where its @::@ was written.
+  Maybe Span ->
   -- | The type constructor after its @::@, if written.
   Maybe (LocatedN RdrName) ->
   Doc
-completeSig ctx names ty =
+completeSig ctx names here ty =
   layoutAcross ctx names . pragma "COMPLETE" $ case ty of
     Nothing -> listed
     Just t ->
@@ -286,6 +319,7 @@ completeSig ctx names ty =
         ctx
         break
         (spansOf names)
+        here
         (spanOf t)
         "::"
         <> name ctx t
@@ -298,11 +332,19 @@ sccSig ctx n literal =
       <> foldMap (\l -> break <> writtenString (unLoc l)) literal
 
 -- | @type T :: k@.
-standaloneKindSig :: Ctx -> StandaloneKindSig GhcPs -> Doc
-standaloneKindSig ctx (StandaloneKindSig (typeToken, _) n sigTy) =
+standaloneKindSig ::
+  -- | The context.
+  Ctx ->
+  -- | The signature.
+  StandaloneKindSig GhcPs ->
+  Doc
+standaloneKindSig ctx (StandaloneKindSig (typeToken, tok) n sigTy) =
   keyword
     <> indent 1 (ptr keyword) (space <> name ctx n)
-    <> indent 1 (ptr keyword) (typeAscription ctx (spanOf n) sigTy)
+    <> indent
+      1
+      (ptr keyword)
+      (typeAscription ctx (spanOf n) (spanOf tok) sigTy)
   where
     keyword = refAt (spanOf typeToken) (txt "type")
 
@@ -355,10 +397,21 @@ ruleBinders ctx (RuleBndrs HsRuleBndrsAnn{..} tyvars binders) =
       Just _ -> forallBndrs ctx Invisible (ruleBinder ctx) binders
 
 -- | One variable a rule's @forall@ binds.
-ruleBinder :: Ctx -> RuleBndr GhcPs -> Doc
+ruleBinder ::
+  -- | The context.
+  Ctx ->
+  -- | The variable.
+  RuleBndr GhcPs ->
+  Doc
 ruleBinder ctx = \case
   RuleBndr _ n -> name ctx n
   RuleBndrSig ann n HsPS{..} ->
     parens
       (outerBracketSpans (atv_opens ann) (atv_closes ann))
-      (name ctx n >+> typeAscription ctx (spanOf n) (asSigType hsps_body))
+      ( name ctx n
+          >+> typeAscription
+            ctx
+            (spanOf n)
+            (spanOf (atv_dcolon ann))
+            (asSigType hsps_body)
+      )

@@ -18,6 +18,7 @@ module Tilia.Render.Name
     wrappedName,
     namespaceSpec,
     joinedByFunctionArrow,
+    arrowSpan,
     multiplicity,
     defHead,
     headArguments,
@@ -217,20 +218,36 @@ joinedByFunctionArrow ::
   -- | The multiplicity.
   HsMultAnnOf mult GhcPs ->
   Doc
-joinedByFunctionArrow ctx render separator before after = \case
-  HsLinearAnn _ | extensionOn ctx UnicodeSyntax -> joined "⊸"
-  HsUnannotated _ -> joined "->"
-  multAnn -> case ctxArrowStyle ctx of
-    TrailingArrows ->
-      space <> multiplicity render multAnn <> joined "->"
-    LeadingArrows ->
-      separator
-        <> lineLed before after
-        <> multiplicity render multAnn
-        <> space
-        <> leading (txt (reserved ctx "->"))
+joinedByFunctionArrow ctx render separator before after multAnn =
+  case multAnn of
+    HsLinearAnn _ | extensionOn ctx UnicodeSyntax -> joined "⊸"
+    HsUnannotated _ -> joined "->"
+    _ -> case ctxArrowStyle ctx of
+      TrailingArrows ->
+        space <> multiplicity render multAnn <> joined "->"
+      LeadingArrows ->
+        separator
+          <> lineLed before here after
+          <> multiplicity render multAnn
+          <> space
+          <> leading (txt (reserved ctx "->"))
   where
-    joined = joinedByArrow ctx separator before after
+    here = arrowSpan multAnn
+    joined = joinedByArrow ctx separator before here after
+
+-- | Where the @->@ of a function type or the @::@ of a field that a
+-- multiplicity annotation goes with was written.
+arrowSpan :: HsMultAnnOf mult GhcPs -> Maybe Span
+arrowSpan = \case
+  HsUnannotated a -> arrow a
+  HsLinearAnn (EpPct1 _ a) -> arrow a
+  HsLinearAnn (EpLolly t) -> spanOf t
+  HsExplicitMult (_, a) _ -> arrow a
+  where
+    arrow = \case
+      EpArrow t -> spanOf t
+      EpColon t -> spanOf t
+      EpPatBind -> Nothing
 
 -- | A multiplicity annotation on an arrow or a field.
 multiplicity ::

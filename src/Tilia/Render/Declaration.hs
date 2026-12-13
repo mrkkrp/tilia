@@ -500,10 +500,12 @@ foreignDecl ::
   ForeignDecl GhcPs ->
   Doc
 foreignDecl ctx = \case
-  fd@ForeignImport{fd_i_ext = (f, i, _), fd_fi} ->
-    keywords f "import" i (foreignImport ctx fd_fi) >+> foreignSig ctx fd
-  fd@ForeignExport{fd_e_ext = (f, e, _), fd_fe} ->
-    keywords f "export" e (foreignExport ctx fd_fe) >+> foreignSig ctx fd
+  fd@ForeignImport{fd_i_ext = (f, i, t), fd_fi} ->
+    keywords f "import" i (foreignImport ctx fd_fi)
+      >+> foreignSig ctx (spanOf t) fd
+  fd@ForeignExport{fd_e_ext = (f, e, t), fd_fe} ->
+    keywords f "export" e (foreignExport ctx fd_fe)
+      >+> foreignSig ctx (spanOf t) fd
   where
     keywords f word t rest =
       keywordAt (spanOf f) "foreign"
@@ -513,14 +515,21 @@ foreignDecl ctx = \case
           <> rest
 
 -- | The name and type that end a foreign declaration.
-foreignSig :: Ctx -> ForeignDecl GhcPs -> Doc
-foreignSig ctx fd =
+foreignSig ::
+  -- | The context.
+  Ctx ->
+  -- | Where the @::@ was written.
+  Maybe Span ->
+  -- | The declaration.
+  ForeignDecl GhcPs ->
+  Doc
+foreignSig ctx here fd =
   break
     <> layoutFrom
       ctx
       (spanOf (fd_name fd) <> spanOf (fd_sig_ty fd))
       ( name ctx (fd_name fd)
-          >+> typeAscription ctx (spanOf (fd_name fd)) (fd_sig_ty fd)
+          >+> typeAscription ctx (spanOf (fd_name fd)) here (fd_sig_ty fd)
       )
 
 -- | The head of a foreign import after its keywords.

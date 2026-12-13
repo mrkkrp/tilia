@@ -121,8 +121,9 @@ patBody ctx inParens closing here = \case
           <> keywordAt (spanOf plus) "+"
           <> space
           <> at ctx k (outputable . ol_val)
-  SigPat _ p HsPS{..} ->
-    recur p >+> typeAscription ctx (spanOf p) (asSigType hsps_body)
+  SigPat tok p HsPS{..} ->
+    recur p
+      >+> typeAscription ctx (spanOf p) (spanOf tok) (asSigType hsps_body)
   EmbTyPat tok (HsTP _ ty) ->
     keywordAt (spanOf tok) "type" <> space <> hsType ctx ty
   InvisPat (tok, _) (HsTP _ ty) ->

@@ -380,29 +380,40 @@ joinedByArrow ::
   Doc ->
   -- | What the arrow follows.
   Maybe Span ->
+  -- | Where the arrow was written.
+  Maybe Span ->
   -- | What it leads to.
   Maybe Span ->
   -- | The arrow, in the spelling 'reserved' takes.
   Text ->
   Doc
-joinedByArrow ctx separator before after arrow = case ctxArrowStyle ctx of
-  TrailingArrows -> trailing (txt (reserved ctx arrow)) <> separator
-  LeadingArrows ->
-    separator
-      <> lineLed before after
-      <> leading (txt (reserved ctx arrow))
+joinedByArrow ctx separator before here after arrow =
+  case ctxArrowStyle ctx of
+    TrailingArrows -> trailing (txt (reserved ctx arrow)) <> separator
+    LeadingArrows ->
+      separator
+        <> lineLed before here after
+        <> leading (txt (reserved ctx arrow))
 
--- | A region over the indentation of the line a part begins, where that
--- line is below the part before it, so that the comments written above it
--- come before what leads it.
+-- | A region up to a part from the start of its line, or from what leads
+-- the part where that is on the line, where the line is below the part
+-- before, so that the comments written above the line or before what
+-- leads the part come before what leads it.
 lineLed ::
   -- | The part before.
+  Maybe Span ->
+  -- | What leads the part.
   Maybe Span ->
   -- | The part.
   Maybe Span ->
   Doc
-lineLed before after = case (before, after) of
-  (Just b, Just a) | spanEndLine b < spanStartLine a -> indentation a
+lineLed before leader after = case (before, after) of
+  (Just b, Just a)
+    | spanEndLine b < spanStartLine a ->
+        emptyAnchor (mkSpan from (startPoint a))
+    where
+      from = maybe lineStart (max lineStart . startPoint) leader
+      lineStart = (spanStartLine a, 1)
   _ -> mempty
 
 -- | A region over the indentation of the line a span begins on.

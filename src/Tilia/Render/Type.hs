@@ -17,6 +17,7 @@ module Tilia.Render.Type
     leftContext,
     contextOf,
     contextParens,
+    contextArrow,
     tyVarBndr,
     Visibility (..),
     forallBndrs,
@@ -90,6 +91,7 @@ typeBody ctx documented here = \case
         ctx
         betweenArgs
         (spanOf qs)
+        (contextArrow qs)
         (spanOf t)
         "=>"
       <> case unLoc t of
@@ -160,11 +162,17 @@ typeBody ctx documented here = \case
       ctx
       (spanOf t)
       (parens (pairSpans brackets) (insideBrackets here (hsType ctx t)))
-  HsIParamTy _ n t ->
-    align (at ctx n outputable >+> typeAscription ctx (spanOf n) (asSigType t))
+  HsIParamTy tok n t ->
+    align
+      ( at ctx n outputable
+          >+> typeAscription ctx (spanOf n) (spanOf tok) (asSigType t)
+      )
   HsStarTy _ _ -> txt (reserved ctx "*")
-  HsKindSig _ t k ->
-    align (hsType ctx t >+> typeAscription ctx (spanOf t) (asSigType k))
+  HsKindSig tok t k ->
+    align
+      ( hsType ctx t
+          >+> typeAscription ctx (spanOf t) (spanOf tok) (asSigType k)
+      )
   HsSpliceTy _ splice -> knotSplice (ctxKnot ctx) ctx DollarSplice splice
   HsDocTy _ t str -> haddockInline ctx Pipe str <> hsType ctx t
   HsExplicitListTy (tok, open, close) promoted xs ->
@@ -384,14 +392,16 @@ context ctx l =
 leftContext ::
   -- | The context.
   Ctx ->
+  -- | Where the arrow was written.
+  Maybe Span ->
   -- | What the arrow leads to.
   Maybe Span ->
   -- | The constraints.
   LHsContext GhcPs ->
   Doc
-leftContext ctx after ctxt =
+leftContext ctx here after ctxt =
   context ctx ctxt
-    <> joinedByArrow ctx break (spanOf ctxt) after "=>"
+    <> joinedByArrow ctx break (spanOf ctxt) here after "=>"
 
 -- | A context over anything that can stand as a constraint.
 --
@@ -426,6 +436,10 @@ contextOf ctx here (o, c) bare render = \case
 contextParens :: GenLocated (EpAnn AnnContext) a -> (Maybe Span, Maybe Span)
 contextParens (L l _) = outerBracketSpans (ac_open (anns l)) (ac_close (anns l))
 
+-- | Where the @=>@ after a context was written.
+contextArrow :: GenLocated (EpAnn AnnContext) a -> Maybe Span
+contextArrow (L l _) = spanOf (ac_darrow (anns l))
+
 -- | The flags a type variable binder may carry.
 --
 -- Three kinds of binder exist with three different flag types, and each
@@ -451,7 +465,13 @@ instance TyVarBndrFlag (HsBndrVis GhcPs) where
     HsBndrInvisible tok -> keywordAt (spanOf tok) "@"
 
 -- | One type variable binder.
-tyVarBndr :: TyVarBndrFlag flag => Ctx -> HsTyVarBndr flag GhcPs -> Doc
+tyVarBndr ::
+  TyVarBndrFlag flag =>
+  -- | The context.
+  Ctx ->
+  -- | The binder.
+  HsTyVarBndr flag GhcPs ->
+  Doc
 tyVarBndr ctx HsTvb{..} = flagPrefix tvb_flag <> enclosed kinded
   where
     (binder, binderSpan) = case tvb_var of
@@ -460,7 +480,12 @@ tyVarBndr ctx HsTvb{..} = flagPrefix tvb_flag <> enclosed kinded
     kinded = case tvb_kind of
       HsBndrNoKind _ -> binder
       HsBndrKind _ k ->
-        binder >+> typeAscription ctx binderSpan (asSigType k)
+        binder
+          >+> typeAscription
+            ctx
+            binderSpan
+            (spanOf (atv_dcolon tvb_ext))
+            (asSigType k)
     hasKind = case tvb_kind of
       HsBndrNoKind _ -> False
       HsBndrKind _ _ -> True
@@ -534,12 +559,14 @@ quantifier ::
   Doc ->
   -- | Does it bind visibly?
   Visibility ->
+  -- | Where the @.@ or the @->@ that closes it was written.
+  Maybe Span ->
   -- | What it quantifies.
   Maybe Span ->
   -- | The variables it binds.
   [LHsTyVarBndr flag GhcPs] ->
   Doc
-quantifier ctx separator visibility after bndrs =
+quantifier ctx separator visibility here after bndrs =
   case (ctxArrowStyle ctx, visibility) of
     (TrailingArrows, _) ->
       forallBndrs ctx visibility (tyVarBndr ctx) bndrs <> separator
@@ -547,29 +574,18 @@ quantifier ctx separator visibility after bndrs =
       unclosed
         <> variant
           (forallClose ctx Invisible <> space)
-          (separator <> lineLed (spansOf bndrs) after <> leadingDot)
+          (separator <> lineLed (spansOf bndrs) here after <> leadingDot)
     (LeadingArrows, Visible) ->
       unclosed
         <> joinedByArrow
           ctx
           separator
           (spansOf bndrs)
+          here
           after
           "->"
   where
     unclosed = forallOver ctx (tyVarBndr ctx) bndrs mempty
-
--- | Where the arrow of a function type is written.
-arrowSpan :: HsMultAnnOf mult GhcPs -> Maybe Span
-arrowSpan = \case
-  HsUnannotated a -> arrow a
-  HsLinearAnn (EpPct1 _ a) -> arrow a
-  HsLinearAnn (EpLolly t) -> spanOf t
-  HsExplicitMult (_, a) _ -> arrow a
-  where
-    arrow = \case
-      EpArrow t -> spanOf t
-      _ -> Nothing
 
 -- | The @forall@ that opens a type, with the break between it and what it
 -- quantifies.
@@ -584,8 +600,10 @@ forallTelescope ::
   HsForAllTelescope GhcPs ->
   Doc
 forallTelescope ctx separator after = \case
-  HsForAllInvis _ bndrs -> quantifier ctx separator Invisible after bndrs
-  HsForAllVis _ bndrs -> quantifier ctx separator Visible after bndrs
+  HsForAllInvis ann bndrs ->
+    quantifier ctx separator Invisible (spanOf (snd (anns ann))) after bndrs
+  HsForAllVis ann bndrs ->
+    quantifier ctx separator Visible (spanOf (snd (anns ann))) after bndrs
 
 -- | The binders a signature or an equation quantifies over, where it names
 -- them, with the break between them and what they scope over.
@@ -602,7 +620,8 @@ outerBndrs ::
   Doc
 outerBndrs ctx separator after = \case
   HsOuterImplicit _ -> mempty
-  HsOuterExplicit _ bndrs -> quantifier ctx separator Invisible after bndrs
+  HsOuterExplicit ann bndrs ->
+    quantifier ctx separator Invisible (spanOf (snd (anns ann))) after bndrs
 
 -- | A type together with whatever it quantifies over.
 hsSigType :: Ctx -> LHsSigType GhcPs -> Doc
@@ -634,11 +653,13 @@ typeAscription ::
   Ctx ->
   -- | What the type is given to.
   Maybe Span ->
+  -- | Where the @::@ was written.
+  Maybe Span ->
   -- | The type.
   LHsSigType GhcPs ->
   Doc
-typeAscription ctx before sigType =
-  joinedByArrow ctx separator before (spanOf sigType) "::"
+typeAscription ctx before here sigType =
+  joinedByArrow ctx separator before here (spanOf sigType) "::"
     <> at ctx sigType (sigTypeWith ctx (signaturePart ctx (hsType ctx)))
   where
     separator = typeBreak (typeIsDocumented (unLoc (sig_body (unLoc sigType))))
@@ -731,7 +752,12 @@ fieldsDocumented ctx xs =
 
 -- | One field of a record, multiplicity included, without its
 -- documentation.
-recordField :: Ctx -> HsConDeclRecField GhcPs -> Doc
+recordField ::
+  -- | The context.
+  Ctx ->
+  -- | The field.
+  HsConDeclRecField GhcPs ->
+  Doc
 recordField ctx HsConDeclRecField{..} = case cdrf_names of
   [] -> error "Tilia: a record field names something"
   n : ns ->
@@ -746,6 +772,7 @@ recordField ctx HsConDeclRecField{..} = case cdrf_names of
             ctx
             break
             (spansOf cdrf_names)
+            (arrowSpan (cdf_multiplicity cdrf_spec))
             typeSpan
             "::"
           <> conDeclField ctx cdrf_spec

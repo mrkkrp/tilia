@@ -100,7 +100,9 @@ dataDecl
           foreignType
             <> break
             <> outerBinders
-            <> foldMap (leftContext ctx headSpan) dd_ctxt
+            <> foldMap
+              (\c -> leftContext ctx (contextArrow c) headSpan c)
+              dd_ctxt
             <> kinded
               ( typeHead
                   ctx
@@ -117,7 +119,13 @@ dataDecl
               (break <> keywordAt whereSpan "where")
 
       kinded h = case dd_kindSig of
-        Just k -> h >+> typeAscription ctx headSpan (asSigType k)
+        Just k ->
+          h
+            >+> typeAscription
+              ctx
+              headSpan
+              (spanOf (andd_dcolon dd_ext))
+              (asSigType k)
         Nothing -> h
 
       foreignType = case unLoc <$> dd_cType of
@@ -249,6 +257,7 @@ conDecl ctx ConDeclGADT{..} =
           ctx
           break
           (spansOf (NE.toList con_names))
+          (spanOf (acdg_dcolon con_g_ext))
           sigSpan
           "::"
           <> layoutFrom
@@ -259,7 +268,9 @@ conDecl ctx ConDeclGADT{..} =
     signature =
       outerBndrs ctx break afterOuter (unLoc con_outer_bndrs)
         <> foldMap (forallTelescope ctx break afterInner) con_inner_bndrs
-        <> foldMap (leftContext ctx argResSpan) con_mb_cxt
+        <> foldMap
+          (\c -> leftContext ctx (contextArrow c) argResSpan c)
+          con_mb_cxt
         <> layoutFrom
           ctx
           argResSpan
@@ -301,12 +312,13 @@ conDecl ctx ConDeclGADT{..} =
               xs
               (fmap (spanOf . cdf_type) (drop 1 xs) <> [spanOf con_res_ty])
           )
-      RecConGADT _ x ->
+      RecConGADT tok x ->
         recordFieldsAt ctx x
           <> joinedByArrow
             ctx
             break
             (spanOf x)
+            (spanOf tok)
             (spanOf con_res_ty)
             "->"
     argument x next =
@@ -386,10 +398,17 @@ conDecl ctx ConDeclH98{..} = case con_args of
                   ctx
                   break
                   Invisible
+                  (spanOf (acdh_dot con_ext))
                   (maybe (spanOf con_name) spanOf con_mb_cxt)
                   con_ex_tvs
               )
-              <> foldMap (leftContext ctx (spanOf con_name)) con_mb_cxt
+              <> foldMap
+                ( leftContext
+                    ctx
+                    (spanOf (acdh_darrow con_ext))
+                    (spanOf con_name)
+                )
+                con_mb_cxt
               <> variant laidOut (align laidOut)
       | otherwise = laidOut
       where
