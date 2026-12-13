@@ -212,6 +212,31 @@ faster because it does not need to work out fixities on its own.
 
 ## Comparison with other formatters
 
+Tilia has been extensively tested on thousands of Hackage packages and
+compared with other solutions. The [setup][tilia-vs-fourmolu] I use reguarly
+is:
+
+* 5,000 Hackage packages for which a build plan could be found
+* 79,052 modules in total
+* 628 MB of Haskell source code
+
+Which currently gives the following comparison for Tilia 0.3.0.0 vs Fourmolu
+0.21.1.0:
+
+| Metric                                      | Tilia   | Fourmolu |
+|---------------------------------------------|--------:|---------:|
+| Modules formatted                           | 99.37%  | 95.57%   |
+| Modules declined                            | 0.56%   | —        |
+| Modules that resulted in an error           | 0.06%   | 2.78%    |
+| Modules broken (AST check failed)           | 0.00%   | 1.31%    |
+| Modules non-idempotent                      | 0.01%   | 0.35%    |
+| Modules with comment defects                | 0.02%   | 0.41%    |
+
+*For more information, see this [blog post][second-blog-post].*
+
+[tilia-vs-fourmolu]: https://github.com/mrkkrp/tilia-vs-fourmolu
+[second-blog-post]: https://markkarpov.com/post/tilia-the-little-tree-that-grew
+
 ### Fourmolu
 
 * Fourmolu formats operator chains by consulting a hardcoded library of
