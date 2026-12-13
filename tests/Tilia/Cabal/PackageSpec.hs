@@ -10,10 +10,16 @@ import Data.List (isSuffixOf, sort)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
+import Data.String (fromString)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Data.Time.Clock (addUTCTime)
+import Distribution.CabalSpecVersion
+  ( CabalSpecVersion (CabalSpecV2_4),
+    cabalSpecLatest,
+    showCabalSpecVersion,
+  )
 import Distribution.PackageDescription
   ( GenericPackageDescription,
     mkFlagAssignment,
@@ -53,8 +59,11 @@ spec :: Spec
 spec = do
   describe "a .cabal file" $ do
     it "parses whatever version of the format it declares, up to the newest" $
-      for_ ["2.4", "3.0", "3.4", "3.8", "3.12", "3.14", "3.16", "3.18"] $ \v ->
-        let held = "cabal-version: " <> v <> "\nname: t\nversion: 0\nlibrary\n"
+      for_ [CabalSpecV2_4 .. cabalSpecLatest] $ \v ->
+        let held =
+              "cabal-version: "
+                <> fromString (showCabalSpecVersion v)
+                <> "\nname: t\nversion: 0\nlibrary\n"
          in parsePackageDescription "t.cabal" held `shouldSatisfy` isRight
 
     it "is said to be unreadable without being named again" $

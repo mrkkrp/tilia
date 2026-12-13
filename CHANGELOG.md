@@ -19,10 +19,13 @@
 * A `{- TILIA_OFF -}` below the pragmas of a module with neither a header
   nor imports is honoured, as it is below a header, rather than declined.
   [PR 632].
+* This version of Tilia builds with both `Cabal-syntax-3.16` and
+  `Cabal-syntax-3.18`. [PR 645].
 
 [PR 624]: https://github.com/mrkkrp/tilia/pull/624
 [PR 629]: https://github.com/mrkkrp/tilia/pull/629
 [PR 632]: https://github.com/mrkkrp/tilia/pull/632
+[PR 645]: https://github.com/mrkkrp/tilia/pull/645
 
 ## Tilia 0.2.0.1
 

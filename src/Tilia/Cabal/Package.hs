@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
@@ -17,6 +18,7 @@ module Tilia.Cabal.Package
     packageOf,
     ComponentSection (..),
     BranchSections (..),
+    ComponentTree,
     addedSources,
     conditionValues,
     sourceDirsOf,
@@ -85,7 +87,7 @@ import Distribution.PackageDescription
     unUnqualComponentName,
   )
 import Distribution.PackageDescription.Parsec (parseGenericPackageDescription)
-import Distribution.Parsec (PErrorWithSource (..), showPError, simpleParsec)
+import Distribution.Parsec (showPError, simpleParsec)
 import Distribution.System (buildArch, buildOS)
 import Distribution.Types.BuildInfo (usedExtensions)
 import Distribution.Types.CondTree (simplifyCondTree)
@@ -122,6 +124,12 @@ import Tilia.Pragma
   )
 import Tilia.Process (readProgramOutput)
 import Tilia.Utils (pathSegmentsUnder, readBytes, tshow, withFallback)
+
+#if MIN_VERSION_Cabal_syntax(3,18,0)
+import Distribution.Parsec (PErrorWithSource (..))
+#else
+import Distribution.Types.Dependency (Dependency)
+#endif
 
 ----------------------------------------------------------------------------
 -- Reading
@@ -197,7 +205,11 @@ parsePackageDescription cabalFile bytes =
       Left (PackageMalformed cabalFile (fmap said (NE.toList complaints)))
     Right description -> Right description
   where
+#if MIN_VERSION_Cabal_syntax(3,18,0)
     said = T.pack . showPError cabalFile . perror
+#else
+    said = T.pack . showPError cabalFile
+#endif
 
 ----------------------------------------------------------------------------
 -- Components
@@ -258,22 +270,29 @@ data BranchSections = BranchSections
     builtSection :: (ConfVar -> Either ConfVar Bool) -> ComponentSection
   }
 
+-- | A component with its conditional branches.
+#if MIN_VERSION_Cabal_syntax(3,18,0)
+type ComponentTree = CondTree ConfVar
+#else
+type ComponentTree = CondTree ConfVar [Dependency]
+#endif
+
 -- | Every branch of a library.
-libraryBranches :: CondTree ConfVar Library -> [BranchSections]
+libraryBranches :: ComponentTree Library -> [BranchSections]
 libraryBranches = branchesOf $ \l ->
   declaring (libBuildInfo l) (exposedModules l <> signatures l) []
 
 -- | Every branch of a foreign library.
-foreignLibBranches :: CondTree ConfVar ForeignLib -> [BranchSections]
+foreignLibBranches :: ComponentTree ForeignLib -> [BranchSections]
 foreignLibBranches = branchesOf $ \f -> declaring (foreignLibBuildInfo f) [] []
 
 -- | Every branch of an executable.
-executableBranches :: CondTree ConfVar Executable -> [BranchSections]
+executableBranches :: ComponentTree Executable -> [BranchSections]
 executableBranches = branchesOf $ \e ->
   declaring (buildInfo e) [] [entryPoint (modulePath e)]
 
 -- | Every branch of a test suite.
-suiteBranches :: CondTree ConfVar TestSuite -> [BranchSections]
+suiteBranches :: ComponentTree TestSuite -> [BranchSections]
 suiteBranches = branchesOf $ \s ->
   case testInterface s of
     TestSuiteExeV10 _ path -> declaring (testBuildInfo s) [] [entryPoint path]
@@ -281,7 +300,7 @@ suiteBranches = branchesOf $ \s ->
     _ -> declaring (testBuildInfo s) [] []
 
 -- | Every branch of a benchmark.
-benchmarkBranches :: CondTree ConfVar Benchmark -> [BranchSections]
+benchmarkBranches :: ComponentTree Benchmark -> [BranchSections]
 benchmarkBranches = branchesOf $ \b ->
   case benchmarkInterface b of
     BenchmarkExeV10 _ path ->
@@ -292,11 +311,15 @@ benchmarkBranches = branchesOf $ \b ->
 branchesOf ::
   Semigroup a =>
   (a -> ComponentSection) ->
-  CondTree ConfVar a ->
+  ComponentTree a ->
   [BranchSections]
 branchesOf f root = go mempty root
   where
+#if MIN_VERSION_Cabal_syntax(3,18,0)
     built valueOf = f (simplifyCondTree valueOf root)
+#else
+    built valueOf = f (snd (simplifyCondTree valueOf root))
+#endif
     go inherited node =
       let own = f (condTreeData node)
        in BranchSections inherited own built

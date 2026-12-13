@@ -75,6 +75,7 @@ import Tilia.Cabal.Index
 import Tilia.Cabal.Package
   ( BranchSections (..),
     ComponentSection (..),
+    ComponentTree,
     conditionValues,
     packageComponents,
     packageOf,
@@ -396,10 +397,11 @@ dependsIn ::
   -- | The value a build gives each variable a condition asks about.
   (ConfVar -> Either ConfVar Bool) ->
   -- | The library.
-  CondTree ConfVar Library ->
+  ComponentTree Library ->
   [Dependency]
-dependsIn valueOf (CondNode library branches) =
-  targetBuildDepends (libBuildInfo library) <> concatMap taken branches
+dependsIn valueOf node =
+  targetBuildDepends (libBuildInfo (condTreeData node))
+    <> concatMap taken (condTreeComponents node)
   where
     taken (CondBranch condition yes no) =
       case fst (simplifyCondition condition valueOf) of
