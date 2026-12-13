@@ -58,7 +58,8 @@ data DocStyle
     Chunk String
   deriving (Eq, Show)
 
--- | Print a Haddock, leaving the caller to end its line.
+-- | Print a Haddock, as a comment ending its line where its form does not
+-- delimit itself.
 haddock ::
   -- | The context.
   Ctx ->
@@ -67,7 +68,11 @@ haddock ::
   -- | The Haddock.
   LHsDoc GhcPs ->
   Doc
-haddock ctx style = fst . docBody ctx style
+haddock ctx style doc
+  | isSelfClosing = body
+  | otherwise = maybe id commentEndingTheLine (spanOf doc) body
+  where
+    (body, isSelfClosing) = docBody ctx style doc
 
 -- | A Haddock inside a construct that may legitimately stay on one line.
 --

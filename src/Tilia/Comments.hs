@@ -612,4 +612,6 @@ isDivider t = "---" `T.isPrefixOf` t && T.all (== '-') t
 -- divider or a Haddock, which a Haddock under it is kept apart from?
 plainLineComment :: Text -> Bool
 plainLineComment t =
-  "--" `T.isPrefixOf` t && not (isDivider t) && not (opensHaddock t)
+  "--" `T.isPrefixOf` t
+    && not (isDivider t)
+    && not (maybe False triggered (T.stripPrefix "-- " t))
