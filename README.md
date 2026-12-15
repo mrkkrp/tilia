@@ -213,8 +213,7 @@ faster because it does not need to work out fixities on its own.
 ## Comparison with other formatters
 
 Tilia has been extensively tested on thousands of Hackage packages and
-compared with other solutions. The [setup][tilia-vs-fourmolu] I use reguarly
-is:
+compared with other solutions. The [setup][hackage-scan] I use reguarly is:
 
 * 5,000 Hackage packages for which a build plan could be found
 * 79,052 modules in total
@@ -234,7 +233,7 @@ Which currently gives the following comparison for Tilia 0.3.0.0 vs Fourmolu
 
 *For more information, see this [blog post][second-blog-post].*
 
-[tilia-vs-fourmolu]: https://github.com/mrkkrp/tilia-vs-fourmolu
+[hackage-scan]: ./hackage-scan
 [second-blog-post]: https://markkarpov.com/post/tilia-the-little-tree-that-grew
 
 ### Fourmolu
