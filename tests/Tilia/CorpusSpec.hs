@@ -43,7 +43,7 @@ import Tilia.Format.Error
   )
 import Tilia.Parser (ParseError (..))
 import Tilia.Pragma (Defaults, effectiveExtensions)
-import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
+import Tilia.Settings (Settings (..), alternativeSettings, defaultSettings)
 import Tilia.Span (spanStartColumn, spanStartLine)
 import Tilia.Span.Ghc (spanOf)
 import Tilia.Terminal.Palette
@@ -54,7 +54,8 @@ import Tilia.Terminal.Palette
     paint,
   )
 import Tilia.TestUtils
-  ( settingsToTest,
+  ( otherSettingsToTest,
+    settingsLabel,
     switchedOn,
     withEnvironment,
   )
@@ -62,8 +63,7 @@ import Tilia.Utils (readUtf8File', tshow, writeUtf8File)
 
 spec :: Spec
 spec = do
-  testedSettings <-
-    runIO (filter ((/= defaultSettings) . snd) <$> settingsToTest)
+  others <- runIO otherSettingsToTest
   describe "obtaining Hackage releases" $
     it "takes in only the releases listed, whatever else is in the cache" $
       withSystemTempDirectory "tilia-corpus" $ \cache -> do
@@ -76,19 +76,19 @@ spec = do
           withEnvironment [("TILIA_CORPUS_DIR", cache)] . obtain $
             hackagePackages{corpusSource = HackageReleases ["listed-1.0"]}
         fmap (fmap exampleName) obtained `shouldBe` Right ["listed-1.0/M.hs"]
-  corpusSpec testedSettings vendoredExamples
-  corpusSpec testedSettings ghcTestSuite
-  corpusSpec testedSettings hackagePackages
+  corpusSpec others vendoredExamples
+  corpusSpec others ghcTestSuite
+  corpusSpec others hackagePackages
 
 -- | Every example of one corpus.
 corpusSpec ::
-  -- | The settings other than the defaults to check it with, each with its
-  -- name.
-  [(String, Settings)] ->
+  -- | The settings to check it with besides 'defaultSettings' and
+  -- 'alternativeSettings'.
+  [Settings] ->
   -- | The corpus.
   Corpus ->
   Spec
-corpusSpec testedSettings corpus =
+corpusSpec others corpus =
   describe (corpusName corpus) $
     runIO (obtain corpus) >>= \case
       Left problem ->
@@ -106,28 +106,26 @@ corpusSpec testedSettings corpus =
           Listed lists ->
             againstLists
               lists
-              ( check coloration dumpExample defaults testedSettings
+              ( check
+                  coloration
+                  dumpExample
+                  defaultSettings
+                  (alternativeSettings : others)
                   <=< answered
               )
               examples
-          -- Plain, so that what a record says does not depend on whether the
-          -- run that wrote it printed to a terminal.
           Recorded path -> do
             let report = replaceExtension path ".report"
-            describe (fst defaults) $
+            describe (settingsLabel defaultSettings) $
               againstRecord
                 (path, report)
-                (check Plain dumpExample defaults unrecorded)
+                (check Plain dumpExample defaultSettings others)
                 examples
-            describe (fst alternative) $
+            describe (settingsLabel alternativeSettings) $
               againstRecord
                 (path <> "'", report <> "'")
-                (check Plain dumpExample alternative [])
+                (check Plain dumpExample alternativeSettings [])
                 examples
-  where
-    defaults = ("the default settings", defaultSettings)
-    alternative = ("the alternative settings", alternativeSettings)
-    unrecorded = filter ((/= alternativeSettings) . snd) testedSettings
 
 -- | A corpus small enough to name its exceptions in "Tilia.Corpus".
 againstLists ::
@@ -382,16 +380,16 @@ verdict False declinedWith result@(Result outcome why _ _) = case outcome of
 check ::
   -- | How to color the diffs it reports.
   Coloration ->
-  -- | What to do with the output, given the name of the settings.
+  -- | What to do with the output, given the settings.
   Dump ->
-  -- | The settings to check it with first, with their name.
-  (String, Settings) ->
-  -- | The other settings to check it with, each with its name.
-  [(String, Settings)] ->
+  -- | The settings to check it with first.
+  Settings ->
+  -- | The other settings to check it with.
+  [Settings] ->
   -- | The example.
   Example ->
   IO Result
-check coloration dumpExample (primaryName, primary) others example = do
+check coloration dumpExample primary others example = do
   source <- readUtf8 (exampleInput example)
   expected <- join <$> traverse readAnswer (exampleReference example)
   expectedAlternatively <-
@@ -420,9 +418,9 @@ check coloration dumpExample (primaryName, primary) others example = do
                 (pure . Left)
                 (format (Don't #check) primary)
                 printed
-          alternatively result (name, settings)
+          alternatively result settings
             | resultOutcome result `elem` [Formatted, PartlyChecked] =
-                format (Do #check) settings text >>= dumpExample name example <&> \case
+                format (Do #check) settings text >>= dumpExample settings example <&> \case
                   Right formatted
                     | Just reference <- referenceFor settings,
                       reference /= formatted ->
@@ -441,10 +439,11 @@ check coloration dumpExample (primaryName, primary) others example = do
               broken why =
                 result
                   { resultOutcome = Broken,
-                    resultWhy = "with " <> T.pack name <> ": " <> why
+                    resultWhy =
+                      "with " <> T.pack (settingsLabel settings) <> ": " <> why
                   }
       checked <-
-        format (Do #check) primary text >>= dumpExample primaryName example
+        format (Do #check) primary text >>= dumpExample primary example
       passes <- case checked of
         Left NotEquivalent{} -> Just <$> unchecked
         Left NotIdempotent{} -> Just <$> unchecked
@@ -490,18 +489,23 @@ answering kept there result = case kept of
   where
     broken why = result{resultOutcome = Broken, resultWhy = why}
 
--- | What to do with the output, given the name of the settings.
+-- | What to do with the output, given the settings.
 type Dump =
-  String -> Example -> Either FormatError Text -> IO (Either FormatError Text)
+  Settings -> Example -> Either FormatError Text -> IO (Either FormatError Text)
 
 -- | Write what each example of a corpus comes out as, or why it does not,
--- into the directory @TILIA_CORPUS_DUMP@ names, by the settings, the
--- corpus and the example, and the example itself under @input@.
+-- into the directory @TILIA_CORPUS_DUMP@ names, by the name of the
+-- settings, the corpus and the example, and the example itself under
+-- @input@.
 dumpExampleForCorpus :: String -> IO Dump
 dumpExampleForCorpus corpus =
   lookupEnv "TILIA_CORPUS_DUMP" <&> \case
     Just dir@(_ : _) -> \settings example result -> do
-      let path = dir </> settings </> corpus </> exampleName example
+      let path =
+            dir
+              </> T.unpack (settingsName settings)
+              </> corpus
+              </> exampleName example
           input = dir </> "input" </> corpus </> exampleName example
       for_ [path, input] (createDirectoryIfMissing True . takeDirectory)
       copyFile (exampleInput example) input

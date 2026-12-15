@@ -32,7 +32,13 @@ import Tilia.Utils (byteOrderMark, readBytes, tshow)
 
 -- | What a project can set.
 data Settings = Settings
-  { -- | The column limit for line wrapping.
+  { -- | The settings' name. This is used for presentation purposes in the
+    -- test suite. Conceptually, the name is tied to provenance. The default
+    -- settings are only those that are defined as such, not any settings
+    -- that come from elsewhere and merely happen to match the default
+    -- settings in values.
+    settingsName :: !Text,
+    -- | The column limit for line wrapping.
     settingsColumnLimit :: !Int,
     -- | The indentation step.
     settingsIndentation :: !Indentation,
@@ -78,7 +84,8 @@ data ArrowStyle
 defaultSettings :: Settings
 defaultSettings =
   Settings
-    { settingsColumnLimit = 80,
+    { settingsName = "default",
+      settingsColumnLimit = 80,
       settingsIndentation = TwoColumns,
       settingsCommaStyle = TrailingCommas,
       settingsArrowStyle = TrailingArrows
@@ -89,7 +96,8 @@ defaultSettings =
 alternativeSettings :: Settings
 alternativeSettings =
   defaultSettings
-    { settingsIndentation = FourColumns,
+    { settingsName = "alternative",
+      settingsIndentation = FourColumns,
       settingsCommaStyle = LeadingCommas,
       settingsArrowStyle = LeadingArrows
     }
@@ -130,8 +138,9 @@ readSettings root = do
 -- where a value is @true@, @false@ or a whole number.
 parseSettings :: Text -> Either SettingsProblem Settings
 parseSettings written =
-  fst <$> foldM line (defaultSettings, Map.empty) (zip [1 ..] (T.lines written))
+  fst <$> foldM line (blank, Map.empty) (zip [1 ..] (T.lines written))
   where
+    blank = defaultSettings{settingsName = "read"}
     line known (n, l) = entry (n, l) >>= maybe (Right known) (set known)
     entry (n, l) = case T.strip (T.takeWhile (/= '#') l) of
       "" -> Right Nothing
