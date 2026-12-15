@@ -444,7 +444,7 @@ tr.hunk .chip { margin-left: 8px; }
 <script>
 (() => {
   const DATA = JSON.parse(document.getElementById('data').textContent);
-  const KEY = 'compare-corpus:' + DATA.base.rev + ':' + DATA.head.rev + ':';
+  const KEY = 'corpus-diff-viewer:' + DATA.title + ':' + DATA.base.rev + ':' + DATA.head.rev + ':';
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
@@ -713,7 +713,8 @@ tr.hunk .chip { margin-left: 8px; }
   barHeight();
 
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-  $('eyebrow').textContent = 'Corpus comparison · ' + DATA.corpus;
+  document.title = DATA.title;
+  $('eyebrow').textContent = DATA.title;
   $('heading').textContent = DATA.base.name + ' against ' + DATA.head.name;
   $('legend-base').textContent = '− ' + DATA.base.name;
   $('legend-head').textContent = '+ ' + DATA.head.name;
@@ -722,7 +723,7 @@ tr.hunk .chip { margin-left: 8px; }
     `<code>${esc(DATA.head.name)}</code> at <code>${esc(DATA.head.rev)}</code>. ` +
     'Lines marked − are the first’s output and lines marked + the second’s. An example marked as changing text differs in more than line breaks and spaces; in every other example the change is to layout alone. Input shows the lines of the input each change comes from.';
   $('seg').innerHTML = DATA.settings.map((x, i) =>
-    `<button type="button" role="radio" data-i="${i}" aria-checked="${i === state.setting}">${esc(cap(x.name))}<small>${fmt(x.files.length)} changed</small></button>`).join('');
+    `<button type="button" role="radio" data-i="${i}" aria-checked="${i === state.setting}">${esc(cap(x.name))} settings<small>${fmt(x.files.length)} changed</small></button>`).join('');
   $('seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
   render();
 })();

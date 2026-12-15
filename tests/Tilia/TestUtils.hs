@@ -23,7 +23,8 @@ module Tilia.TestUtils
     recording,
 
     -- * Settings
-    settingsToTest,
+    otherSettingsToTest,
+    settingsLabel,
     withEachSettings,
     indentedBy,
 
@@ -115,7 +116,7 @@ import Tilia.Settings
   )
 import Tilia.Source (Source (..))
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit)
-import Tilia.Utils (withFallback, writeUtf8File)
+import Tilia.Utils (tshow, withFallback, writeUtf8File)
 
 ----------------------------------------------------------------------------
 -- The environment
@@ -291,36 +292,45 @@ recording = do
 orthogonalityMode :: IO Bool
 orthogonalityMode = switchedOn "TILIA_ORTHOGONALITY"
 
--- | The settings the suite formats with, each with its name:
--- 'defaultSettings' and 'alternativeSettings', or every combination of the
--- settings but the column limit in the 'orthogonalityMode'.
-settingsToTest :: IO [(String, Settings)]
-settingsToTest = do
+-- | The settings the suite formats with besides 'defaultSettings' and
+-- 'alternativeSettings': in the 'orthogonalityMode' every other combination
+-- of the settings but the column limit, named after its choices, and none
+-- otherwise.
+otherSettingsToTest :: IO [Settings]
+otherSettingsToTest = do
   orthogonality <- orthogonalityMode
-  pure $
-    if orthogonality
-      then
-        [ ( show indentation <> ", " <> show commas <> ", " <> show arrows,
-            defaultSettings
-              { settingsIndentation = indentation,
-                settingsCommaStyle = commas,
-                settingsArrowStyle = arrows
-              }
-          )
-        | indentation <- [minBound .. maxBound],
-          commas <- [minBound .. maxBound],
-          arrows <- [minBound .. maxBound]
-        ]
-      else
-        [ ("the default settings", defaultSettings),
-          ("the alternative settings", alternativeSettings)
-        ]
+  pure $ if orthogonality then others else []
+  where
+    named = [defaultSettings, alternativeSettings]
+    others =
+      [ settings
+      | indentation <- [minBound .. maxBound],
+        commas <- [minBound .. maxBound],
+        arrows <- [minBound .. maxBound],
+        let choices = [tshow indentation, tshow commas, tshow arrows]
+            settings =
+              defaultSettings
+                { settingsName = T.intercalate "," choices,
+                  settingsIndentation = indentation,
+                  settingsCommaStyle = commas,
+                  settingsArrowStyle = arrows
+                },
+        settings
+          `notElem` fmap (\s -> s{settingsName = settingsName settings}) named
+      ]
 
--- | Run specs once with each of the 'settingsToTest'.
+-- | What the suite calls some settings.
+settingsLabel :: Settings -> String
+settingsLabel settings =
+  "the " <> T.unpack (settingsName settings) <> " settings"
+
+-- | Run specs once with 'defaultSettings', 'alternativeSettings' and each
+-- of the 'otherSettingsToTest'.
 withEachSettings :: (Settings -> Spec) -> Spec
 withEachSettings specs = do
-  tested <- runIO settingsToTest
-  for_ tested $ \(name, settings) -> describe ("with " <> name) (specs settings)
+  others <- runIO otherSettingsToTest
+  for_ (defaultSettings : alternativeSettings : others) $ \settings ->
+    describe ("with " <> settingsLabel settings) (specs settings)
 
 -- | The indentation so many steps make under some settings.
 indentedBy ::

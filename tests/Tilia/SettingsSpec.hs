@@ -15,11 +15,11 @@ spec :: Spec
 spec = do
   describe "a settings file" $ do
     it "that is empty sets nothing" $
-      parseSettings "" `shouldBe` Right defaultSettings
+      parseSettings "" `shouldBe` Right nothingSet
 
     it "that holds only comments and empty lines sets nothing" $
       parseSettings "# Nothing here.\n\n   # Nor here.\n"
-        `shouldBe` Right defaultSettings
+        `shouldBe` Right nothingSet
 
     it "sets the column limit" $
       "column-limit = 100\n" `limitsAt` 100
@@ -37,28 +37,28 @@ spec = do
     it "reads lines that end in Windows line endings" $
       parseSettings "column-limit = 100\r\nindentation = 4\r\n"
         `shouldBe` Right
-          defaultSettings
+          nothingSet
             { settingsColumnLimit = 100,
               settingsIndentation = FourColumns
             }
 
     it "sets the indentation" $ do
       parseSettings "indentation = 4\n"
-        `shouldBe` Right defaultSettings{settingsIndentation = FourColumns}
+        `shouldBe` Right nothingSet{settingsIndentation = FourColumns}
       parseSettings "indentation = 2\n"
-        `shouldBe` Right defaultSettings{settingsIndentation = TwoColumns}
+        `shouldBe` Right nothingSet{settingsIndentation = TwoColumns}
 
     it "sets leading commas" $ do
       parseSettings "leading-commas = true\n"
-        `shouldBe` Right defaultSettings{settingsCommaStyle = LeadingCommas}
+        `shouldBe` Right nothingSet{settingsCommaStyle = LeadingCommas}
       parseSettings "leading-commas = false\n"
-        `shouldBe` Right defaultSettings{settingsCommaStyle = TrailingCommas}
+        `shouldBe` Right nothingSet{settingsCommaStyle = TrailingCommas}
 
     it "sets leading arrows" $ do
       parseSettings "leading-arrows = true\n"
-        `shouldBe` Right defaultSettings{settingsArrowStyle = LeadingArrows}
+        `shouldBe` Right nothingSet{settingsArrowStyle = LeadingArrows}
       parseSettings "leading-arrows = false\n"
-        `shouldBe` Right defaultSettings{settingsArrowStyle = TrailingArrows}
+        `shouldBe` Right nothingSet{settingsArrowStyle = TrailingArrows}
 
     it "sets several settings" $
       parseSettings
@@ -66,7 +66,8 @@ spec = do
         \leading-arrows = true\n"
         `shouldBe` Right
           Settings
-            { settingsColumnLimit = 100,
+            { settingsName = "read",
+              settingsColumnLimit = 100,
               settingsIndentation = FourColumns,
               settingsCommaStyle = LeadingCommas,
               settingsArrowStyle = LeadingArrows
@@ -130,17 +131,18 @@ spec = do
   describe "reading a project's settings" $ do
     it "gives the defaults where the project has no settings file" $
       withFiles [] $ \root ->
-        readSettings root `shouldReturn` Right defaultSettings
+        readSettings root
+          `shouldReturn` Right defaultSettings
 
     it "reads the project's settings file" $
       withFiles [(settingsFile, "column-limit = 100\n")] $ \root ->
         readSettings root
-          `shouldReturn` Right defaultSettings{settingsColumnLimit = 100}
+          `shouldReturn` Right nothingSet{settingsColumnLimit = 100}
 
     it "reads a settings file past a byte order mark" $
       withFiles [(settingsFile, "\xFEFF\&column-limit = 100\n")] $ \root ->
         readSettings root
-          `shouldReturn` Right defaultSettings{settingsColumnLimit = 100}
+          `shouldReturn` Right nothingSet{settingsColumnLimit = 100}
 
     it "says why it cannot read a settings file without naming it" $
       withFiles [(settingsFile, "column-limit = 100\n")] $ \root -> do
@@ -157,7 +159,7 @@ limitsAt ::
   Expectation
 limitsAt written limit =
   parseSettings written
-    `shouldBe` Right defaultSettings{settingsColumnLimit = limit}
+    `shouldBe` Right nothingSet{settingsColumnLimit = limit}
 
 -- | Check that a settings file is refused at a line, for a reason.
 fails ::
@@ -168,3 +170,7 @@ fails ::
   Expectation
 fails written (n, why) =
   parseSettings written `shouldBe` Left (SettingsMalformed n why)
+
+-- | What a settings file that sets nothing comes to.
+nothingSet :: Settings
+nothingSet = defaultSettings{settingsName = "read"}
