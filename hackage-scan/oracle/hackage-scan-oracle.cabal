@@ -1,0 +1,40 @@
+cabal-version: 2.4
+name: hackage-scan-oracle
+version: 0
+synopsis: The checks a Hackage scan judges formatted modules by
+build-type: Simple
+
+executable oracle
+  main-is: Main.hs
+  hs-source-dirs: src
+  other-modules:
+    Oracle.Cabal
+    Oracle.Comments
+    Oracle.Cpp
+    Oracle.Flags
+    Oracle.Program
+
+  default-language: GHC2021
+  default-extensions:
+    LambdaCase
+    OverloadedStrings
+
+  build-depends:
+    Cabal-syntax,
+    aeson,
+    base >=4.20 && <5,
+    bytestring,
+    containers,
+    directory,
+    filepath,
+    ghc-lib-parser >=9.14 && <9.15,
+    process,
+    syb,
+    text,
+    tilia,
+
+  ghc-options:
+    -O1
+    -Wall
+    -threaded
+    -rtsopts

@@ -61,6 +61,9 @@ can be given as the first argument. `--corpus` can be passed to select a
 corpus: the options are `hackage` (the default), `tilia`,
 `ghc-9.14.2-testsuite`, or `all`.
 
+Testing at a larger scale is also possible. See `hackage-scan/` for a way to
+run Tilia on 5,000 packages from Hackage and inspect the results.
+
 Finally, Tilia formats itself, so make sure to run this command before you
 open a PR:
 

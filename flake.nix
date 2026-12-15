@@ -199,6 +199,17 @@
             nixpkgs-fmt ./*.nix
           '';
         };
+
+        # What a Hackage scan runs the formatters with: the base compiler
+        # with nothing but its own packages, and Cabal.
+        scanEnvironment = pkgs.buildEnv {
+          name = "tilia-scan-environment";
+          paths = [
+            pkgs.haskell-nix.compiler.${baseCompiler}
+            pkgs.cabal-install
+          ];
+          pathsToLink = [ "/bin" ];
+        };
       in
       {
         packages = {
@@ -206,6 +217,7 @@
           lint = pkgs.linkFarm "tilia-lint" tidy;
           self-format = selfFormat;
           release = releaseBinary;
+          scan-environment = scanEnvironment;
         };
 
         checks = { inherit weeder; self-format = selfFormat; } // tidy;
