@@ -13,3 +13,6 @@ ledgerType = [t|Map String Order|]
 
 codePattern :: Q Pat
 codePattern = [p|(code, _)|]
+
+revisedType :: Name
+revisedType = ''Order'

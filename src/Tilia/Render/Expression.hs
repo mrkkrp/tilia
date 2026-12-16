@@ -17,8 +17,6 @@ where
 import Control.Applicative ((<|>))
 import Data.Char (isSpace)
 import Data.Choice (Choice, fromBool, isTrue, pattern Is, pattern Isn't)
-import Data.Data (Data)
-import Data.Generics.Schemes (listify)
 import Data.List (unsnoc)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
@@ -29,7 +27,6 @@ import Data.Text qualified as T
 import GHC.Data.FastString (unpackFS)
 import GHC.Hs hiding (Fixity, UnicodeSyntax)
 import GHC.LanguageExtensions.Type (Extension (..))
-import GHC.Parser.CharClass (is_symbol)
 import GHC.Types.Basic (Boxity (..), funPrec)
 import GHC.Types.Fixity (LexicalFixity (..))
 import GHC.Types.Name.Occurrence (occNameString)
@@ -45,7 +42,6 @@ import GHC.Types.SrcLoc
 import Language.Haskell.Syntax.Basic (field_label)
 import Prelude hiding (break)
 
-import Tilia.Doc (beginsWith)
 import Tilia.Doc.Combinators
 import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..))
 import Tilia.Render.Block
@@ -98,10 +94,7 @@ exprBody ctx site here = \case
   NegApp minus e _ ->
     keywordAt (spanOf minus) "-"
       >+> includeWhen (isLiteral e) (negativeLiteralGap ctx)
-        <> includeWhen (beginsWith is_symbol operand) space
-        <> operand
-    where
-      operand = hsExprIn ctx (rightmost site) e
+        <> hsExprIn ctx (rightmost site) e
   HsPar tokens e ->
     layoutFrom ctx (spanOf e) $
       bracketWith
@@ -109,7 +102,7 @@ exprBody ctx site here = \case
         (pairSpans tokens)
         "("
         ")"
-        (insideBrackets here (hashesApart ctx (hsExpr ctx e)))
+        (insideBrackets here (hsExpr ctx e))
   SectionL _ x op ->
     hsExprIn ctx plainSite{siteFollowed = followed} x >+> break <> hsExpr ctx op
     where
@@ -240,7 +233,7 @@ exprBody ctx site here = \case
       (spanOf (aas_open ann), spanOf (aas_close ann))
       range
   HsTypedBracket (bracketAnn, close) e ->
-    quoted here (open, spanOf close) opener "||]" e (hsExpr ctx e)
+    quoted here (open, spanOf close) opener "||]" (hsExpr ctx e)
     where
       (open, opener) = case bracketAnn of
         BracketNoE t -> (spanOf t, "[||")
@@ -388,13 +381,12 @@ tuple ::
   [HsTupArg GhcPs] ->
   Doc
 tuple ctx here closing brackets boxity args
-  | any isMissing args = flat (brackets' (sepBy comma (fmap arg args)))
+  | any isMissing args = flat (brackets' (sepBy sectionComma (fmap arg args)))
   | otherwise = brackets' (commaSep (ctxCommaStyle ctx) (fmap arg args))
   where
     brackets' =
       boxityBrackets (ctxCommaStyle ctx) boxity closing brackets
         . insideBrackets here
-        . hashesApart ctx
     isMissing = \case
       Missing _ -> True
       _ -> False
@@ -870,7 +862,7 @@ comprehension ctx site here (o, c) es = align (variant onOneLine acrossLines)
     onOneLine = opening <> body <> closing
     acrossLines = opening <> space <> keepInside (body <> newline <> closing)
     opening = openingAt o "["
-    closing = closingAt c "]"
+    closing = closingAtHugging c "]"
     keepInside = if siteInBlock site then align else id
     body = insideBrackets here (at ctx es sections)
     sections xs = case unsnoc xs of
@@ -1170,7 +1162,7 @@ cmdBody ctx site here = \case
         (pairSpans tokens)
         "("
         ")"
-        (insideBrackets here (hashesApart ctx (hsCmd ctx plainSite c)))
+        (insideBrackets here (hsCmd ctx plainSite c))
   HsCmdCase anns e mg -> caseOf ctx site (CmdBody ctx) anns e mg
   HsCmdIf anns _ c t e ->
     ifThenElse ctx (CmdBody ctx (bodySite site)) anns c t e
@@ -1417,9 +1409,7 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
         PatternBindStyle -> sepBy break rendered
         CaseStyle -> sepBy break rendered
         LambdaStyle ->
-          txt "\\"
-            <> includeWhen (beginsWith is_symbol patterns) space
-            <> patterns
+          txt "\\" <> patterns
         LambdaCaseStyle
           | null tailPats -> hsPat ctx headPat
           | otherwise ->
@@ -1688,19 +1678,19 @@ untypedSplice ::
 untypedSplice ctx deco = \case
   HsUntypedSpliceExpr tok e -> spliceTH ctx (Isn't #typed) (spanOf tok) e deco
   HsQuasiQuote _ quoter str ->
-    txt "["
-      <> name ctx quoter
-      <> txt "|"
-      <> verbatim (above <> indentation)
-      <> located lastLine (txt rest <> txt "|]")
+    txt "[" <> name ctx quoter <> inside
     where
-      (above, final) = T.breakOnEnd "\n" (T.pack (unpackFS (unLoc str)))
+      written = T.pack (unpackFS (unLoc str))
+      (above, final) = T.breakOnEnd "\n" written
       (indentation, rest) = T.span isSpace final
-      lastLine
-        | T.null above = Nothing
+      inside
+        | T.null above = txt ("|" <> written <> "|]")
         | otherwise =
-            (\s -> mkSpan (spanEndLine s, contentColumn final) (endPoint s))
-              <$> spanOf str
+            verbatim ("|" <> above <> indentation)
+              <> located lastLine (txt (rest <> "|]"))
+      lastLine =
+        (\s -> mkSpan (spanEndLine s, contentColumn final) (endPoint s))
+          <$> spanOf str
 
 -- | A Template Haskell splice, typed or not.
 spliceTH ::
@@ -1728,33 +1718,29 @@ quotation ctx here = \case
   ExpBr (bracketAnn, close) e
     | BracketNoE{} <- bracketAnn,
       extensionOn ctx UnicodeSyntax ->
-        quoted here brackets "⟦" "⟧" e (hsExpr ctx e)
-    | otherwise -> quotedAs brackets flavour e (hsExpr ctx e)
+        quoted here brackets "⟦" "⟧" (hsExpr ctx e)
+    | otherwise -> quotedAs brackets flavour (hsExpr ctx e)
     where
       brackets = (open, spanOf close)
       (open, flavour) = case bracketAnn of
         BracketNoE t -> (spanOf t, "")
         BracketHasE t -> (spanOf t, "e")
-  PatBr brackets p -> quotedAs (pairSpans brackets) "p" p (hsPat ctx p)
+  PatBr brackets p -> quotedAs (pairSpans brackets) "p" (hsPat ctx p)
   DecBrL (open, close, _) decls ->
     quotedAs
       (pairSpans (open, close))
       "d"
-      decls
       (knotDecls (ctxKnot ctx) ctx Free decls)
   DecBrG _ _ -> error "Tilia: DecBrG is produced by the renamer"
-  TypBr brackets ty -> quotedAs (pairSpans brackets) "t" ty (hsType ctx ty)
+  TypBr brackets ty -> quotedAs (pairSpans brackets) "t" (hsType ctx ty)
   VarBr _ isSingle n -> txt (if isSingle then "'" else "''") <> name ctx n
   where
-    quotedAs ::
-      Data a => (Maybe Span, Maybe Span) -> Text -> a -> Doc -> Doc
+    quotedAs :: (Maybe Span, Maybe Span) -> Text -> Doc -> Doc
     quotedAs brackets flavour =
       quoted here brackets ("[" <> flavour <> "|") "|]"
 
--- | The body of a quotation between its brackets, indented where it breaks,
--- and spaced from them where it may end with a symbol character.
+-- | The body of a quotation between its brackets, indented where it breaks.
 quoted ::
-  Data a =>
   -- | Where the quotation is written.
   Maybe Span ->
   -- | Where its brackets were written.
@@ -1763,29 +1749,15 @@ quoted ::
   Text ->
   -- | The closing bracket.
   Text ->
-  -- | What is quoted.
-  a ->
   -- | The body.
   Doc ->
   Doc
-quoted here (o, c) opener closer x body =
-  openingAt o opener
-    >+> gap
+quoted here (o, c) opener closer body =
+  quotationOpeningAt o opener
+    >+> break'
       <> insideBrackets here body
-      <> gap
-      <> closingAt c closer
-  where
-    gap = if risky then break else break'
-    risky =
-      any isStar (listify (const True :: HsType GhcPs -> Bool) x)
-        || any isAbstract (listify (const True :: FamilyInfo GhcPs -> Bool) x)
-        || not (null (listify (const True :: FixitySig GhcPs -> Bool) x))
-    isStar = \case
-      HsStarTy{} -> True
-      _ -> False
-    isAbstract = \case
-      ClosedTypeFamily Nothing -> True
-      _ -> False
+      <> break'
+      <> closingAtHugging c closer
 
 -- | A block 'braced' where it was written between braces, as the region
 -- they enclose, and 'items' otherwise.

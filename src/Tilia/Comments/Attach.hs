@@ -421,11 +421,8 @@ writtenAs ::
   Doc
 writtenAs margin atTheEnd position c = commentDoc c $ case placement of
   InPlace -> case position of
-    Before ->
-      includeUnless glued space
-        <> DComment InPlace (commentSpan c) body
-        <> includeUnless atTheEnd space
-    _ -> space <> DComment InPlace (commentSpan c) body
+    Before -> includeUnless glued space <> inPlace <> space
+    _ -> space <> inPlace <> space
   EndsTheLine -> DComment EndsTheLine (commentSpan c) body <> gapBelow
   HeldBack _ ->
     DComment
@@ -435,6 +432,7 @@ writtenAs margin atTheEnd position c = commentDoc c $ case placement of
   OnItsOwnLines _ -> ownLines margin atTheEnd c
   where
     placement = commentPlacement position c
+    inPlace = DComment InPlace (commentSpan c) body
     glued = commentTrailing c && (not atTheEnd || commentFirstInBrackets c)
     body = commentText margin c
     gapBelow =

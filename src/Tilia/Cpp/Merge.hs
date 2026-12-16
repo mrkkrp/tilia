@@ -874,7 +874,7 @@ printedFirstAt :: Doc -> Maybe Span
 printedFirstAt = go Nothing
   where
     go within d = case filter (not . onlySpacing) (spineAt Flat d) of
-      DText _ : _ -> startOf <$> within
+      DText _ _ : _ -> startOf <$> within
       x : _ | Just (w, y) <- unwrap x -> go (located w <|> within) y
       _ -> Nothing
     located = \case
@@ -1226,7 +1226,7 @@ plain = \case
     bare = \case
       DLocated{} -> False
       DFence{} -> False
-      DText t -> not (T.null t)
+      DText _ t -> not (T.null t)
       d -> getAny (foldChildren (Any . bare) d)
 
 -- | Does nothing this document prints depend on the layout of the group it
@@ -1319,7 +1319,7 @@ weigh layout = go
       DVariant flatD brokenD ->
         go (case layout of Broken -> brokenD; _ -> flatD)
       DCppChoice _ bs e -> sum (fmap (go . snd) bs) + go e
-      DText t -> T.length t
+      DText _ t -> T.length t
       DCppDirective _ t -> T.length t
       d
         | Just (w, x) <- unwrap d -> weigh (layoutInside layout w) x

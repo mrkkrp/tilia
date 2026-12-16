@@ -96,6 +96,14 @@ library
     Tilia.Doc
     Tilia.Doc.Combinators
     Tilia.Doc.Internal
+    Tilia.Doc.Internal.Print
+    Tilia.Doc.Internal.Print.Comment
+    Tilia.Doc.Internal.Print.Event
+    Tilia.Doc.Internal.Print.Fit
+    Tilia.Doc.Internal.Print.Indent
+    Tilia.Doc.Internal.Print.Out
+    Tilia.Doc.Internal.Print.Page
+    Tilia.Doc.Internal.Print.Point
     Tilia.Editor
     Tilia.Equivalence
     Tilia.Fixity

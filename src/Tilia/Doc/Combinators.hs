@@ -56,7 +56,9 @@ module Tilia.Doc.Combinators
     -- * Wrapping
     parens,
     openingAt,
+    quotationOpeningAt,
     closingAt,
+    closingAtHugging,
     bracketWith,
     commaBracketWith,
     spacedBracket,
@@ -65,6 +67,8 @@ module Tilia.Doc.Combinators
     -- * Punctuation
     CommaStyle (..),
     comma,
+    sectionComma,
+    semicolon,
     trailing,
     leading,
     leadingBar,
@@ -99,6 +103,7 @@ import Tilia.Doc
     LineStart (..),
     Ptr (..),
     SeparatorSide (..),
+    TextClass (..),
     TrailingWhitespace (..),
     mapChildren,
     printsNothing,
@@ -115,7 +120,7 @@ import Tilia.Span (Span, endOf, startOf)
 -- The argument must not contain a line break; use 'newline'. This is for
 -- keywords, punctuation and names—anything whose spelling is fixed.
 txt :: Text -> Doc
-txt = DText
+txt = DText Plain
 
 -- | A space. Repeated spaces collapse and a space before a line break is
 -- dropped.
@@ -409,7 +414,7 @@ commaBracketWith commas closing (o, c) open close body =
   align $
     opener
       <> variant body (space <> linedUp body <> newline)
-      <> indent closing (ptr opener) (closingAt c close)
+      <> indent closing (ptr opener) (closingAtHugging c close)
   where
     opener = openerOf body (openingAt o open)
     linedUp = DAligned (if closing > 0 then commaWidth commas else 0)
@@ -466,7 +471,17 @@ openingAt ::
   Doc
 openingAt s = DBracket OpeningBracket s . txt
 
--- | A closing bracket, marked with where it was written.
+-- | The opening bracket of a quotation, marked with where it was written.
+quotationOpeningAt ::
+  -- | Where it was written.
+  Maybe Span ->
+  -- | The bracket.
+  Text ->
+  Doc
+quotationOpeningAt s = DBracket OpeningBracket s . DText QuotationOpener
+
+-- | A closing bracket held off what it closes, which keeps a space laid out
+-- right before it, marked with where it was written.
 closingAt ::
   -- | Where it was written.
   Maybe Span ->
@@ -474,6 +489,16 @@ closingAt ::
   Text ->
   Doc
 closingAt s = DBracket ClosingBracket s . txt
+
+-- | A closing bracket that hugs what it closes, taking back a space laid
+-- out right before it, marked with where it was written.
+closingAtHugging ::
+  -- | Where it was written.
+  Maybe Span ->
+  -- | The bracket.
+  Text ->
+  Doc
+closingAtHugging s = DBracket ClosingBracket s . DText Hugging
 
 -- | @(@ and @)@.
 parens ::
@@ -493,7 +518,17 @@ backticks d = txt "`" <> d <> txt "`"
 
 -- | @,@.
 comma :: Doc
-comma = DSeparator TrailingSeparator (txt "," <> space) (txt ",")
+comma =
+  DSeparator TrailingSeparator (DText Hugging "," <> space) (DText Hugging ",")
+
+-- | The @,@ of a tuple section, which stands for an element left out as much
+-- as it separates two, and so takes back no space before it.
+sectionComma :: Doc
+sectionComma = DSeparator TrailingSeparator (txt "," <> space) (txt ",")
+
+-- | @;@, which hugs what comes before it.
+semicolon :: Doc
+semicolon = DText Hugging ";"
 
 -- | A leading separator which is in the common case followed by a space,
 -- but if it is rearranged by the merge the space is put in front of it.
@@ -539,8 +574,8 @@ hung :: Text -> Doc
 hung t =
   DSeparator
     LeadingSeparator
-    (DAligned (negate (T.length t + 1)) (txt t <> space))
-    (txt t)
+    (DAligned (negate (T.length t + 1)) (DText Hugging t <> space))
+    (DText Hugging t)
 
 -- | How many columns a comma takes where it leads the item after it.
 commaWidth :: CommaStyle -> Int
@@ -567,7 +602,9 @@ commaSepUnderFirst commas steps = \case
         TrailingCommas -> separatingComma commas <> commaSep commas xs
         LeadingCommas ->
           break'
-            <> DAligned (commaWidth commas) (hung "," <> commaSep commas xs)
+            <> DAligned
+              (commaWidth commas)
+              (hung "," <> commaSep commas xs)
 
 -- | Separate by 'separatingComma'.
 commaSep ::

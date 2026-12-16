@@ -5,6 +5,6 @@
 -- space before its closing bracket, as the two would read as one operator.
 module Store.Signature where
 
-element = [d| type family Element c where .. |]
+element = [d|type family Element c where .. |]
 
 plain = [d|type family Key c|]

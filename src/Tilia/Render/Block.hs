@@ -53,9 +53,9 @@ itemsSepBy semisWhenBroken bracing xs = case (bracing, xs) of
       (NoBrace, _) -> joined
     opening = openingAt Nothing "{"
     closing = closingAt Nothing "}"
-    joined = sepBy (txt ";" <> space) xs
+    joined = sepBy (semicolon <> space) xs
     brokenForm =
-      sepBy (includeWhen (isTrue semisWhenBroken) (txt ";") <> newline) xs
+      sepBy (includeWhen (isTrue semisWhenBroken) semicolon <> newline) xs
 
 -- | A block written between braces, which keeps them: its items separated
 -- by semicolons on one line, and across lines each after the first led by

@@ -1,0 +1,163 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE LambdaCase #-}
+
+-- | Whether a group of a document fits on its line: whether a frangible
+-- group runs past the column limit, and whether a comment opens a group
+-- up.
+module Tilia.Doc.Internal.Print.Fit
+  ( fracture,
+    opensUp,
+  )
+where
+
+import Data.Choice (Choice)
+import Data.Text qualified as T
+
+import Tilia.Doc.Internal
+  ( BracketSide (..),
+    CommentPlacement (..),
+    Doc (..),
+    Layout (..),
+    unwrap,
+  )
+import Tilia.Doc.Internal.Print.Point (Point (..), space, writing)
+
+-- | Where the first line of a frangible document laid out broken stops, if
+-- it breaks from this point: if it runs past the column limit flat and
+-- stops sooner broken.
+fracture ::
+  -- | Whether @(#@ and @#)@ lex as brackets.
+  Choice "unboxedSumOrTuples" ->
+  -- | The column limit.
+  Int ->
+  -- | Where the line has reached where it starts.
+  Point ->
+  -- | The document.
+  Doc ->
+  Maybe (Point, Bool)
+fracture unboxed limit from d
+  | flat limit > limit, end <= limit || flat end > end = Just broken
+  | otherwise = Nothing
+  where
+    flat bound =
+      pointColumn (fst (reached unboxed limit bound from [(Flat, True, d)]))
+    broken@(Point end _, _) =
+      reached unboxed limit maxBound from [(Broken, False, d)]
+
+-- | Where a line reaches, or the first point past the bound, and whether
+-- the line ends there rather than what is laid out on it.
+reached ::
+  -- | Whether @(#@ and @#)@ lex as brackets.
+  Choice "unboxedSumOrTuples" ->
+  -- | The column limit.
+  Int ->
+  -- | The column past which it stops.
+  Int ->
+  -- | Where the line has reached where it starts.
+  Point ->
+  -- | What is left to lay out, each with the layout in force and whether a
+  -- flat group around it holds it, even past a broken one.
+  [(Layout, Bool, Doc)] ->
+  (Point, Bool)
+reached unboxed limit bound = walk
+  where
+    walk p items
+      | pointColumn p > bound = (p, True)
+      | otherwise = case items of
+          [] -> (p, False)
+          (layout, held, x) : rest -> item p layout held x rest
+    item p layout held x rest = case x of
+      DText c t
+        | T.null t -> walk p rest
+        | otherwise -> walk (snd (writing unboxed c t p)) rest
+      DSpace -> walk (space p) rest
+      DBreak -> case layout of
+        Broken -> (p, True)
+        _ -> walk (space p) rest
+      DBreak' -> case layout of
+        Broken -> (p, True)
+        _ -> walk p rest
+      DCat a b -> item p layout held a ((layout, held, b) : rest)
+      DGroup Frangible y
+        | not held -> case fracture unboxed limit p y of
+            Just (p', True) -> (p', True)
+            Just (p', False) -> walk p' rest
+            Nothing
+              | opensUp y -> item p Broken held y rest
+              | otherwise -> item p Flat True y rest
+      DGroup l y
+        | l /= Broken,
+          opensUp y ->
+            item p Broken held y rest
+      DGroup l y ->
+        let settled = if l == Broken then Broken else Flat
+         in item p settled (held || settled == Flat) y rest
+      DVariant flatD brokenD -> case layout of
+        Broken -> item p layout held brokenD rest
+        _ -> item p layout held flatD rest
+      DNewline -> (p, True)
+      DDeclDelimiter _ -> walk p rest
+      DComment placement _ y -> case placement of
+        InPlace -> item p layout held y rest
+        EndsTheLine ->
+          walk (space p) ((layout, held, y) : (layout, held, DNewline) : rest)
+        HeldBack _ -> walk p rest
+        OnItsOwnLines _ -> (p, True)
+      DVerbatimBreak{} -> (p, True)
+      DCppChoice{} -> (p, True)
+      DCppDirective{} -> (p, True)
+      DEmpty -> walk p rest
+      DDeclarationsStart -> walk p rest
+      _
+        | Just (_, y) <- unwrap x -> item p layout held y rest
+        | otherwise -> (p, True)
+
+-- | Does a comment end a line inside a bracket that a document opens, with
+-- more of the document to follow, where it is laid out flat?
+--
+-- Only the document's own level counts: a group inside it settles that
+-- for itself.
+opensUp :: Doc -> Bool
+opensUp d = case go' (Bracketing 0 False False) d of
+  Bracketing _ _ opens -> opens
+  where
+    go' b@(Bracketing open ended opens) = \case
+      DText _ t
+        | T.null t -> b
+        | otherwise -> printed
+      DBracket side _ _ ->
+        Bracketing
+          (if side == OpeningBracket then open + 1 else open - 1)
+          ended
+          (opens || ended)
+      DComment placement _ _ -> case placement of
+        EndsTheLine -> ending
+        OnItsOwnLines _ -> ending
+        InPlace -> printed
+        HeldBack _ -> b
+      DGroup _ _ -> printed
+      DCat x y -> after x y
+      DVariant flatD _ -> go' b flatD
+      DNewline -> lineEnded
+      DVerbatimBreak{} -> lineEnded
+      DCppChoice{} -> lineEnded
+      DCppDirective{} -> lineEnded
+      x -> maybe b (go' b . snd) (unwrap x)
+      where
+        printed = Bracketing open ended (opens || ended)
+        ending = Bracketing open (ended || open > 0) opens
+        lineEnded = Bracketing open False opens
+        after x y = case go' b x of
+          b'@(Bracketing _ _ True) -> b'
+          b' -> go' b' y
+
+-- | What 'opensUp' has found so far of the level of a document it walks.
+data Bracketing
+  = Bracketing
+      -- | How many brackets were opened and not closed.
+      !Int
+      -- | Whether a comment ended a line inside one of them since a line
+      -- last ended.
+      !Bool
+      -- | Whether more of the document followed such a comment.
+      !Bool

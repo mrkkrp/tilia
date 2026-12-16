@@ -1,10 +1,13 @@
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | Extraction of the comment stream from real source text, and the
 -- normalizations applied on the way.
 module Tilia.CommentsSpec (spec) where
 
 import Data.Bifunctor (bimap)
+import Data.Choice (pattern Don't)
 import Data.IntMap.Strict qualified as IntMap
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (listToMaybe)
@@ -336,7 +339,7 @@ spec = do
       `shouldBe` ["{- one\n   two -}"]
 
   withEachSettings $ \settings -> describe "attachment" $ do
-    let render = printDoc settings
+    let render = printDoc settings (Don't #unboxedSumOrTuples)
         step = indentedBy settings
     it "puts a comment before the node it precedes" $
       let c = one "module M where\n-- note\nx = 1\n"

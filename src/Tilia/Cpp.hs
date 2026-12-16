@@ -116,7 +116,7 @@ import Tilia.Parser
     pmSource,
     readAlike,
   )
-import Tilia.Pragma (Defaults)
+import Tilia.Pragma (Defaults, effectiveExtensions, unboxedSumOrTuples)
 import Tilia.Render (RenderConfig (..), renderConfiguration)
 import Tilia.Render.Haddock (haddockSpans)
 import Tilia.Source (Source (..))
@@ -156,7 +156,9 @@ formatWithCpp defaults render path source = do
       (configurationBudget * linesHeld source, Map.empty)
   traverse_ (Left . HaddockReadDifferently) (readDifferently found)
   formatted <-
-    printDoc (rcSettings render)
+    printDoc
+      (rcSettings render)
+      (unboxedSumOrTuples (effectiveExtensions defaults source))
       <$> restoreUnprinted source macros found document
   formatted <$ traverse_ (Left . RuledOutBranch) (ruledOutBranch formatted)
   where

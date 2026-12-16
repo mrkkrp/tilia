@@ -114,7 +114,7 @@ warnDecls ::
 warnDecls ctx (Warnings (_, opening) warnings) =
   layoutAcross ctx warnings
     . pragma keyword
-    $ sepBy (txt ";" <> break) (fmap (at_ ctx (warned ctx)) warnings)
+    $ sepBy (semicolon <> break) (fmap (at_ ctx (warned ctx)) warnings)
   where
     keyword = spelledAsWritten "WARNING" "DEPRECATED" opening
 

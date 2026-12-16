@@ -15,7 +15,7 @@ deriveTable
   currency = "EUR"
   |]
 
-[d| type Quantity = * |]
+[d|type Quantity = * |]
 
 [d|
   data Unit = Piece | Kilogram | Litre
