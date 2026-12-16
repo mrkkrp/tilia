@@ -1,3 +1,4 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -25,6 +26,7 @@ module Tilia.Pragma
     defaultsOf,
     editionExtensions,
     effectiveExtensions,
+    unboxedSumOrTuples,
     safeImportsOn,
     switchedBy,
     commute,
@@ -33,6 +35,7 @@ where
 
 import Control.Monad (guard, (<=<))
 import Data.Char (isAlphaNum, isDigit, isLower, isSpace, isUpper)
+import Data.Choice (Choice, fromBool)
 import Data.Either (fromRight)
 import Data.List (unsnoc)
 import Data.Map.Strict (Map)
@@ -389,6 +392,13 @@ effectiveExtensions defaults source = foldl' switch inForce switches
           switch
           (editionExtensions (Just (last named)))
           (defaultsSwitches defaults)
+
+-- | Do @(#@ and @#)@ lex as brackets with these extensions in force, as
+-- they do with @UnboxedTuples@ or @UnboxedSums@ on?
+unboxedSumOrTuples :: Set Extension -> Choice "unboxedSumOrTuples"
+unboxedSumOrTuples extensions =
+  fromBool
+    (Set.member UnboxedTuples extensions || Set.member UnboxedSums extensions)
 
 -- | Are safe imports on, as GHC has them wherever a Safe Haskell mode is in
 -- force and @-fno-safe-haskell@ is not given?

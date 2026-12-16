@@ -40,6 +40,7 @@ module Tilia.Comments
     opensLineHaddock,
     continuesHaddock,
     isDivider,
+    plainLineComment,
   )
 where
 
@@ -593,3 +594,9 @@ continuesHaddock t =
 -- else?
 isDivider :: Text -> Bool
 isDivider t = "---" `T.isPrefixOf` t && T.all (== '-') t
+
+-- | Does this text begin a comment written as @--@ lines, other than a
+-- divider or a Haddock, which a Haddock under it is kept apart from?
+plainLineComment :: Text -> Bool
+plainLineComment t =
+  "--" `T.isPrefixOf` t && not (isDivider t) && not (opensHaddock t)

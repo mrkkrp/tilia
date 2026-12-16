@@ -77,7 +77,7 @@ patBody ctx inParens closing here = \case
   ParPat parens' p ->
     inside
       (bracketWith closing (pairSpans parens') "(" ")")
-      (hashesApart ctx (hsPatIn ctx (Is #inParens) 1 p))
+      (hsPatIn ctx (Is #inParens) 1 p)
   BangPat tok p -> keywordAt (spanOf tok) "!" <> recur p
   ListPat ann ps ->
     inside
@@ -97,7 +97,7 @@ patBody ctx inParens closing here = \case
           closing
           (pairSpans brackets)
       )
-      (hashesApart ctx (separated ps))
+      (separated ps)
   OrPat _ ps ->
     itemsSepBy (fromBool (isTrue inParens)) NoBrace (fmap recur (NE.toList ps))
   SumPat ann p tag arity ->

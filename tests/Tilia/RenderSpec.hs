@@ -1,8 +1,11 @@
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | Rendering one configuration of a module.
 module Tilia.RenderSpec (spec) where
 
+import Data.Choice (pattern Don't)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Test.Hspec
@@ -30,7 +33,13 @@ spec =
 -- | Render the given lines as one configuration, giving back what the
 -- document prints and the comments left to attach.
 rendered :: [Text] -> (Text, [Text])
-rendered ls = (printDoc (rcSettings defaultRenderConfig) doc, loose)
+rendered ls =
+  ( printDoc
+      (rcSettings defaultRenderConfig)
+      (Don't #unboxedSumOrTuples)
+      doc,
+    loose
+  )
   where
     (doc, comments) =
       renderConfiguration defaultRenderConfig (parsed (T.unlines ls))

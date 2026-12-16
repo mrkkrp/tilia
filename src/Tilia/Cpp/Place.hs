@@ -713,7 +713,7 @@ alternativeAt n cs = case branches of
 -- text, if it prints any, counting a step as two.
 firstNesting :: Doc -> Maybe Int
 firstNesting = \case
-  DText _ -> Just 0
+  DText _ _ -> Just 0
   DCat a b -> firstNesting a <|> firstNesting b
   DIndented n _ x -> (+ 2 * n) <$> firstNesting x
   DAligned n x -> (+ n) <$> firstNesting x

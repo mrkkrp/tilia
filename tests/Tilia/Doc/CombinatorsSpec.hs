@@ -1,8 +1,11 @@
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | The vocabulary printing code is written in.
 module Tilia.Doc.CombinatorsSpec (spec) where
 
+import Data.Choice (pattern Don't)
 import Test.Hspec
 import Test.QuickCheck (property, (===))
 import Prelude hiding (break)
@@ -15,7 +18,7 @@ import Tilia.TestUtils (indentedBy, withEachSettings)
 
 spec :: Spec
 spec = withEachSettings $ \settings -> do
-  let out = printDoc settings
+  let out = printDoc settings (Don't #unboxedSumOrTuples)
       step = indentedBy settings
   describe "groups" $ do
     it "becomes a space when flat" $
@@ -23,7 +26,7 @@ spec = withEachSettings $ \settings -> do
     it "becomes a break when broken" $
       out (broken (txt "a" <> break <> txt "b")) `shouldBe` "a\nb\n"
     it "leaves nothing when flat" $
-      out (flat (txt "a" <> break' <> txt "b")) `shouldBe` "ab\n"
+      out (flat (txt "(" <> break' <> txt "b")) `shouldBe` "(b\n"
     it "becomes a break when broken, leaving nothing behind" $
       out (broken (txt "a" <> break' <> txt "b")) `shouldBe` "a\nb\n"
     it "lets an inner group override the enclosing layout" $
@@ -70,6 +73,11 @@ spec = withEachSettings $ \settings -> do
         `shouldBe` "| a\n, b\n"
     it "joins with a separator" $
       out (flat (sepBy newline [txt "a", txt "b"])) `shouldBe` "a\nb\n"
+    it "takes back a space before a comma or a semicolon" $ do
+      out (txt "a" <> space <> comma) `shouldBe` "a,\n"
+      out (txt "a" <> space <> semicolon) `shouldBe` "a;\n"
+    it "keeps a space before the comma of a tuple section" $
+      out (txt "a" <> space <> sectionComma) `shouldBe` "a ,\n"
 
   describe "brackets" $ do
     it "adds nothing when flat" $
@@ -125,6 +133,11 @@ spec = withEachSettings $ \settings -> do
     it "adds nothing to leading commas when flat" $
       out (flat (ledByCommas 0 [txt "a", txt "b"]))
         `shouldBe` "[a, b]\n"
+    it "hugs what a bracket pair holds, braces included" $
+      out (flat (bracketWith 0 (Nothing, Nothing) "{" "}" (txt "a" <> space)))
+        `shouldBe` "{a}\n"
+    it "keeps a space before a closing bracket held off what it closes" $
+      out (txt "a" <> space <> closingAt Nothing "}") `shouldBe` "a }\n"
     it "renders an empty bracket pair flat" $
       out (flat (bracketWith 0 (Nothing, Nothing) "[" "]" mempty))
         `shouldBe` "[]\n"

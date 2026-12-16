@@ -675,7 +675,7 @@ ieItem ctx here = \case
         <> space
         <> openingAt (spanOf open) "("
         <> keywordAt (spanOf dots) ".."
-        <> closingAt (spanOf close) ")"
+        <> closingAtHugging (spanOf close) ")"
   IEThingWith (warning, (open, dots, _, close)) n wildcard members _ ->
     located here . align $
       ( exportWarning warning

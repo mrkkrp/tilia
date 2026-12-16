@@ -1,3 +1,19 @@
+## Unreleased
+
+* A block comment written right after a minus or the tick of a promoted
+  name is no longer glued to what follows it: `- {- below zero -} reading`
+  rather than `- {- below zero -}reading`. [PR 649].
+* With `UnboxedTuples` or `UnboxedSums` on, an operator that begins with
+  `#` keeps the space after an opening parenthesis but no longer the one
+  before the closing parenthesis, which only `#` alone needs: `( #<| )` is
+  written `( #<|)`. [PR 649].
+* A Template Haskell quotation that holds a star, a fixity declaration or
+  an abstract closed family is no longer spaced inside both of its
+  brackets. A space goes only before a closing bracket its body would run
+  into: `[d|infixl 6 +++ |]`. [PR 649].
+
+[PR 649]: https://github.com/mrkkrp/tilia/pull/649
+
 ## Tilia 0.3.0.0
 
 * Tilia no longer runs `cabal` and no longer needs it installed. It works

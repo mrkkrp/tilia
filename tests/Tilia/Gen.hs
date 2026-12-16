@@ -135,12 +135,12 @@ genDoc withVariant withBreaks = go
     leaf =
       oneof $
         [ pure DEmpty,
-          DText <$> genText,
+          DText <$> elements [Plain, Hugging, QuotationOpener] <*> genText,
           pure DSpace,
           pure DBreak,
           pure DBreak',
           pure DDeclarationsStart,
-          DComment InPlace <$> genSpan <*> pure (DText "{- a -}")
+          DComment InPlace <$> genSpan <*> pure (DText Plain "{- a -}")
         ]
           <> ( if withBreaks
                  then
@@ -163,14 +163,16 @@ genDoc withVariant withBreaks = go
                          )
                        <*> genSpan
                        <*> oneof
-                         [ DText <$> elements ["-- b", "-- | c", "{- d -}"],
+                         [ DText Plain <$> elements ["-- b", "-- | c", "{- d -}"],
                            verbatim
                          ]
                    ]
                  else []
              )
     verbatim =
-      (\a start b -> DText a <> DVerbatimBreak start TrimWhitespace <> DText b)
+      ( \a start b ->
+          DText Plain a <> DVerbatimBreak start TrimWhitespace <> DText Plain b
+      )
         <$> genText
         <*> elements [AtIndent, AtMargin]
         <*> genText
@@ -184,7 +186,7 @@ shrinkDoc = filter (not . dangles) . smaller
 smaller :: Doc -> [Doc]
 smaller = \case
   DEmpty -> []
-  DText t -> DText <$> filter (not . T.null) (T.inits t)
+  DText c t -> DText c <$> filter (not . T.null) (T.inits t)
   DSpace -> [DEmpty]
   DBreak -> [DEmpty, DSpace]
   DBreak' -> [DEmpty]
@@ -243,7 +245,7 @@ dangles = isNothing . written []
 docTexts :: Doc -> [Text]
 docTexts = \case
   DEmpty -> []
-  DText t -> [t]
+  DText _ t -> [t]
   DSpace -> []
   DBreak -> []
   DBreak' -> []

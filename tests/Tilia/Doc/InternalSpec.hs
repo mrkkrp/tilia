@@ -1,10 +1,13 @@
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | The rendering engine: what it makes of each primitive, and what holds
 -- of every document it renders.
 module Tilia.Doc.InternalSpec (spec) where
 
 import Data.Char (isSpace)
+import Data.Choice (pattern Do, pattern Don't)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Test.Hspec
@@ -14,14 +17,18 @@ import Prelude hiding (break)
 import Tilia.Doc
 import Tilia.Doc.Combinators
 import Tilia.Gen
+import Tilia.Settings (Settings (..))
 import Tilia.Span
 import Tilia.TestUtils (indentedBy, withEachSettings)
 
 spec :: Spec
 spec = withEachSettings $ \settings -> do
-  let out = printDoc settings
+  let out = printDoc settings (Don't #unboxedSumOrTuples)
+      unboxed = printDoc settings (Do #unboxedSumOrTuples)
       step = indentedBy settings
       apart = newline <> declDelimiter DeclSeparate
+      limit = settingsColumnLimit settings
+      group' d = frangible (txt "f" <> break <> d)
   describe "atoms" $ do
     it "renders nothing for an empty document" $
       out mempty `shouldBe` ""
@@ -34,7 +41,39 @@ spec = withEachSettings $ \settings -> do
     it "drops a leading space" $
       out (space <> txt "a") `shouldBe` "a\n"
     it "ignores an empty fragment" $
-      out (txt "a" <> txt "" <> txt "b") `shouldBe` "ab\n"
+      out (txt "a" <> txt "" <> txt ",") `shouldBe` "a,\n"
+
+  describe "tokens" $ do
+    it "keeps apart what would run into one operator, Unicode or not" $ do
+      out (txt "-" <> txt "-x") `shouldBe` "- -x\n"
+      out (txt "∀" <> txt ".") `shouldBe` "∀ .\n"
+    it "keeps apart what would run into one name" $ do
+      out (txt "f" <> txt "x") `shouldBe` "f x\n"
+      out (txt "x'" <> txt "y") `shouldBe` "x' y\n"
+    it "keeps apart what would open a block comment or a character literal" $ do
+      out (txt "{" <> txt "-x") `shouldBe` "{ -x\n"
+      out (txt "'" <> txt "B'") `shouldBe` "' B'\n"
+      out (txt "'[" <> txt "'a") `shouldBe` "'[ 'a\n"
+    it "keeps # apart from a parenthesis where the two lex as a bracket" $ do
+      unboxed (txt "(" <> txt "#" <> txt ")") `shouldBe` "( # )\n"
+      unboxed (txt "(" <> txt "x#" <> txt ")") `shouldBe` "(x#)\n"
+      out (txt "(" <> txt "#" <> txt ")") `shouldBe` "(#)\n"
+    it "leaves a quoted type name whole" $
+      out (txt "''" <> txt "T'") `shouldBe` "''T'\n"
+    it "keeps nothing apart from the opening bracket of a quotation" $
+      out (quotationOpeningAt Nothing "[|" <> txt "$x") `shouldBe` "[|$x\n"
+    it "takes back a space laid out before text that hugs what precedes it" $
+      out (txt "a" <> space <> closingAtHugging Nothing ")") `shouldBe` "a)\n"
+    it "keeps a space it would take back where the two would lex as one" $
+      out (txt "+++" <> space <> closingAtHugging Nothing "|]")
+        `shouldBe` "+++ |]\n"
+    it "counts a space taken back when it fits a group on a line" $
+      let as = T.replicate (limit - 3) "a"
+       in out (group' (txt as <> space <> closingAtHugging Nothing ")"))
+            `shouldBe` "f " <> as <> ")\n"
+    it "counts a space kept apart when it fits a group on a line" $
+      let as = T.replicate (limit - 3) "a"
+       in out (group' (txt as <> txt "b")) `shouldBe` "f\n" <> as <> " b\n"
 
   describe "blank lines" $ do
     it "collapses runs" $
@@ -215,9 +254,10 @@ stepIn :: Doc -> Doc
 stepIn d = ref mempty <> indent 1 (ptr mempty) d
 
 held, underPrevious :: Text -> Doc
-held = DComment (HeldBack SpillAtIndentation) (mkSpan (1, 1) (1, 1)) . DText
+held =
+  DComment (HeldBack SpillAtIndentation) (mkSpan (1, 1) (1, 1)) . DText Plain
 underPrevious =
-  DComment (HeldBack SpillUnderPrevious) (mkSpan (1, 1) (1, 1)) . DText
+  DComment (HeldBack SpillUnderPrevious) (mkSpan (1, 1) (1, 1)) . DText Plain
 
 directive :: Doc
 directive = DCppDirective (mkSpan (9, 1) (9, 6)) "if X"

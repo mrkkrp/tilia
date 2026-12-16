@@ -14,7 +14,6 @@ module Tilia.Render.Name
     sourceText,
     name,
     nameClosing,
-    hashesApart,
     moduleHeadName,
     wrappedName,
     namespaceSpec,
@@ -40,7 +39,6 @@ import GHC.Types.SrcLoc (getLoc)
 import GHC.Utils.Outputable (Outputable, ppr, showSDocUnsafe)
 import Prelude hiding (break)
 
-import Tilia.Doc (BracketSide (..), edgeTexts)
 import Tilia.Doc.Combinators
 import Tilia.Parser (SourceType (..))
 import Tilia.Render.Context
@@ -85,7 +83,7 @@ nameClosing ::
   LocatedN RdrName ->
   Doc
 nameClosing ctx closing l =
-  at ctx l $ \x -> adorn ctx closing (spanOf l) x (getLoc l) (bareName x)
+  at ctx l $ \x -> adorn ctx closing (spanOf l) (getLoc l) (bareName x)
 
 -- | The name itself, with nothing around it.
 bareName :: RdrName -> Doc
@@ -104,24 +102,22 @@ adorn ::
   Int ->
   -- | Where the name was written.
   Maybe Span ->
-  -- | The name.
-  RdrName ->
   -- | What was written around it.
   EpAnn NameAnn ->
   -- | The name, printed.
   Doc ->
   Doc
-adorn ctx closing here x = go
+adorn ctx closing here = go
   where
     go EpAnn{anns} = case anns of
       NameAnnQuote{nann_quote, nann_quoted} ->
         (keywordAt (spanOf nann_quote) "'" <>) . go nann_quoted
       NameAnnOnly{nann_adornment = NameParensHash o c} ->
-        const (hollow o "(#" c "#)" (\d -> space <> d <> space))
+        const (hollow o "(#" c "#)" closingAt (\d -> space <> d <> space))
       NameAnnOnly{nann_adornment = NameParens o c} ->
-        const (hollow o "(" c ")" id)
+        const (hollow o "(" c ")" closingAtHugging id)
       NameAnnOnly{nann_adornment = NameSquare o c} ->
-        const (hollow o "[" c "]" id)
+        const (hollow o "[" c "]" closingAtHugging id)
       NameAnnCommas{nann_adornment = NameParens o c, nann_commas} ->
         const (inParens (spanOf o) (spanOf c) (tokens "," nann_commas))
       NameAnnCommas{nann_adornment = NameParensHash o c, nann_commas} ->
@@ -138,12 +134,12 @@ adorn ctx closing here x = go
           . atSpan ctx (spanOf nann_arrow)
       NameAnn{nann_adornment, nann_name} -> case nann_adornment of
         NameParens o c ->
-          inParens (spanOf o) (spanOf c) . spaceOutHash . itsOwn nann_name
+          inParens (spanOf o) (spanOf c) . itsOwn nann_name
         NameBackquotes{} -> backticks . itsOwn nann_name
         _ -> itsOwn nann_name
       _ -> id
     itsOwn = atSpan ctx . spanOf
-    hollow o open c close spaced
+    hollow o open c close closingBracket spaced
       | fmap endPoint (spanOf o) == fmap startPoint (spanOf c) =
           opening <> spaced mempty <> closing'
       | otherwise =
@@ -155,42 +151,16 @@ adorn ctx closing here x = go
                 (spaced (insideBrackets here mempty) <> closing')
       where
         opening = openingAt (spanOf o) open
-        closing' = closingAt (spanOf c) close
-    inParens o c d = openingAt o "(" >+> d <> closingAt c ")"
+        closing' = closingBracket (spanOf c) close
+    inParens o c d = openingAt o "(" >+> d <> closingAtHugging c ")"
     inBrackets o open c close d =
       openingAt (spanOf o) open >+> d <> closingAt (spanOf c) close
     tokens t = foldMap (\tok -> keywordAt (spanOf tok) t)
-    spaceOutHash d
-      | unboxedParens ctx,
-        Unqual (occNameString -> '#' : _) <- x =
-          space <> d <> space
-      | otherwise = d
-
--- | What a pair of parentheses holds, held off them where it begins with a
--- @#@ or ends with the operator @#@ and 'unboxedParens' holds.
-hashesApart ::
-  -- | The context.
-  Ctx ->
-  -- | What the parentheses hold.
-  Doc ->
-  Doc
-hashesApart ctx d
-  | unboxedParens ctx =
-      gap OpeningBracket (T.isPrefixOf "#") <> d <> gap ClosingBracket (== "#")
-  | otherwise = d
-  where
-    gap side hashed = includeWhen (any hashed (edgeTexts side d)) space
-
--- | Do @(#@ and @#)@ lex as brackets, so that a @#@ next to a parenthesis
--- has to keep its distance, as with @UnboxedTuples@ or @UnboxedSums@ on?
-unboxedParens :: Ctx -> Bool
-unboxedParens ctx =
-  extensionOn ctx UnboxedTuples || extensionOn ctx UnboxedSums
 
 -- | A name written with its module.
 qualifiedName :: ModuleName -> OccName -> Doc
 qualifiedName mname occName =
-  txt (T.pack (moduleNameString mname)) <> txt "." <> occurrence occName
+  txt (T.pack (moduleNameString mname <> "." <> occNameString occName))
 
 -- | A name as it is spelled, without a module.
 occurrence :: OccName -> Doc

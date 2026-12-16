@@ -60,7 +60,11 @@ import Tilia.Format.Error
 import Tilia.MagicComments (misplacedMagicComment, turnedOffThroughout)
 import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
 import Tilia.Parser (parseModule, pmAstNodes, pmModule)
-import Tilia.Pragma (effectiveExtensions, movesPositions)
+import Tilia.Pragma
+  ( effectiveExtensions,
+    movesPositions,
+    unboxedSumOrTuples,
+  )
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
 import Tilia.Session (Session (..))
 import Tilia.Utils
@@ -165,7 +169,13 @@ formatTurnedOn session path source = runExceptT $ do
                 already
             traverse_ misplaced (misplacedMagicComment text (pure parsed))
             render <- renderConfigFor extensions (pure parsed)
-            pure (printDoc settings (renderModule render parsed), Just parsed)
+            pure
+              ( printDoc
+                  settings
+                  (unboxedSumOrTuples extensions)
+                  (renderModule render parsed),
+                Just parsed
+              )
   let inForce@(extensions, _) = extensionsAndCpp source
   when (movesPositions extensions source) $
     throwE (PositionPragmas path)

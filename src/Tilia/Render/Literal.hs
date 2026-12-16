@@ -61,9 +61,9 @@ renderLiteral literal =
       sepBy break (fmap continued (ranked (litParts literal)))
     continued (rank, s) = case rank of
       Only -> txt s
-      First -> txt s <> txt "\\"
-      Middle -> txt "\\" <> txt s <> txt "\\"
-      Last -> txt "\\" <> txt s
+      First -> txt (s <> "\\")
+      Middle -> txt ("\\" <> s <> "\\")
+      Last -> txt ("\\" <> s)
 
 -- | A literal split into the bits that may be laid out separately.
 data Literal = Literal
