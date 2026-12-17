@@ -268,8 +268,8 @@ transcendentComment ls c = case commentStyle c of
   where
     s = commentSpan c
 
--- | A comment written as @--@ lines, as a comment of its own for each line
--- from its first to the given one.
+-- | A comment, as a comment of its own for each line from its first to the
+-- given one.
 lineByLine ::
   -- | The module's lines.
   Lines ->
