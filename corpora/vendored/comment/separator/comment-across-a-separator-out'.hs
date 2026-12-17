@@ -1,18 +1,16 @@
--- A block comment closes itself, so it is printed where the region that
--- carries it is printed. It must not be carried back across the token that
--- opens a body, or it comes out in front of what is being defined.
-plain =
-    {- one at a time -}
+-- A block comment after the = or -> that ends the line of a head stays
+-- after it on that line, with the body below it. It must not be carried
+-- back across that token, or it comes out in front of what is being
+-- defined.
+plain = {- one at a time -}
     1
 
-withArguments n m =
-    {- takes two -}
+withArguments n m = {- takes two -}
     n + m
 
 inAnAlternative n =
     case n of
-        0 ->
-            {- the base case -}
+        0 -> {- the base case -}
             stop
         _ -> go n
 

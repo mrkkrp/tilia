@@ -15,6 +15,7 @@ module Tilia.Render.Expression
 where
 
 import Control.Applicative ((<|>))
+import Control.Monad (mfilter)
 import Data.Char (isSpace)
 import Data.Choice (Choice, fromBool, isTrue, pattern Is, pattern Isn't)
 import Data.List (unsnoc)
@@ -1456,7 +1457,11 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
 
     separator
       | hasGuards = mempty
-      | otherwise = guardSeparator ctx groupStyle
+      | otherwise = guardSeparator ctx groupStyle besideTheHead
+    besideTheHead =
+      mfilter
+        (followsOnLine headSpan . Just)
+        (separatorSpanOf (NE.head grhssGRHSs))
 
     alternative g =
       fence (spanOf g) $
@@ -1486,10 +1491,18 @@ guardSeparator ::
   Ctx ->
   -- | The style.
   GuardStyle ->
+  -- | Where it was written.
+  Maybe Span ->
   Doc
-guardSeparator ctx style = trailing . txt . reserved ctx $ case style of
-  EqualsSign -> "="
-  RightArrow -> "->"
+guardSeparator ctx style s =
+  trailing . keywordAt s . reserved ctx $ case style of
+    EqualsSign -> "="
+    RightArrow -> "->"
+
+-- | Where the @=@ or @->@ of an alternative was written.
+separatorSpanOf :: LGRHS GhcPs body -> Maybe Span
+separatorSpanOf (L _ (GRHS EpAnn{anns = GrhsAnn{ga_sep}} _ _)) =
+  either spanOf spanOf ga_sep
 
 -- | Is this an alternative of a @case@ or a @\\case@?
 isCaseStyle :: MatchStyle -> Bool
@@ -1542,18 +1555,21 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) =
           ( heldBesideTheHead
               ( bar
                   <> align (ref conditions)
-                  <> indent 1 (ptr bar) (guardSeparator ctx style)
+                  <> indent
+                    1
+                    (ptr bar)
+                    (guardSeparator ctx style besideTheGuards)
               )
           )
           <> fence
-            (fmap endOf separatorSpan <> spanOf body)
+            (separatorSpan <> spanOf body)
             ( indent
                 1
                 (ptr base)
                 (attachAfter separatorSpan (spanOf body) bound)
             )
   where
-    GRHS EpAnn{anns = GrhsAnn{ga_vbar, ga_sep}} guards body = grhs
+    GRHS EpAnn{anns = GrhsAnn{ga_vbar}} guards body = grhs
     bar = refAt (spanOf =<< ga_vbar) leadingBar
     conditions =
       commaSepAligned ctx (fmap (hsStmt ctx) (lastLetBraced guards))
@@ -1570,7 +1586,9 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) =
       _ ->
         followsOnLine separatorSpan (spanOf body)
           && bodyPlacement (mkBody plainSite body) == Hanging
-    separatorSpan = either spanOf spanOf ga_sep
+    separatorSpan = separatorSpanOf lgrhs
+    besideTheGuards =
+      mfilter (followsOnLine (spansOf guards) . Just) separatorSpan
 
 -- | The qualifiers of a guard, a @let@ that ends them put between braces,
 -- since what follows it on its line, the guard's @=@ or @->@, ends its
