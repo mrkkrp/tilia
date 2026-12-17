@@ -456,6 +456,9 @@ merge written conditionals guards varied settledOthers = go Broken
                     (middle layout tails)
                     (varying middle layout tails)
                 )
+          | all (sameKind h) hs,
+            all (all onlySeparator) tails ->
+              tailed (fmap mconcat tails) merged
           where
             merged = go layout heads
             lineEnding = if choosing merged then Flat else layout
@@ -465,6 +468,24 @@ merge written conditionals guards varied settledOthers = go Broken
           [] -> True
           (d : _) -> opensWithBreak layout d
         quiet l d = weigh layout d == 0 && not (opensWithBreak l d)
+
+    tailed ts = \case
+      DCppChoice ws bs e
+        | fmap fst bs == fmap guardText guards,
+          not (any printsNothing (e : fmap snd bs)),
+          Just (front, t) <- unsnoc ts ->
+            Just
+              ( DCppChoice
+                  ws
+                  (zipWith (\(g, b) u -> (g, b <> u)) bs front)
+                  (e <> t)
+              )
+      DCat a b
+        | printsNothing b -> (<> b) <$> tailed ts a
+        | otherwise -> (a <>) <$> tailed ts b
+      d -> do
+        (w, x) <- unwrap d
+        wrap w <$> tailed ts x
 
     joined before after apart =
       case (choiceAt written Last before, choiceAt written First after) of
