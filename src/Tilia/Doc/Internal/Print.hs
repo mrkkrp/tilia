@@ -160,6 +160,9 @@ settled env out l d = case l of
 
 -- | Write a choice the preprocessor makes: each alternative under its
 -- directive, written from the referents before the choice, then @#endif@.
+--
+-- The alternatives stay held where a run holds the choice, the layout in
+-- force broken, but not where a flat group does.
 choice ::
   -- | What is in force where the choice is.
   Env ->
@@ -189,11 +192,12 @@ choice env cs branches fallback out =
     alternative o (ends, g, d) =
       branch
         out
-        (go env{envHeldFlat = False} (regrouped d))
+        (go env{envHeldFlat = envHeldFlat env && broken} (regrouped d))
         (onPage (Page.directive ends ("#" <> g)) o)
     regrouped d = case envLayout env of
       Frangible -> DGroup Frangible d
       _ -> d
+    broken = envLayout env == Broken
 
 -- | Walk the things a run concatenates, keeping every 'Frangible' group
 -- flat in each that 'glued' says a gap leaving no empty line is next to.
