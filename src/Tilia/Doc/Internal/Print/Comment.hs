@@ -106,6 +106,7 @@ endingTheirLines crowded = go
       DComment (HeldBack _) c d | c `elem` crowded -> DComment EndsTheLine c d
       DCat a b -> DCat (go a) (go b)
       DVariant a b -> DVariant (go a) (go b)
+      DPrefer a b -> DPrefer (go a) (go b)
       DCppChoice cs bs e -> DCppChoice cs [(t, go d) | (t, d) <- bs] (go e)
       d
         | Just (w, x) <- unwrap d -> wrap w (go x)

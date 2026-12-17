@@ -263,13 +263,13 @@ regionsOf =
 -- it was given to. Taking is destructive: the 'Placements' is threaded
 -- through the walk and a region's comments are removed as they are written,
 -- so a span that occurs twice is served once. The two sides of a 'DVariant'
--- are the exception—they are one piece of code laid out two ways, so both
--- are walked from the same 'Placements' and both come out holding the
--- comment, and only one of them is ever printed. So are the alternatives of
--- a 'DCppChoice', for the same reason: no configuration prints two of them,
--- and a region the merge wrote into several of them is printed once in each
--- configuration, comments and all. What is still unwritten when the walk
--- ends is returned next to the resulting 'Doc'.
+-- or a 'DPrefer' are the exception—they are one piece of code laid out two
+-- ways, so both are walked from the same 'Placements' and both come out
+-- holding the comment, and only one of them is ever printed. So are the
+-- alternatives of a 'DCppChoice', for the same reason: no configuration
+-- prints two of them, and a region the merge wrote into several of them is
+-- printed once in each configuration, comments and all. What is still
+-- unwritten when the walk ends is returned next to the resulting 'Doc'.
 walk ::
   -- | What goes at the margin.
   Margin ->
@@ -314,6 +314,10 @@ walk margin = go
         let (a', _) = go p a
             (b', p') = go p b
          in (DVariant a' b', p')
+      DPrefer a b ->
+        let (a', p') = go p a
+            (b', _) = go p b
+         in (DPrefer a' b', p')
       d
         | Just (w, x) <- unwrap d -> first (wrap w) (go p x)
         | otherwise -> (d, p)
@@ -386,6 +390,7 @@ regionAfterBreak d = go False [d]
         DNewline -> go True rest
         DCat a b -> go broke (a : b : rest)
         DVariant _ brokenD -> go broke (brokenD : rest)
+        DPrefer a _ -> go broke (a : rest)
         _
           | Just (_, y) <- unwrap x -> go broke (y : rest)
           | otherwise -> go broke rest
@@ -402,6 +407,7 @@ openingRegions = \case
   DLocated s d -> s : openingRegions d
   DCat a b -> after a b
   DVariant _ b -> openingRegions b
+  DPrefer a _ -> openingRegions a
   d -> foldMap (openingRegions . snd) (unwrap d)
   where
     after a b

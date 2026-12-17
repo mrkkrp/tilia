@@ -325,8 +325,8 @@ spec = do
     it "parses branches that parse together as one module" $
       branchesParsed atDeclarations `shouldBe` Just 1
 
-    it "parses alternatives that do not parse together a branch leaf at a time" $
-      branchesParsed alternatives `shouldBe` Just 2
+    it "parses alternatives that do not parse together a branch leaf at a time"
+      $ branchesParsed alternatives `shouldBe` Just 2
 
     it "leaves out a branch leaf that does not parse" $
       branchesParsed oneAlternativeParses `shouldBe` Just 1
@@ -370,13 +370,15 @@ spec = do
         `shouldBe` Left
           "the alternative that the #error at line 7 aborts cannot be formatted without parsing it"
 
-    it "names the line of an #error that settling a conditional leaves unguarded" $
-      formatCpp defaultSettings abortingWhereSettled
+    it
+      "names the line of an #error that settling a conditional leaves unguarded"
+      $ formatCpp defaultSettings abortingWhereSettled
         `shouldBe` Left
           "the alternative that the #error at line 10 aborts cannot be formatted without parsing it"
 
-    it "refuses a branch that a conditional around it asking the same question rules out" $
-      formatCpp defaultSettings ruledOut
+    it
+      "refuses a branch that a conditional around it asking the same question rules out"
+      $ formatCpp defaultSettings ruledOut
         `shouldBe` Left
           "the branch at line 6 is ruled out by a conditional around it that asks the same question"
 

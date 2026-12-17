@@ -127,8 +127,9 @@ spec = withEachSettings $ \settings -> do
     it "puts leading commas under the opening bracket" $
       out (broken (ledByCommas 0 [txt "a", txt "b", txt "c"]))
         `shouldBe` "[ a\n, b\n, c\n]\n"
-    it "puts leading commas under the first item where the closing bracket goes a step in" $
-      out (broken (ledByCommas 1 [txt "a", txt "b"]))
+    it
+      "puts leading commas under the first item where the closing bracket goes a step in"
+      $ out (broken (ledByCommas 1 [txt "a", txt "b"]))
         `shouldBe` "[ a\n  , b\n" <> step 1 <> "]\n"
     it "adds nothing to leading commas when flat" $
       out (flat (ledByCommas 0 [txt "a", txt "b"]))

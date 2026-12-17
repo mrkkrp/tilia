@@ -299,8 +299,8 @@ spec = do
         (OpName "plus")
         `shouldBe` Resolved defaultFixity ReportDefault
 
-    it "still blames one for a name bound inside the function of a view pattern" $
-      lookupFixity
+    it "still blames one for a name bound inside the function of a view pattern"
+      $ lookupFixity
         ( fullScope
             "{-# LANGUAGE ViewPatterns #-}\nmodule M where\nimport Opaque\n((\\clamp -> clamp) -> n) = 1\n"
         )
@@ -323,8 +323,8 @@ spec = do
         (OpName "clamp")
         `shouldBe` Unresolved (unreadOnly "Opaque")
 
-    it "still blames one for a type when the module defines only a constructor" $
-      lookupFixity
+    it "still blames one for a type when the module defines only a constructor"
+      $ lookupFixity
         (fullScope "module M where\nimport Opaque\ndata T = Int :+: Int\n")
         InTypes
         Nothing
@@ -408,21 +408,22 @@ spec = do
         (OpName ":+:")
         `shouldBe` Unresolved (unreadOnly "Opaque")
 
-    it "does not take a name a module brings in for settled where it leaves the name unsettled" $
-      let leavingMin = \case
-            "Opaque" ->
-              mempty
-                { exportsCertainNames =
-                    Set.singleton (InTerms, OpName "min"),
-                  exportsUnknownFixities =
-                    Map.singleton
-                      ThisModule
-                      (Set.singleton (InTerms, OpName "min"))
-                }
-            m -> knowingExports m
-          scope = scopeIn leavingMin "module M where\nimport Opaque\n"
-       in lookupFixity scope InTerms Nothing (OpName "min")
-            `shouldBe` Unresolved (unreadOnly "Opaque")
+    it
+      "does not take a name a module brings in for settled where it leaves the name unsettled"
+      $ let leavingMin = \case
+              "Opaque" ->
+                mempty
+                  { exportsCertainNames =
+                      Set.singleton (InTerms, OpName "min"),
+                    exportsUnknownFixities =
+                      Map.singleton
+                        ThisModule
+                        (Set.singleton (InTerms, OpName "min"))
+                  }
+              m -> knowingExports m
+            scope = scopeIn leavingMin "module M where\nimport Opaque\n"
+         in lookupFixity scope InTerms Nothing (OpName "min")
+              `shouldBe` Unresolved (unreadOnly "Opaque")
 
     it "lets a file be formatted whose every unsettled name is accounted for" $
       let source =
@@ -514,8 +515,9 @@ spec = do
       capturedIn "instance Semigroup T where\n  a <> b = a\nf = a <> b\n"
         `shouldBe` []
 
-    it "is not captured where bindings of different fixities could each capture it" $
-      capturedIn
+    it
+      "is not captured where bindings of different fixities could each capture it"
+      $ capturedIn
         "f op = let infixr 5 `op`\n           a `op` b = a in 1 `op` 2\n"
         `shouldBe` []
 

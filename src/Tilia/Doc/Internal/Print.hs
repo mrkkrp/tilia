@@ -16,7 +16,7 @@ import Data.Text qualified as T
 import Tilia.Doc.Internal
 import Tilia.Doc.Internal.Print.Comment (comment, uncrowded)
 import Tilia.Doc.Internal.Print.Event (printEvents)
-import Tilia.Doc.Internal.Print.Fit (fracture, opensUp)
+import Tilia.Doc.Internal.Print.Fit (fits, fracture, opensUp)
 import Tilia.Doc.Internal.Print.Indent
 import Tilia.Doc.Internal.Print.Out (Out (..), emptyOut, onPage)
 import Tilia.Doc.Internal.Print.Page
@@ -106,6 +106,15 @@ go env = \case
   DVariant flatD brokenD
     | broken -> go env brokenD
     | otherwise -> go env flatD
+  DPrefer a b -> \out ->
+    let fitting =
+          fits
+            (envUnboxed env)
+            (envLimit env)
+            (point (envNest env) out)
+            (envLayout env)
+            (envHeldFlat env)
+     in go env (if fitting a || not (fitting b) then a else b) out
   DLocated _ d -> go env d
   DFence _ d -> go env d
   DDeclDelimiter DeclSeparate -> onPage emptyLine

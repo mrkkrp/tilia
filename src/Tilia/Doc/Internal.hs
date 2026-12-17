@@ -69,6 +69,13 @@ data Doc
     -- both layouts of everything inside it; a construct nested @n@ deep
     -- would be built @2^n@ times.
     DVariant Doc Doc
+  | -- | Choose the second document where its first line, laid out where it
+    -- stands, ends within the column limit and the first's does not, and
+    -- the first otherwise.
+    --
+    -- The fields are lazy for the reason a variant's are. What reads a
+    -- document without laying it out reads the first.
+    DPrefer Doc Doc
   | -- | A referent identifies an element which provides the reference
     -- indentation level for relative indentation encoded by 'DIndented'.
     DReferent !(Maybe Span) !Doc
@@ -263,6 +270,7 @@ printsNothing = \case
   DDeclarationsStart -> True
   DCat a b -> printsNothing a && printsNothing b
   DVariant flatD brokenD -> printsNothing flatD && printsNothing brokenD
+  DPrefer a b -> printsNothing a && printsNothing b
   DDeclDelimiter style -> style /= DeclSeparate
   d -> maybe False (printsNothing . snd) (unwrap d)
 

@@ -11,8 +11,18 @@
   an abstract closed family is no longer spaced inside both of its
   brackets. A space goes only before a closing bracket its body would run
   into: `[d|infixl 6 +++ |]`. [PR 649].
+* What stands before a `$`, or before an operator a block hangs from, is
+  broken where its line would run past the column limit, and the operator
+  then leads the next line, as any other operator does. It used to stay on
+  one line however long it was. [Issue 648].
+* A right-hand side, or the body of a case alternative or a lambda, whose
+  chain of operators can neither hang nor trail beside the `=` or `->`
+  within the column limit goes on the next line, rather than leaving the
+  start of the chain beside it. [PR 651].
 
+[Issue 648]: https://github.com/mrkkrp/tilia/issues/648
 [PR 649]: https://github.com/mrkkrp/tilia/pull/649
+[PR 651]: https://github.com/mrkkrp/tilia/pull/651
 
 ## Tilia 0.3.0.0
 

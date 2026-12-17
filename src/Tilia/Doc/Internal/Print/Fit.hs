@@ -1,11 +1,10 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
 
--- | Whether a group of a document fits on its line: whether a frangible
--- group runs past the column limit, and whether a comment opens a group
--- up.
+-- | Whether a part of a document fits on its line.
 module Tilia.Doc.Internal.Print.Fit
   ( fracture,
+    fits,
     opensUp,
   )
 where
@@ -20,7 +19,12 @@ import Tilia.Doc.Internal
     Layout (..),
     unwrap,
   )
-import Tilia.Doc.Internal.Print.Point (Point (..), space, writing)
+import Tilia.Doc.Internal.Print.Point
+  ( Point (..),
+    printedColumn,
+    space,
+    writing,
+  )
 
 -- | Where the first line of a frangible document laid out broken stops, if
 -- it breaks from this point: if it runs past the column limit flat and
@@ -40,9 +44,29 @@ fracture unboxed limit from d
   | otherwise = Nothing
   where
     flat bound =
-      pointColumn (fst (reached unboxed limit bound from [(Flat, True, d)]))
-    broken@(Point end _, _) =
-      reached unboxed limit maxBound from [(Broken, False, d)]
+      printedColumn (fst (reached unboxed limit bound from [(Flat, True, d)]))
+    end = printedColumn (fst broken)
+    broken = reached unboxed limit maxBound from [(Broken, False, d)]
+
+-- | Does the first line of a document, laid out from this point, end within
+-- the column limit?
+fits ::
+  -- | Whether @(#@ and @#)@ lex as brackets.
+  Choice "unboxedSumOrTuples" ->
+  -- | The column limit.
+  Int ->
+  -- | Where the line has reached where it starts.
+  Point ->
+  -- | The layout in force.
+  Layout ->
+  -- | Whether a flat group around it holds it.
+  Bool ->
+  -- | The document.
+  Doc ->
+  Bool
+fits unboxed limit from layout held d =
+  printedColumn (fst (reached unboxed limit limit from [(layout, held, d)]))
+    <= limit
 
 -- | Where a line reaches, or the first point past the bound, and whether
 -- the line ends there rather than what is laid out on it.
@@ -62,7 +86,7 @@ reached ::
 reached unboxed limit bound = walk
   where
     walk p items
-      | pointColumn p > bound = (p, True)
+      | printedColumn p > bound = (p, True)
       | otherwise = case items of
           [] -> (p, False)
           (layout, held, x) : rest -> item p layout held x rest
@@ -95,6 +119,11 @@ reached unboxed limit bound = walk
       DVariant flatD brokenD -> case layout of
         Broken -> item p layout held brokenD rest
         _ -> item p layout held flatD rest
+      DPrefer a b
+        | fitting a || not (fitting b) -> item p layout held a rest
+        | otherwise -> item p layout held b rest
+        where
+          fitting = fits unboxed limit p layout held
       DNewline -> (p, True)
       DDeclDelimiter _ -> walk p rest
       DComment placement _ y -> case placement of
@@ -138,6 +167,7 @@ opensUp d = case go' (Bracketing 0 False False) d of
       DGroup _ _ -> printed
       DCat x y -> after x y
       DVariant flatD _ -> go' b flatD
+      DPrefer a _ -> go' b a
       DNewline -> lineEnded
       DVerbatimBreak{} -> lineEnded
       DCppChoice{} -> lineEnded

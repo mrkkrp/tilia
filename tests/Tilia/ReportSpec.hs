@@ -320,11 +320,13 @@ spec = do
       stdinReport (Palette Plain Plain) "a\n" [("A.hs", Unchanged)]
         `shouldBe` Report "a\n" []
 
-    it "gives the module back as it was read where it was declined, and says why" $ do
-      let report = stdinReport (Palette Plain Plain) "a\n" [("A.hs", decline)]
-      reportOut report `shouldBe` "a\n"
-      T.unwords (fmap T.strip (reportErr report))
-        `shouldSatisfy` T.isInfixOf "will not format A.hs"
+    it
+      "gives the module back as it was read where it was declined, and says why"
+      $ do
+        let report = stdinReport (Palette Plain Plain) "a\n" [("A.hs", decline)]
+        reportOut report `shouldBe` "a\n"
+        T.unwords (fmap T.strip (reportErr report))
+          `shouldSatisfy` T.isInfixOf "will not format A.hs"
 
     it "prints no module where it failed, and says why" $ do
       let report = stdinReport (Palette Plain Plain) "a\n" [("A.hs", failure)]

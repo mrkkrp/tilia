@@ -64,6 +64,7 @@ import Tilia.Doc
     mapChildren,
     onlyBreaks,
     onlySpacing,
+    preferred,
     printedFrom,
     printsNothing,
     printsOnOneLine,
@@ -491,11 +492,13 @@ merge written conditionals guards varied settledOthers = go Broken
     alike layout xs ys =
       length xs == length ys && and (zipWith (agree varied layout) xs ys)
 
-    choice layout ds
+    choice layout = choiceAmong layout . fmap preferred
+
+    choiceAmong layout ds
       | (d : _) <- mapMaybe (settledChoice layout ds) settledOthers = d
-    choice _ ds
+    choiceAmong _ ds
       | all blank ds = fromMaybe mempty (find (not . printsNothing) ds)
-    choice layout ds = case unsnoc
+    choiceAmong layout ds = case unsnoc
       (fmap (mconcat . separatorGlued layout . spine) ds) of
       Just (branches, fallback) ->
         Doc.cppChoice
@@ -555,6 +558,7 @@ agree varied layout a0 b0
     lone = \case
       DCat _ _ -> False
       DVariant{} -> False
+      DPrefer{} -> False
       d -> not (onlySpacing d)
 
 -- | Would these two spines print the same, laid out like this?
@@ -1236,6 +1240,7 @@ layoutFree = \case
   DBreak -> False
   DBreak' -> False
   DVariant{} -> False
+  DPrefer{} -> False
   DCppChoice{} -> False
   DGroup{} -> True
   d -> getAll (foldChildren (All . layoutFree) d)
@@ -1318,6 +1323,7 @@ weigh layout = go
       DCat a b -> go a + go b
       DVariant flatD brokenD ->
         go (case layout of Broken -> brokenD; _ -> flatD)
+      DPrefer a _ -> go a
       DCppChoice _ bs e -> sum (fmap (go . snd) bs) + go e
       DText _ t -> T.length t
       DCppDirective _ t -> T.length t
