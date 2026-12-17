@@ -254,22 +254,25 @@ spec = do
       fmap (impliedBy True) ["if A", "elif A"]
         `shouldBe` [defined "A", defined "A"]
 
-    it "learns nothing from a macro that is 0, which it may be by not being defined" $
-      (impliedBy False "if A", impliedBy True "if !A")
+    it
+      "learns nothing from a macro that is 0, which it may be by not being defined"
+      $ (impliedBy False "if A", impliedBy True "if !A")
         `shouldBe` (mempty, mempty)
 
-    it "reads both sides of a conjunction that holds and of a disjunction that fails" $
-      ( impliedBy True "if defined(A) && !defined(B)",
-        impliedBy False "if defined(A) || defined(B)"
-      )
+    it
+      "reads both sides of a conjunction that holds and of a disjunction that fails"
+      $ ( impliedBy True "if defined(A) && !defined(B)",
+          impliedBy False "if defined(A) || defined(B)"
+        )
         `shouldBe` ( defined "A" <> notDefined "B",
                      notDefined "A" <> notDefined "B"
                    )
 
-    it "learns nothing from a conjunction that fails or a disjunction that holds" $
-      ( impliedBy False "if defined(A) && defined(B)",
-        impliedBy True "if defined(A) || defined(B)"
-      )
+    it
+      "learns nothing from a conjunction that fails or a disjunction that holds"
+      $ ( impliedBy False "if defined(A) && defined(B)",
+          impliedBy True "if defined(A) || defined(B)"
+        )
         `shouldBe` (mempty, mempty)
 
     it "learns nothing from a call of a macro other than a version test" $

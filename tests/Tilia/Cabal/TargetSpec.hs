@@ -605,10 +605,11 @@ spec = do
           `shouldReturn` Left (NoSuchFile missing)
 
     it "refuses a file outside the project" $
-      withProject [("only.cabal", package "only" "src")] $ \root -> withFiles [("B.hs", "module B where\n")] $ \elsewhere -> do
-        let outside = elsewhere </> "B.hs"
-        filesOfTargets root [File outside]
-          `shouldReturn` Left (NotInProject outside (prPath root))
+      withProject [("only.cabal", package "only" "src")] $ \root ->
+        withFiles [("B.hs", "module B where\n")] $ \elsewhere -> do
+          let outside = elsewhere </> "B.hs"
+          filesOfTargets root [File outside]
+            `shouldReturn` Left (NotInProject outside (prPath root))
 
     it "leaves out a file named on its own that .tiliaignore ignores"
       $ withProject

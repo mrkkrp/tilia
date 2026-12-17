@@ -723,9 +723,10 @@ obtain corpus = case corpusSource corpus of
   where
     inTurn _ [] = pure (Right ())
     inTurn root (name : rest) =
-      fetch (hackage name) (root </> name <> ".tar.gz") (root </> name) >>= \case
-        Left problem -> pure (Left problem)
-        Right () -> inTurn root rest
+      fetch (hackage name) (root </> name <> ".tar.gz") (root </> name)
+        >>= \case
+          Left problem -> pure (Left problem)
+          Right () -> inTurn root rest
 
 -- | Put an archive's contents where they are wanted, if they are not there.
 --

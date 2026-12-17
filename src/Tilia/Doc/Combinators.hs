@@ -30,6 +30,7 @@ module Tilia.Doc.Combinators
     frangible,
     infrangible,
     variant,
+    prefer,
     commentEndingTheLine,
     located,
     unclaimed,
@@ -224,6 +225,16 @@ variant ::
   Doc ->
   Doc
 variant = DVariant
+
+-- | The first document, or the second where only the second's first line
+-- fits within the column limit.
+prefer ::
+  -- | The document preferred.
+  Doc ->
+  -- | The document otherwise.
+  Doc ->
+  Doc
+prefer = DPrefer
 
 -- | A comment that ends its line, as a Haddock written as a @--@ line does.
 commentEndingTheLine ::

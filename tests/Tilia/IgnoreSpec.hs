@@ -19,9 +19,11 @@ spec = do
     it "without a slash matches a name at any depth" $
       "*.hs" `ignores` ["A.hs", "src/A.hs", "src/x/B.hs"] `butNot` ["A.hsc"]
 
-    it "with a slash at the start or in the middle matches from the file's directory" $ do
-      "/foo" `ignores` ["foo/a.hs"] `butNot` ["a/foo/b.hs"]
-      "doc/*" `ignores` ["doc/x", "doc/y/x"] `butNot` ["a/doc/x"]
+    it
+      "with a slash at the start or in the middle matches from the file's directory"
+      $ do
+        "/foo" `ignores` ["foo/a.hs"] `butNot` ["a/foo/b.hs"]
+        "doc/*" `ignores` ["doc/x", "doc/y/x"] `butNot` ["a/doc/x"]
 
     it "with a slash at the end matches directories alone" $
       "foo/" `ignores` ["foo/a.hs", "a/foo/b.hs"] `butNot` ["foo", "a/foo"]
@@ -46,10 +48,11 @@ spec = do
       "[a-c]x" `ignores` ["bx"] `butNot` ["dx"]
       "x[[:digit:]]" `ignores` ["x1"] `butNot` ["xa"]
 
-    it "with a bracket takes a ] first, a - last, and what is escaped as is" $ do
-      "[]a].hs" `ignores` ["].hs", "a.hs"] `butNot` ["b.hs"]
-      "[a-].hs" `ignores` ["a.hs", "-.hs"] `butNot` ["b.hs"]
-      "[a\\-c]x" `ignores` ["-x", "ax", "cx"] `butNot` ["bx"]
+    it "with a bracket takes a ] first, a - last, and what is escaped as is"
+      $ do
+        "[]a].hs" `ignores` ["].hs", "a.hs"] `butNot` ["b.hs"]
+        "[a-].hs" `ignores` ["a.hs", "-.hs"] `butNot` ["b.hs"]
+        "[a\\-c]x" `ignores` ["-x", "ax", "cx"] `butNot` ["bx"]
 
     it "with ** inside a name matches as * does" $
       "x/a**b" `ignores` ["x/axyb"] `butNot` ["x/a/b"]
@@ -107,8 +110,9 @@ spec = do
       nested [(["src"], "/*\n!/keep.hs\n")] ["src/a.hs"] ["src/keep.hs"]
 
   describe "a file of a project" $ do
-    it "is ignored by the .tiliaignore files above it, whether it exists or not" $
-      withProject $ \root -> do
+    it "is ignored by the .tiliaignore files above it, whether it exists or not"
+      $ withProject
+      $ \root -> do
         isIgnoredInProject root (root </> "src" </> "Generated.hs")
           `shouldReturn` True
         isIgnoredInProject root (root </> "src" </> "inner" </> "A.hs-boot")

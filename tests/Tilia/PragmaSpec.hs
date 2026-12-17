@@ -66,8 +66,9 @@ spec = do
           "module M where\nxs = [x|x<-[1]]\n{-# LINE 9 \"O.hs\" #-}\n"
           `shouldBe` True
 
-      it "a line marker written with a number where CPP is on, which cpp passes on" $
-        movesPositions (Set.singleton Cpp) "module M where\n# 9 \"O.hs\"\n"
+      it
+        "a line marker written with a number where CPP is on, which cpp passes on"
+        $ movesPositions (Set.singleton Cpp) "module M where\n# 9 \"O.hs\"\n"
           `shouldBe` True
 
       it "a #! line below the top where CPP is on, which cpp passes on" $
@@ -212,8 +213,8 @@ spec = do
         "{-# LANGUAGE GHC2021 #-}\nmodule M where\n"
         `shouldSatisfy` \es ->
           all (`Set.member` es) [OverloadedStrings, ImportQualifiedPost]
-    it "switches what the module switches on top of its edition, wherever named" $
-      inForceUnder
+    it "switches what the module switches on top of its edition, wherever named"
+      $ inForceUnder
         []
         "{-# LANGUAGE NoLambdaCase #-}\n{-# LANGUAGE GHC2024 #-}\nmodule M where\n"
         `shouldSatisfy` Set.notMember LambdaCase

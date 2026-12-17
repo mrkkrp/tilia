@@ -101,8 +101,10 @@ spec = describe "formatting what an editor holds" $ do
     withProject $ \buffer ->
       buffer ("src" </> "Checks.hs") alternatives `shouldReturn` CameOut
 
-  it "declines an operator it cannot settle where the branches do not parse together" $
-    withProject $ \buffer ->
+  it
+    "declines an operator it cannot settle where the branches do not parse together"
+    $ withProject
+    $ \buffer ->
       buffer ("src" </> "Uses.hs") alternativesUsingUnknown
         `shouldReturn` CameDeclined 24
 

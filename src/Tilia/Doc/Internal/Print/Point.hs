@@ -10,6 +10,7 @@ module Tilia.Doc.Internal.Print.Point
     startingAt,
     startedAtMargin,
     space,
+    printedColumn,
     writing,
   )
 where
@@ -53,6 +54,14 @@ startingAt column = Point column AfterNothing
 -- out is printed.
 startedAtMargin :: Point
 startedAtMargin = Point 0 (AfterText ' ' ' ')
+
+-- | The column a line reaches as printed, without a space laid out at its
+-- end.
+printedColumn :: Point -> Int
+printedColumn p = case pointSeam p of
+  AfterSpace _ _ -> pointColumn p - 1
+  _ -> pointColumn p
+{-# INLINE printedColumn #-}
 
 -- | Lay out a space, unless the line ends in one or in nothing, writing it
 -- with the text that comes after it.

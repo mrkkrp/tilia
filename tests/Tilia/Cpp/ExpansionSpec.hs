@@ -81,8 +81,9 @@ spec = do
     it "leave out a line cpp passes on to GHC as it is" $
       hashLines "#label = 1\n" `shouldBe` []
 
-    it "join a directive's lines, without the spaces after its hash and at its end" $
-      hashLines "#  define F(a) \\\n  a  \nx = F(1)\n"
+    it
+      "join a directive's lines, without the spaces after its hash and at its end"
+      $ hashLines "#  define F(a) \\\n  a  \nx = F(1)\n"
         `shouldBe` ["#define F(a)   a"]
 
   describe "whether cpp changes a module" $ do

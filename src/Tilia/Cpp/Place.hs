@@ -248,6 +248,7 @@ widened = fst . go
             (b', cb) = go b
          in (DCat a' b', ca <> cb)
       d@DVariant{} -> (d, Nothing)
+      d@DPrefer{} -> (d, Nothing)
       d
         | Just (w, x) <- unwrap d -> let (x', c) = go x in (wrap w x', c)
         | otherwise -> (d, Nothing)
@@ -434,6 +435,7 @@ beforeWrittenAfter point body = go
         | otherwise -> DLocated s <$> go x
       DCat a b -> (`DCat` b) <$> go a <|> DCat a <$> go b
       DVariant a b -> DVariant (fromMaybe (a <> body) (go a)) <$> go b
+      DPrefer a b -> (`DPrefer` fromMaybe (b <> body) (go b)) <$> go a
       d -> unwrap d >>= \(w, x) -> wrap w <$> go x
 
 ----------------------------------------------------------------------------
@@ -562,6 +564,7 @@ placeAt present written n body continuing = among []
   where
     within ctx d = case d of
       DVariant x y -> DVariant (within ctx x) (within ctx y)
+      DPrefer x y -> DPrefer (within ctx x) (within ctx y)
       DLocated s x
         | spanStartLine s > n -> among ctx d
         | otherwise -> DLocated s (within ctx x)
@@ -718,6 +721,7 @@ firstNesting = \case
   DIndented n _ x -> (+ 2 * n) <$> firstNesting x
   DAligned n x -> (+ n) <$> firstNesting x
   DVariant _ x -> firstNesting x
+  DPrefer x _ -> firstNesting x
   DCppChoice _ bs e -> foldr ((<|>) . firstNesting . snd) (firstNesting e) bs
   d -> firstNesting . snd =<< unwrap d
 
@@ -735,6 +739,7 @@ nestedLike = \case
   DIndented n a x -> DIndented n a . nestedLike x
   DAligned n x -> DAligned n . nestedLike x
   DVariant _ x -> nestedLike x
+  DPrefer x _ -> nestedLike x
   DCppChoice _ bs e ->
     nestedLike (fromMaybe e (find (isJust . firstNesting) (fmap snd bs)))
   d -> maybe id (nestedLike . snd) (unwrap d)
@@ -755,6 +760,7 @@ boundsOf = \case
     (found, Nothing) -> found
     (Nothing, found) -> found
   DVariant _ b -> boundsOf b
+  DPrefer a _ -> boundsOf a
   d -> boundsOf . snd =<< unwrap d
   where
     hull = \case

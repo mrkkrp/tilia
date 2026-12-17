@@ -195,8 +195,9 @@ reexports = describe "an operator a module passes on" $ do
       "module M ((<+>)) where\nimport Control.Arrow\ninfixr 3 <+>\n(<+>) :: Int -> Int -> Int\na <+> b = a + b\n"
       `shouldReturn` Just (Fixity RightAssoc 3)
 
-  it "comes from the import its qualifier names, though the module declares one too" $
-    chased
+  it
+    "comes from the import its qualifier names, though the module declares one too"
+    $ chased
       "module M ((Disp.<+>)) where\nimport qualified Text.PrettyPrint as Disp\ninfixl 1 <+>\n(<+>) :: Int -> Int -> Int\na <+> b = a + b\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
@@ -216,11 +217,12 @@ reexports = describe "an operator a module passes on" $ do
     Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 6)
 
-  it "is not the module's own for a constructor its type is handed on without" $ do
-    answer <-
-      chasedModule "module M (T) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
-    Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
-      `shouldBe` Nothing
+  it "is not the module's own for a constructor its type is handed on without"
+    $ do
+      answer <-
+        chasedModule "module M (T) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
+      Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
+        `shouldBe` Nothing
 
   it "is not answered at all when the module it came from cannot be read" $
     chased "module M ((<+>)) where\nimport No.Such.Module\n"
@@ -231,8 +233,9 @@ reexports = describe "an operator a module passes on" $ do
       "module M ((Disp.<+>)) where\nimport qualified No.Such.Module as Q\nimport qualified Text.PrettyPrint as Disp\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
-  it "is not held up by an unread import that is qualified when it is written plainly" $
-    chased
+  it
+    "is not held up by an unread import that is qualified when it is written plainly"
+    $ chased
       "module M ((<+>)) where\nimport qualified No.Such.Module\nimport Text.PrettyPrint\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
@@ -241,28 +244,33 @@ reexports = describe "an operator a module passes on" $ do
       "module M ((<+>)) where\nimport No.Such.Module (first)\nimport Text.PrettyPrint\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
-  it "is answered by an import that certainly brings it in, though an unread one could have supplied it" $
-    chased
+  it
+    "is answered by an import that certainly brings it in, though an unread one could have supplied it"
+    $ chased
       "module M ((Disp.<+>)) where\nimport qualified No.Such.Module as Disp\nimport qualified Text.PrettyPrint as Disp\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
-  it "comes from a T(..) that certainly brings it in, though an unread import could have supplied it" $
-    chased
+  it
+    "comes from a T(..) that certainly brings it in, though an unread import could have supplied it"
+    $ chased
       "module M ((Disp.<+>)) where\nimport qualified No.Such.Module as Disp\nimport qualified Text.PrettyPrint as Disp (Doc (..))\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
-  it "is still not answered when an unread import could have supplied it and none brings it in for certain" $
-    chased
+  it
+    "is still not answered when an unread import could have supplied it and none brings it in for certain"
+    $ chased
       "module M ((Disp.<+>)) where\nimport qualified No.Such.Module as Disp\nimport qualified Text.PrettyPrint as Disp (Doc)\n"
       `shouldReturn` Nothing
 
-  it "comes from the import that decides its type, though an unread one could have supplied the name" $
-    chased
+  it
+    "comes from the import that decides its type, though an unread one could have supplied the name"
+    $ chased
       "module M (Doc (..)) where\nimport No.Such.Module (T (..))\nimport Text.PrettyPrint\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
-  it "is still not answered when the import its type comes from does not certainly bring it in" $
-    chased
+  it
+    "is still not answered when the import its type comes from does not certainly bring it in"
+    $ chased
       "module M (Doc (..)) where\nimport No.Such.Module (T (..))\nimport Text.PrettyPrint (Doc)\n"
       `shouldReturn` Nothing
 
@@ -279,15 +287,17 @@ reexports = describe "an operator a module passes on" $ do
       `shouldBe` [otherModule "No.Such.Module" []]
     unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` []
 
-  it "leaves the members of a type from an unread module unsettled, but not what it hands on besides" $ do
-    answer <-
-      chasedModule
-        "module M (T (..), (<+>)) where\nimport No.Such.Module\nimport Text.PrettyPrint\n"
-    unsettledThrough answer (InTerms, OpName "anything")
-      `shouldBe` [otherModule "No.Such.Module" []]
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` []
-    Map.lookup (InTerms, OpName "<+>") (exportsFixities answer)
-      `shouldBe` Just (Fixity LeftAssoc 6)
+  it
+    "leaves the members of a type from an unread module unsettled, but not what it hands on besides"
+    $ do
+      answer <-
+        chasedModule
+          "module M (T (..), (<+>)) where\nimport No.Such.Module\nimport Text.PrettyPrint\n"
+      unsettledThrough answer (InTerms, OpName "anything")
+        `shouldBe` [otherModule "No.Such.Module" []]
+      unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` []
+      Map.lookup (InTerms, OpName "<+>") (exportsFixities answer)
+        `shouldBe` Just (Fixity LeftAssoc 6)
 
   it "is unsettled where nothing but a splice could have declared it" $ do
     answer <-
@@ -295,11 +305,12 @@ reexports = describe "an operator a module passes on" $ do
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M ((<+>)) where\n$(pure [])\n"
     unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
-  it "is unsettled where it may be a member of a type only a splice declares" $ do
-    answer <-
-      chasedModule
-        "{-# LANGUAGE TemplateHaskell #-}\nmodule M (C (..)) where\n$(pure [])\n"
-    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
+  it "is unsettled where it may be a member of a type only a splice declares"
+    $ do
+      answer <-
+        chasedModule
+          "{-# LANGUAGE TemplateHaskell #-}\nmodule M (C (..)) where\n$(pure [])\n"
+      unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "is unsettled where a module with no export list holds a splice" $ do
     answer <-
@@ -331,13 +342,15 @@ reexports = describe "an operator a module passes on" $ do
       "module M (module Text.PrettyPrint) where\nimport Text.PrettyPrint hiding ((<+>))\n"
       `shouldReturn` Nothing
 
-  it "does not come from a module handed on whole by an import that never names it" $
-    chased
+  it
+    "does not come from a module handed on whole by an import that never names it"
+    $ chased
       "module M (module Text.PrettyPrint) where\nimport Text.PrettyPrint (Doc)\n"
       `shouldReturn` Nothing
 
-  it "does not come from a module handed on whole by an import that hides a type it is a member of" $
-    chased
+  it
+    "does not come from a module handed on whole by an import that hides a type it is a member of"
+    $ chased
       "module M (module Text.PrettyPrint) where\nimport Text.PrettyPrint hiding (Doc (..))\n"
       `shouldReturn` Nothing
 
@@ -345,18 +358,21 @@ reexports = describe "an operator a module passes on" $ do
     chased "module M (module P) where\nimport qualified Text.PrettyPrint as P\n"
       `shouldReturn` Nothing
 
-  it "comes from a module handed on whole that is imported qualified and also unqualified" $
-    chased
+  it
+    "comes from a module handed on whole that is imported qualified and also unqualified"
+    $ chased
       "module M (module P) where\nimport Text.PrettyPrint\nimport qualified Text.PrettyPrint as P\n"
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
-  it "does not come from a module handed on whole that is imported qualified, where the unqualified import hides it" $
-    chased
+  it
+    "does not come from a module handed on whole that is imported qualified, where the unqualified import hides it"
+    $ chased
       "module M (module P) where\nimport Text.PrettyPrint hiding ((<+>))\nimport qualified Text.PrettyPrint as P\n"
       `shouldReturn` Nothing
 
-  it "does not come from a module handed on whole whose qualified import never names it" $
-    chased
+  it
+    "does not come from a module handed on whole whose qualified import never names it"
+    $ chased
       "module M (module P) where\nimport Text.PrettyPrint\nimport qualified Text.PrettyPrint as P (Doc)\n"
       `shouldReturn` Nothing
 
@@ -752,32 +768,35 @@ givenInterfaces = describe "a resolver over the interfaces it is given" $ do
 -- | A resolver over interfaces read off what @ghc --show-iface@ printed
 -- under GHC 9.6, as every interface of GHC 9.8 and older is read.
 shownInterfaces :: Spec
-shownInterfaces = describe "a resolver over interfaces ghc --show-iface printed" $ do
-  it "settles an operator handed on through an import that hides another" $ do
-    resolver <- newResolverFrom (pure . shown)
-    answer <-
-      withReexports
-        (askModule resolver Nothing)
-        "M"
-        ( summarize
-            (Is #implicitPrelude)
-            ( pmModule
-                ( parsed
-                    "module M ((<|>)) where\nimport Control.Applicative hiding (asum)\n"
-                )
-            )
-        )
-    unsettledThrough answer (InTerms, OpName "<|>") `shouldBe` []
-    Map.lookup (InTerms, OpName "<|>") (exportsFixities answer)
-      `shouldBe` Just (Fixity LeftAssoc 3)
+shownInterfaces =
+  describe "a resolver over interfaces ghc --show-iface printed" $ do
+    it "settles an operator handed on through an import that hides another" $ do
+      resolver <- newResolverFrom (pure . shown)
+      answer <-
+        withReexports
+          (askModule resolver Nothing)
+          "M"
+          ( summarize
+              (Is #implicitPrelude)
+              ( pmModule
+                  ( parsed
+                      "module M ((<|>)) where\nimport Control.Applicative hiding (asum)\n"
+                  )
+              )
+          )
+      unsettledThrough answer (InTerms, OpName "<|>") `shouldBe` []
+      Map.lookup (InTerms, OpName "<|>") (exportsFixities answer)
+        `shouldBe` Just (Fixity LeftAssoc 3)
 
-  it "decides an operator of the Prelude over an import it cannot read" $ do
-    resolver <- newResolverFrom (pure . shown)
-    let m =
-          parsed "module M where\nimport Unread\nx = mempty `mappend` mempty\n"
-    scope <- scopeFor resolver Nothing (Is #implicitPrelude) (pure (pmModule m))
-    lookupFixity scope InTerms Nothing (OpName "mappend")
-      `shouldBe` Resolved defaultFixity ReportDefault
+    it "decides an operator of the Prelude over an import it cannot read" $ do
+      resolver <- newResolverFrom (pure . shown)
+      let m =
+            parsed
+              "module M where\nimport Unread\nx = mempty `mappend` mempty\n"
+      scope <-
+        scopeFor resolver Nothing (Is #implicitPrelude) (pure (pmModule m))
+      lookupFixity scope InTerms Nothing (OpName "mappend")
+        `shouldBe` Resolved defaultFixity ReportDefault
   where
     shown m = shownInterface =<< Map.lookup m printed
     printed =
@@ -805,28 +824,32 @@ shownInterfaces = describe "a resolver over interfaces ghc --show-iface printed"
 
 -- | A module of the project's own, which an earlier run has read.
 readBefore :: Spec
-readBefore = describe "a module of the project's own, read by an earlier run" $ do
-  it "is answered for as before while its text stays the same" $
-    withFakePlan [("src/Ops.hs", declaring "infixl 6")] $ \plan -> do
-      _ <- newResolver plan >>= (`fixitiesOf` "Ops")
-      newResolver plan
-        >>= (`fixitiesOf` "Ops")
-        >>= ( `shouldBe`
-                Just
-                  (Map.singleton (InTerms, OpName "<+>") (Fixity LeftAssoc 6))
-            )
+readBefore =
+  describe "a module of the project's own, read by an earlier run" $ do
+    it "is answered for as before while its text stays the same" $
+      withFakePlan [("src/Ops.hs", declaring "infixl 6")] $ \plan -> do
+        _ <- newResolver plan >>= (`fixitiesOf` "Ops")
+        newResolver plan
+          >>= (`fixitiesOf` "Ops")
+          >>= ( `shouldBe`
+                  Just
+                    (Map.singleton (InTerms, OpName "<+>") (Fixity LeftAssoc 6))
+              )
 
-  it "is read again once its text has changed" $
-    withFakePlan [("src/Ops.hs", declaring "infixl 6")] $ \plan -> do
-      _ <- newResolver plan >>= (`fixitiesOf` "Ops")
-      for_ (localDirsOf plan) $ \dir ->
-        writeUtf8File (dir </> "src" </> "Ops.hs") (declaring "infixr 2")
-      newResolver plan
-        >>= (`fixitiesOf` "Ops")
-        >>= ( `shouldBe`
-                Just
-                  (Map.singleton (InTerms, OpName "<+>") (Fixity RightAssoc 2))
-            )
+    it "is read again once its text has changed" $
+      withFakePlan [("src/Ops.hs", declaring "infixl 6")] $ \plan -> do
+        _ <- newResolver plan >>= (`fixitiesOf` "Ops")
+        for_ (localDirsOf plan) $ \dir ->
+          writeUtf8File (dir </> "src" </> "Ops.hs") (declaring "infixr 2")
+        newResolver plan
+          >>= (`fixitiesOf` "Ops")
+          >>= ( `shouldBe`
+                  Just
+                    ( Map.singleton
+                        (InTerms, OpName "<+>")
+                        (Fixity RightAssoc 2)
+                    )
+              )
   where
     declaring fixity =
       T.unlines
@@ -2087,13 +2110,13 @@ withPlan plan = do
       certain <- certainNamesOf resolver "Data.List"
       Set.member (InTerms, OpName "isPrefixOf") certain `shouldBe` True
 
-    it "is what one of the project's own modules exports, read from its source" $
-      withFakeProject [("src/Opaque.hs", opaqueSource)] $
-        \rs ->
-          certainNamesOf rs "Opaque"
-            `shouldReturn` ( Set.fromList
-                               [(InTerms, OpName "<+>"), (InTerms, OpName "f")]
-                           )
+    it "is what one of the project's own modules exports, read from its source"
+      $ withFakeProject [("src/Opaque.hs", opaqueSource)]
+      $ \rs ->
+        certainNamesOf rs "Opaque"
+          `shouldReturn` ( Set.fromList
+                             [(InTerms, OpName "<+>"), (InTerms, OpName "f")]
+                         )
 
     it "is what a module in a tarball exports, read from its source" $
       withFakeArchive [("Lib.hs", "module Lib (T (..), f) where\ndata T = C\nf :: Int\nf = 1\n")] $

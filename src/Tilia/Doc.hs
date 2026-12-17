@@ -30,6 +30,7 @@ module Tilia.Doc
     regionOf,
     spine,
     spineAt,
+    preferred,
 
     -- * Questions about a document
     printsNothing,
@@ -73,7 +74,8 @@ import Tilia.Span (Span, spanEndLine, spanStartLine)
 -- Taking documents apart
 
 -- | Combine what a function makes of each document directly inside this
--- one, a variant's broken layout standing for the variant.
+-- one, a variant's broken layout standing for the variant and a
+-- preference's first document for the preference.
 foldChildren ::
   Monoid m =>
   -- | What to make of each document inside.
@@ -84,6 +86,7 @@ foldChildren ::
 foldChildren f = \case
   DCat a b -> f a <> f b
   DVariant _ d -> f d
+  DPrefer d _ -> f d
   DCppChoice _ bs e -> foldr ((<>) . f . snd) (f e) bs
   d -> maybe mempty (f . snd) (unwrap d)
 {-# INLINE foldChildren #-}
@@ -101,12 +104,13 @@ foldlChildren' ::
 foldlChildren' f z = \case
   DCat a b -> let !z' = f z a in f z' b
   DVariant _ d -> f z d
+  DPrefer d _ -> f z d
   DCppChoice _ bs e -> let !z' = foldl' (\acc -> f acc . snd) z bs in f z' e
   d -> maybe z (f z . snd) (unwrap d)
 {-# INLINE foldlChildren' #-}
 
--- | Rewrite the documents directly inside this one, both layouts of a
--- variant included.
+-- | Rewrite the documents directly inside this one, both documents of a
+-- variant or a preference included.
 mapChildren ::
   -- | How to rewrite each document inside.
   (Doc -> Doc) ->
@@ -116,6 +120,7 @@ mapChildren ::
 mapChildren f = \case
   DCat a b -> f a <> f b
   DVariant a b -> DVariant (f a) (f b)
+  DPrefer a b -> DPrefer (f a) (f b)
   DCppChoice cs bs e -> DCppChoice cs [(g, f d) | (g, d) <- bs] (f e)
   d -> maybe d (\(w, x) -> wrap w (f x)) (unwrap d)
 {-# INLINE mapChildren #-}
@@ -148,7 +153,8 @@ spine = \case
   DCat a b -> spine a <> spine b
   d -> [d]
 
--- | 'spine', with the variants resolved the way this layout will print them.
+-- | 'spine', with the variants resolved the way this layout will print them
+-- and the preferences to their first document.
 spineAt ::
   -- | The layout of the group it is printed in.
   Layout ->
@@ -160,7 +166,14 @@ spineAt layout = \case
   DCat a b -> spineAt layout a <> spineAt layout b
   DVariant flatD brokenD ->
     spineAt layout (case layout of Broken -> brokenD; _ -> flatD)
+  DPrefer d _ -> spineAt layout d
   d -> [d]
+
+-- | A document with every preference settled on its first document.
+preferred :: Doc -> Doc
+preferred = \case
+  DPrefer d _ -> preferred d
+  d -> mapChildren preferred d
 
 ----------------------------------------------------------------------------
 -- Questions about a document
@@ -186,6 +199,7 @@ printsOnOneLine layout = \case
   DCat a b -> printsOnOneLine layout a && printsOnOneLine layout b
   DVariant flatD brokenD ->
     printsOnOneLine layout (case layout of Broken -> brokenD; _ -> flatD)
+  DPrefer d _ -> printsOnOneLine layout d
   DNewline -> False
   DBreak -> layout /= Broken
   DBreak' -> layout /= Broken

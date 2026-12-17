@@ -61,16 +61,16 @@ spec = do
         "import Data.Map as M\n"
         >>= (`shouldContain'` "· Data.Map as M: 0 fixities")
 
-    it "counts no fixities for a module read in part rather than call it unread" $
-      let answerOf = \case
-            "Partial" ->
-              mempty
-                { exportsCertainNames = Set.singleton (InTerms, OpName "f"),
-                  exportsUnknownNames = Set.singleton (otherModule "Deep" [])
-                }
-            _ -> mempty
-       in notesAgainst answerOf (pure "import Partial\n")
-            >>= (`shouldContain'` "· Partial: 0 fixities, incomplete at Deep")
+    it "counts no fixities for a module read in part rather than call it unread"
+      $ let answerOf = \case
+              "Partial" ->
+                mempty
+                  { exportsCertainNames = Set.singleton (InTerms, OpName "f"),
+                    exportsUnknownNames = Set.singleton (otherModule "Deep" [])
+                  }
+              _ -> mempty
+         in notesAgainst answerOf (pure "import Partial\n")
+              >>= (`shouldContain'` "· Partial: 0 fixities, incomplete at Deep")
 
     it "names the Prelude, which nobody wrote but everybody imports" $
       notesFor [("Prelude", Just [("+", infixl' 6)])] "f = 1\n"
@@ -214,16 +214,17 @@ spec = do
       told <- throughHspec
       filter ((> outputWidth) . visibleLength) told `shouldBe` []
 
-    it "sets a line it had to break further in than the entry it belongs to" $ do
-      told <- throughHspec
-      let indentOf = T.length . T.takeWhile (== ' ')
-          opens l = "·" `T.isPrefixOf` T.stripStart l
-      case break (T.isInfixOf "Test.Hspec.Core.Spec") told of
-        (above, broken : _)
-          | not (opens broken),
-            (entry : _) <- filter opens (reverse above) ->
-              indentOf broken `shouldSatisfy` (> indentOf entry)
-        _ -> expectationFailure (show told)
+    it "sets a line it had to break further in than the entry it belongs to"
+      $ do
+        told <- throughHspec
+        let indentOf = T.length . T.takeWhile (== ' ')
+            opens l = "·" `T.isPrefixOf` T.stripStart l
+        case break (T.isInfixOf "Test.Hspec.Core.Spec") told of
+          (above, broken : _)
+            | not (opens broken),
+              (entry : _) <- filter opens (reverse above) ->
+                indentOf broken `shouldSatisfy` (> indentOf entry)
+          _ -> expectationFailure (show told)
 
     it "puts each file's account under its name" $
       notesFor [("Prelude", Just [])] "f = 1\n"

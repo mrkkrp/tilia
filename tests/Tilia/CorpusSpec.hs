@@ -420,20 +420,22 @@ check coloration dumpExample primary others example = do
                 printed
           alternatively result settings
             | resultOutcome result `elem` [Formatted, PartlyChecked] =
-                format (Do #check) settings text >>= dumpExample settings example <&> \case
-                  Right formatted
-                    | Just reference <- referenceFor settings,
-                      reference /= formatted ->
-                        broken
-                          ( "does not match the corpus's expected output\n"
-                              <> diff
-                                coloration
-                                ("expected", "ours")
-                                reference
-                                formatted
-                          )
-                    | otherwise -> result
-                  Left e -> broken (describeFormatError Plain e)
+                format (Do #check) settings text
+                  >>= dumpExample settings example
+                  <&> \case
+                    Right formatted
+                      | Just reference <- referenceFor settings,
+                        reference /= formatted ->
+                          broken
+                            ( "does not match the corpus's expected output\n"
+                                <> diff
+                                  coloration
+                                  ("expected", "ours")
+                                  reference
+                                  formatted
+                            )
+                      | otherwise -> result
+                    Left e -> broken (describeFormatError Plain e)
             | otherwise = pure result
             where
               broken why =

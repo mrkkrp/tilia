@@ -345,7 +345,10 @@ application ctx site f x =
           exprHangs ctx (unLoc lastArg)
       | otherwise = Normal
     funcDoc bracing =
-      hsExprIn ctx site{siteFollowed = True, siteBracing = bracing} func
+      hsExprIn
+        ctx
+        site{siteFollowed = True, siteBracing = bracing, siteHanging = False}
+        func
     headPtr = ptr (funcDoc MayBrace)
     headAndInit bracing =
       ref (funcDoc bracing)
@@ -576,14 +579,15 @@ operatorChain ctx outerSite mkBody isDo =
       Operand e -> printBody (mkBody site e)
       chain@(Chain operands@(firstOne :| _) operators) ->
         layoutFrom ctx (foldMap spanOf chain) $
-          if mayTrail
-            then laidOut True MayBrace
-            else leadingForm
+          if siteHanging site && not (null asWritten)
+            then foldr prefer (break <> laidOutAnyway) asWritten
+            else laidOutAnyway
         where
-          leadingForm =
-            mayBraceWhenFlat
-              (if placement == Hanging then MayBrace else NoBrace)
-              (laidOut False)
+          laidOutAnyway = foldr prefer leadingForm asWritten
+          asWritten =
+            [laidOut False Hanging MayBrace | placement == Hanging]
+              <> [laidOut True Normal MayBrace | mayTrail]
+          leadingForm = mayBraceWhenFlat NoBrace (laidOut False Normal)
           placement
             | leadingDo && not (siteInBlock site) = Normal
             | otherwise =
@@ -600,17 +604,20 @@ operatorChain ctx outerSite mkBody isDo =
               isNothing (endingBlock (firstOperand firstOne)) =
                 steps + 1
             | otherwise = steps
-          laidOut trails bracing =
+          laidOut trails p bracing =
             let first' =
                   heldIf
-                    (trails || leadingDo || placement == Hanging)
+                    (trails || leadingDo || p == Hanging)
                     ( render
                         afterOperator
                         firstSteps
                         ( followedBy
                             (listToMaybe operators)
                             firstOne
-                            site{siteBracing = firstBracing bracing}
+                            site
+                              { siteBracing = firstBracing bracing,
+                                siteHanging = False
+                              }
                         )
                         firstOne
                     )
@@ -623,8 +630,8 @@ operatorChain ctx outerSite mkBody isDo =
                   <> if trails
                     then
                       fromFirst
-                        (foldr (piece trails bracing fromFirst) mempty pieces)
-                    else foldr (piece trails bracing fromFirst) mempty pieces
+                        (foldr (piece trails p bracing fromFirst) mempty pieces)
+                    else foldr (piece trails p bracing fromFirst) mempty pieces
           heldIf held = if held then infrangible else id
           followedBy next operand s =
             s
@@ -640,21 +647,21 @@ operatorChain ctx outerSite mkBody isDo =
           firstBracing bracing
             | leadingDo && siteInBlock site = MayBrace
             | otherwise = bracing
-          operatorLine placing previous o operand rendered
+          operatorLine p placing previous o operand rendered
             | leadingDo && not (siteInBlock site) =
                 break <> attachedWith Hanging
-            | otherwise = attachedWith placement
+            | otherwise = attachedWith p
             where
-              attachedWith p =
+              attachedWith q =
                 attachOperator
-                  p
+                  q
                   placing
                   (foldMap spanOf previous)
                   (spanOf o)
                   (foldMap spanOf operand)
                   (hsExpr ctx o)
                   rendered
-          piece trails bracing placing (previous, o, operand, next) rest' =
+          piece trails p bracing placing (previous, o, operand, next) rest' =
             let isLast = isNothing next
                 operandSite =
                   followedBy next operand $
@@ -664,7 +671,7 @@ operatorChain ctx outerSite mkBody isDo =
                       }
                 rendered =
                   heldIf
-                    ((trails || placement == Hanging) && not isLast)
+                    ((trails || p == Hanging) && not isLast)
                     (render (not trails) 1 operandSite operand)
              in if trails
                   then
@@ -672,7 +679,8 @@ operatorChain ctx outerSite mkBody isDo =
                       >+> attach
                         (tailPlacement isLast o operand)
                         (if isLast then rendered else rendered >+> rest')
-                  else operatorLine placing previous o operand rendered <> rest'
+                  else
+                    operatorLine p placing previous o operand rendered <> rest'
           tailPlacement isLast o operand
             | isLast,
               not (maybe True isSingleLine (foldMap spanOf operand)) =
@@ -685,7 +693,6 @@ operatorChain ctx outerSite mkBody isDo =
           couldTrail previous o =
             introducesOperand (fixityOf ctx o)
               && maybe False (writtenOnOneLine ctx) (foldMap spanOf previous)
-              && placement == Normal
               && not (isDo (lastOperand previous))
               && endingBlock (lastOperand previous) /= Just NoSemicolons
 
@@ -1124,7 +1131,7 @@ cmdBody ctx site here = \case
   HsCmdArrApp _ body input arrow rightToLeft ->
     let writtenFirst = if rightToLeft then body else input
         writtenSecond = if rightToLeft then input else body
-     in hsExprIn ctx site writtenFirst
+     in hsExprIn ctx site{siteHanging = False} writtenFirst
           >+> break
             <> ( txt (reserved ctx (arrowText arrow rightToLeft))
                    >+> attachBody
@@ -1554,7 +1561,13 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
     heldBesideTheHead = if parentPlacement == Normal then id else infrangible
     narrowSteps = indentationColumns (ctxIndentation ctx) <= 2
     headSpan = (<>) <$> (spanOf =<< ga_vbar) <*> separatorSpan
-    bound = mkBody plainSite{siteBracing = bracing} body
+    bound =
+      mkBody
+        plainSite
+          { siteBracing = bracing,
+            siteHanging = null guards && parentPlacement == Hanging
+          }
+        body
     separatorSpan = either spanOf spanOf ga_sep
 
 -- | The qualifiers of a guard, a @let@ that ends them put between braces,
@@ -1822,7 +1835,10 @@ data Site = Site
     -- differently from one standing anywhere else.
     siteInBlock :: Bool,
     -- | May a block inside this node put braces round itself?
-    siteBracing :: Bracing
+    siteBracing :: Bracing,
+    -- | Does it hang beside the @=@ or @->@ it was written beside, from
+    -- where it may move to the next line?
+    siteHanging :: Bool
   }
   deriving (Eq, Show)
 
@@ -1832,7 +1848,8 @@ plainSite =
   Site
     { siteFollowed = False,
       siteInBlock = False,
-      siteBracing = NoBrace
+      siteBracing = NoBrace,
+      siteHanging = False
     }
 
 -- | The site of a body a node holds, which takes from the node only
@@ -1848,7 +1865,7 @@ leftmost site = plainSite{siteInBlock = siteInBlock site}
 -- | The site of the part a node ends with, which whatever follows the node
 -- follows.
 rightmost :: Site -> Site
-rightmost site = site{siteInBlock = False}
+rightmost site = site{siteInBlock = False, siteHanging = False}
 
 -- | A block on the lines under the keyword that opens it, a step right of
 -- it, or two where a line a step in follows.

@@ -118,8 +118,9 @@ spec = withEachSettings $ \settings -> do
     it "does not indent a line with nothing on it" $
       out (broken (stepIn (txt "a" <> newline)))
         `shouldBe` step 1 <> "a\n"
-    it "puts held-back text that spills onto lines of its own at the line's indentation" $
-      out (stepIn (txt "  a" <> held "-- x" <> held "-- y" <> newline))
+    it
+      "puts held-back text that spills onto lines of its own at the line's indentation"
+      $ out (stepIn (txt "  a" <> held "-- x" <> held "-- y" <> newline))
         `shouldBe` step 1 <> "  a -- x\n" <> step 1 <> "-- y\n"
     it "lines spilled held-back text up with what was held back before it" $
       out (stepIn (txt "  a" <> held "-- x" <> underPrevious "-- y" <> newline))

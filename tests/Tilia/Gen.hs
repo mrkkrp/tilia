@@ -64,8 +64,8 @@ instance Arbitrary AnyDoc where
   arbitrary = AnyDoc <$> sized (genDoc True True)
   shrink (AnyDoc d) = AnyDoc <$> shrinkDoc d
 
--- | A document with no 'DVariant' and no comment held back, whose text
--- comes out in the order it is written in.
+-- | A document with no 'DVariant', no 'DPrefer' and no comment held back,
+-- whose text comes out in the order it is written in.
 newtype PlainDoc = PlainDoc Doc
   deriving (Eq, Show)
 
@@ -83,7 +83,7 @@ instance Arbitrary FlatSafeDoc where
 
 -- | Build a document.
 genDoc ::
-  -- | Whether 'DVariant' and comments held back may appear.
+  -- | Whether 'DVariant', 'DPrefer' and comments held back may appear.
   Bool ->
   -- | Whether things that force a break may appear.
   Bool ->
@@ -129,8 +129,9 @@ genDoc withVariant withBreaks = go
                    <*> go half
                | withBreaks
                ]
-            <> [ DVariant <$> go half <*> go half
-               | withVariant
+            <> [ choice <$> go half <*> go half
+               | withVariant,
+                 choice <- [DVariant, DPrefer]
                ]
     leaf =
       oneof $
@@ -202,6 +203,7 @@ smaller = \case
   DCppMarginNote d -> [DEmpty, d] <> [DCppMarginNote d' | d' <- smaller d]
   DGroup l d -> [DEmpty, d] <> [DGroup l d' | d' <- smaller d]
   DVariant a b -> [DEmpty, a, b]
+  DPrefer a b -> [DEmpty, a, b]
   DLocated s d -> [DEmpty, d] <> [DLocated s d' | d' <- smaller d]
   DFence s d -> [DEmpty, d] <> [DFence s d' | d' <- smaller d]
   DDeclDelimiter _ -> [DEmpty]
@@ -226,6 +228,7 @@ dangles = isNothing . written []
         | otherwise -> Nothing
       DCat a b -> written seen a >>= (`written` b)
       DVariant a b -> both seen a b
+      DPrefer a b -> both seen a b
       DSeparator _ l t -> both seen l t
       DCppChoice _ bs e ->
         foldr
@@ -238,10 +241,10 @@ dangles = isNothing . written []
 
 -- | Every fragment of literal text the document prints, in order.
 --
--- Undefined in the presence of 'DVariant', which contributes one of two
--- possible sequences depending on a layout this function cannot see, and
--- of a comment held back past text after it; that is what 'PlainDoc'
--- exists to exclude.
+-- Undefined in the presence of 'DVariant' and 'DPrefer', which contribute
+-- one of two possible sequences depending on a layout or a width this
+-- function cannot see, and of a comment held back past text after it; that
+-- is what 'PlainDoc' exists to exclude.
 docTexts :: Doc -> [Text]
 docTexts = \case
   DEmpty -> []
@@ -258,6 +261,7 @@ docTexts = \case
   DCppMarginNote d -> docTexts d
   DGroup _ d -> docTexts d
   DVariant a _ -> docTexts a
+  DPrefer a _ -> docTexts a
   DLocated _ d -> docTexts d
   DFence _ d -> docTexts d
   DDeclDelimiter _ -> []
