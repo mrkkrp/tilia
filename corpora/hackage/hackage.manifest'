@@ -184,7 +184,7 @@ formatted       42f9616d4ec8  Agda-2.8.0/src/full/Agda/TypeChecking/CheckInterna
 formatted       3c254aa7081c  Agda-2.8.0/src/full/Agda/TypeChecking/CompiledClause.hs
 formatted       36f5d8188777  Agda-2.8.0/src/full/Agda/TypeChecking/CompiledClause/Compile.hs
 formatted       763f0fea95c0  Agda-2.8.0/src/full/Agda/TypeChecking/CompiledClause/Compile.hs-boot
-formatted       ce7e5468e489  Agda-2.8.0/src/full/Agda/TypeChecking/CompiledClause/Match.hs
+formatted       37eb855b0e6b  Agda-2.8.0/src/full/Agda/TypeChecking/CompiledClause/Match.hs
 formatted       13bb813a7b18  Agda-2.8.0/src/full/Agda/TypeChecking/CompiledClause/Match.hs-boot
 formatted       92a6df57ca1a  Agda-2.8.0/src/full/Agda/TypeChecking/Constraints.hs
 formatted       4d5e739c44c7  Agda-2.8.0/src/full/Agda/TypeChecking/Constraints.hs-boot
@@ -1463,7 +1463,7 @@ formatted       52caf5793d73  brittany-0.14.0.2/data/Test99.hs
 formatted       7a5d0ee67b99  brittany-0.14.0.2/source/executable/Main.hs
 formatted       690862bf2f8c  brittany-0.14.0.2/source/library/Language/Haskell/Brittany.hs
 formatted       0d6653258b89  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal.hs
-formatted       980a78e5ab6b  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Backend.hs
+formatted       6088a0c31295  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Backend.hs
 formatted       66503feb39e6  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/BackendUtils.hs
 formatted       5226c3e4a3c0  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Config.hs
 formatted       2ec8a82626e9  brittany-0.14.0.2/source/library/Language/Haskell/Brittany/Internal/Config/Types.hs
@@ -2856,7 +2856,7 @@ formatted       4ef59702b6b3  idris-1.3.4/src/Idris/Elab/Rewrite.hs
 formatted       072b782f66bd  idris-1.3.4/src/Idris/Elab/RunElab.hs
 formatted       81f38e07c1fb  idris-1.3.4/src/Idris/Elab/Term.hs
 formatted       f33087f19f51  idris-1.3.4/src/Idris/Elab/Transform.hs
-formatted       ebc0535c9968  idris-1.3.4/src/Idris/Elab/Type.hs
+formatted       8d8028d01a68  idris-1.3.4/src/Idris/Elab/Type.hs
 formatted       c897537bd2ed  idris-1.3.4/src/Idris/Elab/Utils.hs
 formatted       8620686a3e01  idris-1.3.4/src/Idris/Elab/Value.hs
 formatted       86e8e7f068f9  idris-1.3.4/src/Idris/ElabDecls.hs

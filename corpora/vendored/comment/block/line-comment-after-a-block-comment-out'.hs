@@ -9,8 +9,7 @@ import Data.List
       sortOn
     )
 
-count =
-    {- every answer -} -- once
+count = {- every answer -} -- once
     length answers
 
 data Answer
@@ -19,11 +18,9 @@ data Answer
     | No
 
 verdict a = case a of
-    Yes ->
-        {- counted -} -- as one
+    Yes -> {- counted -} -- as one
         1
     No -> 0
 
-skipped = \a ->
-    {- left out -} -- of the count
+skipped = \a -> {- left out -} -- of the count
     0
