@@ -9,6 +9,6 @@ bolts =
       pure ()
   ]
 
-shuttle loom = case loom of
-  Loom (Warp warpName warpCount) (Weft weftName weftCount) (Shuttle speed direction) -> throw speed $ do
+shuttle loom = case loomName loom of
+  "the loom that was woven tight on the frame and then set aside to rest a while" -> throw loom $ do
     pure ()

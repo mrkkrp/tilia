@@ -1427,8 +1427,8 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
         rendered = fmap (hsPat ctx) pats
         patterns = align (sepBy break rendered)
         held = case style of
-          FunctionStyle _ -> id
-          _ -> infrangible
+          LambdaStyle -> infrangible
+          _ -> id
 
     endOfPats = case pats of
       [] -> case style of
