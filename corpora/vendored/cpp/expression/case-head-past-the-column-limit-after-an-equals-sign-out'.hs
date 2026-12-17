@@ -6,9 +6,7 @@ step :: Int -> Char -> Int
 step acc c
 #if MIN_VERSION_base(4,16,0)
     | isDigitCharacter c
-    , notTooLarge acc = case multiplyTheAccumulatorByTenSafely
-        acc
-        (digitValueOf c) of
+    , notTooLarge acc = case multiplyTheAccumulatorByTenSafely acc (digitValueOf c) of
         Just next -> next
 #else
     | isDigit c

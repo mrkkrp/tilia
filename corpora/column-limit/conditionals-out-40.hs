@@ -37,16 +37,12 @@ decimal acc input = case input of
 #if MIN_VERSION_base(4,16,0)
     c
       | isDigitCharacter c,
-        notTooLarge acc -> case multiplyTheAccumulatorByTenSafely
-          acc
-          (digitValueOf c) of
+        notTooLarge acc -> case multiplyTheAccumulatorByTenSafely acc (digitValueOf c) of
           Just next -> decimal next rest
 #else
     c
       | isDigit c,
-        notTooLarge acc -> case multiplyByTen
-          acc
-          (digitToInt c) of
+        notTooLarge acc -> case multiplyByTen acc (digitToInt c) of
           Just next -> decimal next rest
 #endif
           Nothing -> acc
@@ -55,42 +51,31 @@ step :: Int -> Char -> Int
 step acc c
 #if MIN_VERSION_base(4,16,0)
   | isDigitCharacter c,
-    notTooLarge acc = case multiplyTheAccumulatorByTenSafely
-      acc
-      (digitValueOf c) of
+    notTooLarge acc = case multiplyTheAccumulatorByTenSafely acc (digitValueOf c) of
       Just next -> next
 #else
   | isDigit c,
-    notTooLarge acc = case multiplyByTen
-      acc
-      (digitToInt c) of
+    notTooLarge acc = case multiplyByTen acc (digitToInt c) of
       Just next -> next
 #endif
       Nothing -> acc
   | otherwise = acc
 
 anyDigit :: Word# -> Addr# -> Result
-anyDigit acc s = case indexWord8OffAddr#
-  s
-  0# of
+anyDigit acc s =
+  case indexWord8OffAddr# s 0# of
 #if MIN_VERSION_base(4,16,0)
-  w
-    | 1# <-
-        leWord8# (wordToWord8# 0x30##) w,
-      1# <-
-        leWord8# w (wordToWord8# 0x39##) -> case timesWord2#
-        acc
-        10## of
+    w
+      | 1# <- leWord8# (wordToWord8# 0x30##) w,
+        1# <- leWord8# w (wordToWord8# 0x39##) -> case timesWord2# acc 10## of
 #else
-  w
-    | 1# <- leWord# 0x30## w,
-      1# <- leWord# w 0x39## -> case timesWord2#
-        acc
-        10## of
+    w
+      | 1# <- leWord# 0x30## w,
+        1# <- leWord# w 0x39## -> case timesWord2# acc 10## of
 #endif
-        (# 0##, r #) -> OK r
-        _ -> Overflow
-  _ -> Fail
+          (# 0##, r #) -> OK r
+          _ -> Overflow
+    _ -> Fail
 
 report :: Handle -> Status -> IO ()
 report h status

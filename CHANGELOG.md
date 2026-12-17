@@ -23,6 +23,11 @@
   and of a pattern binding is broken where it runs past the column limit,
   as the patterns of a function's equation are. It used to stay on one line
   however long it was. [PR 652].
+* A `case` that hangs from an `=` or `->`, a guard's included, goes on the
+  next line where its head would otherwise run past the column limit,
+  rather than having its scrutinee broken. A chain of operators after the
+  `=` or `->` of a guard now moves to the next line in the same way, as it
+  already does in an equation without guards. [PR 652].
 
 [Issue 648]: https://github.com/mrkkrp/tilia/issues/648
 [PR 649]: https://github.com/mrkkrp/tilia/pull/649

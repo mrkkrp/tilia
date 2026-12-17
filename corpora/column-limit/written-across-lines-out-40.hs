@@ -2,12 +2,13 @@
 -- or , ending it takes past 100 columns.
 module Loom.Across where
 
-tension loom = case lookupTension
-  (warpBeamOf loom)
-  (clothBeamOf loom)
-  (tensionTableOfTheLoom loom) of
-  Just t -> t
-  Nothing -> defaultTension
+tension loom =
+  case lookupTension
+    (warpBeamOf loom)
+    (clothBeamOf loom)
+    (tensionTableOfTheLoom loom) of
+    Just t -> t
+    Nothing -> defaultTension
 
 beat loom
   | hasWarp loom

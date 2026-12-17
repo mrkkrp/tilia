@@ -927,15 +927,16 @@ together formatter reached c
       _ -> getAny (foldChildren (Any . blindOver ranges) d)
     complete found (i, t) = case lookup i found of
       Just d -> Right d
-      Nothing -> case listToMaybe found >>= errorBranch (splitWholes c) t . snd of
-        Just d -> Right d
-        Nothing ->
-          Left
-            . AbortingAlternative
-            . maybe 0 dLine
-            . listToMaybe
-            . unconditionalErrors
-            $ t
+      Nothing ->
+        case listToMaybe found >>= errorBranch (splitWholes c) t . snd of
+          Just d -> Right d
+          Nothing ->
+            Left
+              . AbortingAlternative
+              . maybe 0 dLine
+              . listToMaybe
+              . unconditionalErrors
+              $ t
 
 -- | The document of a configuration whose varied lines hold nothing but an
 -- @#error@: a sibling's, with what it printed from those lines taken out.

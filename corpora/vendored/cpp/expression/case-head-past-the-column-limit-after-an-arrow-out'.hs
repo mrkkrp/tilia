@@ -9,9 +9,7 @@ decimal acc input = case input of
 #if MIN_VERSION_base(4,16,0)
         c
             | isDigitCharacter c
-            , notTooLarge acc -> case multiplyTheAccumulatorByTenSafely
-                acc
-                (digitValueOf c) of
+            , notTooLarge acc -> case multiplyTheAccumulatorByTenSafely acc (digitValueOf c) of
                 Just next -> decimal next rest
 #else
         c

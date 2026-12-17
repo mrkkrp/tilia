@@ -921,16 +921,17 @@ caseOf ::
   MatchGroup GhcPs (LocatedA body) ->
   Doc
 caseOf ctx site mkBody EpAnnHsCase{..} scrutinee mg =
-  ( keyword
-      >+> space
-        <> hsExpr ctx scrutinee
-        <> trailing (keywordAt (spanOf hsCaseAnnOf) "of")
-  )
+  (if siteHanging site then frangible (break <> caseHead) else caseHead)
     <> underKeyword
       site
       (ptr keyword)
       (matchGroup ctx (siteBracing site) mkBody CaseStyle mg)
   where
+    caseHead =
+      keyword
+        >+> space
+          <> hsExpr ctx scrutinee
+          <> trailing (keywordAt (spanOf hsCaseAnnOf) "of")
     keyword = keywordAt (spanOf hsCaseAnnCase) "case"
 
 -- | A lambda, in any of its three spellings.
@@ -1531,25 +1532,26 @@ guardedRhs ::
   -- | The alternative.
   LGRHS GhcPs (LocatedA body) ->
   Doc
-guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guards of
-  [] -> atSpan ctx (grhsSpan grhs) (printBody bound)
-  _ ->
-    located (spanOf lgrhs) . layoutFrom ctx (grhsSpan grhs) $
-      fence
-        headSpan
-        ( heldBesideTheHead
-            ( bar
-                <> align (ref conditions)
-                <> indent 1 (ptr bar) (guardSeparator ctx style)
-            )
-        )
-        <> fence
-          (fmap endOf separatorSpan <> spanOf body)
-          ( indent
-              1
-              (ptr base)
-              (attachAfter separatorSpan (spanOf body) bound)
+guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) =
+  case guards of
+    [] -> atSpan ctx (grhsSpan grhs) (printBody bound)
+    _ ->
+      located (spanOf lgrhs) . layoutFrom ctx (grhsSpan grhs) $
+        fence
+          headSpan
+          ( heldBesideTheHead
+              ( bar
+                  <> align (ref conditions)
+                  <> indent 1 (ptr bar) (guardSeparator ctx style)
+              )
           )
+          <> fence
+            (fmap endOf separatorSpan <> spanOf body)
+            ( indent
+                1
+                (ptr base)
+                (attachAfter separatorSpan (spanOf body) bound)
+            )
   where
     GRHS EpAnn{anns = GrhsAnn{ga_vbar, ga_sep}} guards body = grhs
     bar = refAt (spanOf =<< ga_vbar) leadingBar
@@ -1562,12 +1564,12 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) = case guar
     narrowSteps = indentationColumns (ctxIndentation ctx) <= 2
     headSpan = (<>) <$> (spanOf =<< ga_vbar) <*> separatorSpan
     bound =
-      mkBody
-        plainSite
-          { siteBracing = bracing,
-            siteHanging = null guards && parentPlacement == Hanging
-          }
-        body
+      mkBody plainSite{siteBracing = bracing, siteHanging = hanging} body
+    hanging = case guards of
+      [] -> parentPlacement == Hanging
+      _ ->
+        followsOnLine separatorSpan (spanOf body)
+          && bodyPlacement (mkBody plainSite body) == Hanging
     separatorSpan = either spanOf spanOf ga_sep
 
 -- | The qualifiers of a guard, a @let@ that ends them put between braces,
