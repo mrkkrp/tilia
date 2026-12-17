@@ -802,9 +802,9 @@ crossed written printed =
 -- comment as 'asOrdinary' reads it.
 --
 -- A Haddock written as @--@ lines that hold only spaces is printed as the
--- comments the next pass reads, so it is read as them as well. A @--@
--- comment that cpp joined the lines under it to is read as the comments
--- written on those lines, as the printer reads them.
+-- comments the next pass reads, so it is read as them as well. A comment
+-- that cpp joined a line to the next of is read as the comments written on
+-- its lines, as the printer reads them.
 commentsAsRead :: ParsedModule -> [Comment]
 commentsAsRead m = concatMap readIn (sourceComments (pmSource m))
   where
@@ -815,11 +815,11 @@ commentsAsRead m = concatMap readIn (sourceComments (pmSource m))
         not (onlySpaces c) =
           [c]
       | readByCpp,
-        not (bracketed c),
-        lastLine > spanEndLine (commentSpan c) =
+        any (any endsInBackslash . (`lineAt` ls)) [start .. lastLine - 1] =
           asOrdinary ls =<< lineByLine ls lastLine c
       | otherwise = asOrdinary ls c
       where
+        start = spanStartLine (commentSpan c)
         lastLine = joinedThrough (spanEndLine (commentSpan c))
     joinedThrough n
       | any endsInBackslash (lineAt n ls),
