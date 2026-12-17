@@ -1170,7 +1170,7 @@ partsOf layout = walk [[]] False
           (ps, place', cut') <- partsOf inside place (spineAt inside y),
           length (filter (not . null) ps) > 1 ->
             walk
-              (onto (if aligning w then ps else wrapped w ps) ls)
+              (onto (wrapped w ps) ls)
               (cut || cut' || length (filter (not . all blank) ps) > 1)
               place'
               xs
