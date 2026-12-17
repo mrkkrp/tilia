@@ -1,8 +1,9 @@
 {-# LANGUAGE Arrows #-}
+{-# LANGUAGE LambdaCase #-}
 
 -- A pattern that runs past column 80 is broken over several lines, but for
--- the patterns of a lambda, a case alternative and a proc, which keep their
--- line, since whether what follows them hangs depends on it.
+-- the patterns of a lambda and a proc, which keep their line, since whether
+-- what follows them hangs depends on it.
 module Loom.Patterns where
 
 tension
@@ -42,8 +43,22 @@ weave = \(Loom (Warp warpName warpCount) (Weft weftName weftCount) (Shuttle spee
     warpCount
 
 pick loom = case loom of
-    Loom (Warp warpName warpCount) (Weft weftName weftCount) (Shuttle speedOfIt) ->
-        warpCount
+    Loom
+        (Warp warpName warpCount)
+        (Weft weftName weftCount)
+        (Shuttle speedOfIt load) -> warpCount
+
+pickAny = \case
+    Loom
+        (Warp warpName warpCount)
+        (Weft weftName weftCount)
+        (Shuttle speedOfIt load) -> warpCount
+    _ -> 0
+
+Loom
+    (Warp warpName warpCount)
+    (Weft weftName weftCount)
+    (Shuttle speedOfIt load) = defaultLoom
 
 circuit = proc
     (Loom (Warp warpName warpCount) (Weft weftName weftCount) (Shuttle speed)) ->

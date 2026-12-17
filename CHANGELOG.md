@@ -19,10 +19,15 @@
   chain of operators can neither hang nor trail beside the `=` or `->`
   within the column limit goes on the next line, rather than leaving the
   start of the chain beside it. [PR 651].
+* The pattern of a case alternative, of a `\case` or `\cases` alternative
+  and of a pattern binding is broken where it runs past the column limit,
+  as the patterns of a function's equation are. It used to stay on one line
+  however long it was. [PR 652].
 
 [Issue 648]: https://github.com/mrkkrp/tilia/issues/648
 [PR 649]: https://github.com/mrkkrp/tilia/pull/649
 [PR 651]: https://github.com/mrkkrp/tilia/pull/651
+[PR 652]: https://github.com/mrkkrp/tilia/pull/652
 
 ## Tilia 0.3.0.0
 
