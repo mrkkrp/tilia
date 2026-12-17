@@ -501,7 +501,7 @@ merge written conditionals guards varied settledOthers = go Broken
     choiceAmong layout ds = case unsnoc
       (fmap (mconcat . separatorGlued layout . spine) ds) of
       Just (branches, fallback) ->
-        Doc.cppChoice
+        alignedOut
           (filter (evidenced ds) conditionals)
           (zip (fmap guardText guards) branches)
           fallback
@@ -835,7 +835,7 @@ choiceAt written edge = go Flat False
       Nothing -> False
 
 -- | A choice, lined up as each of its alternatives is lined up where they
--- all are alike.
+-- all open with the same alignment, followed by nothing but a separator.
 alignedOut ::
   -- | The conditionals the alternatives were printed from.
   [Conditional] ->
@@ -850,8 +850,9 @@ alignedOut ws bs e = case traverse aligned (e : fmap snd bs) of
         DAligned n (Doc.cppChoice ws (zip (fmap fst bs) (fmap snd rest)) e')
   _ -> Doc.cppChoice ws bs e
   where
-    aligned = \case
-      DAligned n x -> Just (n, x)
+    aligned d = case spine d of
+      DAligned n x : rest
+        | all onlySeparator rest -> Just (n, x <> mconcat rest)
       _ -> Nothing
 
 -- | Is this document one choice, in nothing but wrappers?
@@ -909,6 +910,10 @@ separatorFirst = \case
       separatorSide t == Just TrailingSeparator ->
         Just (DIndented n a t, DIndented n a (mconcat rest))
   _ -> Nothing
+
+-- | Does this element print nothing but a separator?
+onlySeparator :: Doc -> Bool
+onlySeparator d = printsNothing d || isJust (separatorSide d)
 
 -- | The leading separator a stretch ends with, spacing aside.
 ledInto :: [Doc] -> Maybe Doc
