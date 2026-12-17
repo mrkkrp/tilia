@@ -30,13 +30,15 @@ import Tilia.Doc
 -- conditionals one at a time add up to varying them together, and so what
 -- makes the cost linear.
 combine :: Layout -> Doc -> [(Varied, Doc)] -> Maybe Doc
-combine layout base ds = case filter (\(v, d) -> not (agree v layout base d)) ds of
-  [] -> Just base
-  [(_, only)] -> Just only
-  many -> case (spineAt layout base, [(v, spineAt layout d) | (v, d) <- many]) of
-    ([b], ss)
-      | Just xs <- traverse (\(v, s) -> (,) v <$> sole s) ss -> descend b xs
-    (bs, ss) -> spliced bs ss
+combine layout base ds =
+  case filter (\(v, d) -> not (agree v layout base d)) ds of
+    [] -> Just base
+    [(_, only)] -> Just only
+    many ->
+      case (spineAt layout base, [(v, spineAt layout d) | (v, d) <- many]) of
+        ([b], ss)
+          | Just xs <- traverse (\(v, s) -> (,) v <$> sole s) ss -> descend b xs
+        (bs, ss) -> spliced bs ss
   where
     descend b xs = do
       (own, i) <- unwrap b

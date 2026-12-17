@@ -1,7 +1,8 @@
 {-# LANGUAGE CPP #-}
 
--- A case head each branch breaks past column 80 is broken the same way on
--- every pass, and what both branches go on with stays in each.
+-- A case head that runs past column 80 beside the = in each branch stays
+-- on its line in each, the same on every pass, since what both branches go
+-- on with is laid out from the line it is on.
 module Parse.Step (step) where
 
 step :: Int -> Char -> Int

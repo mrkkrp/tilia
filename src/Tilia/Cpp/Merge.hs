@@ -441,7 +441,7 @@ merge written conditionals guards varied settledOthers = go Broken
           inside
       | otherwise = apart
       where
-        apart = choice layout (fmap mconcat ss)
+        apart = choice layout (fmap (heldWhereTheyBegin . mconcat) ss)
 
     alongsideHeads layout ss = do
       heads <- traverse listToMaybe ss
@@ -1292,6 +1292,13 @@ breaking = \case
       indenting w ->
         not (printsNothing x) && breaking x
     | otherwise -> onlyBreaks d
+
+-- | A document with every frangible group that opens with a line break
+-- held, so that what it holds begins on the line it would begin on flat.
+heldWhereTheyBegin :: Doc -> Doc
+heldWhereTheyBegin = \case
+  d@(DGroup Frangible x) | opensWithBreak Broken x -> Doc.infrangible d
+  d -> mapChildren heldWhereTheyBegin d
 
 -- | Does the first thing this document puts on the page end a line?
 opensWithBreak :: Layout -> Doc -> Bool
