@@ -32,12 +32,18 @@
   guard's `=` or `->` was written after it on its line:
   `| let c' = toInteger c ->` stays as written. Braces are still added
   where the `=` or `->` was written on a later line. [PR 660].
+* A line dominated by one fragment, such as a long string, a long name or
+  the body of a quasi-quotation, taking 70% of the column limit or more, is
+  no longer broken, however far it runs past the limit: breaking it would
+  leave the fragment as wide on a line of its own. A chain such as `it "…" $
+  do` whose description takes up most of the line stays on one. [PR 661].
 
 [Issue 648]: https://github.com/mrkkrp/tilia/issues/648
 [PR 649]: https://github.com/mrkkrp/tilia/pull/649
 [PR 651]: https://github.com/mrkkrp/tilia/pull/651
 [PR 652]: https://github.com/mrkkrp/tilia/pull/652
 [PR 660]: https://github.com/mrkkrp/tilia/pull/660
+[PR 661]: https://github.com/mrkkrp/tilia/pull/661
 
 ## Tilia 0.3.0.0
 
