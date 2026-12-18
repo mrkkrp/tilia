@@ -1,4 +1,4 @@
-## Unreleased
+## Tilia 0.3.1.0
 
 * A block comment written right after a minus or the tick of a promoted
   name is no longer glued to what follows it: `- {- below zero -} reading`
