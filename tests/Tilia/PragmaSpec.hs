@@ -213,8 +213,8 @@ spec = do
         "{-# LANGUAGE GHC2021 #-}\nmodule M where\n"
         `shouldSatisfy` \es ->
           all (`Set.member` es) [OverloadedStrings, ImportQualifiedPost]
-    it "switches what the module switches on top of its edition, wherever named"
-      $ inForceUnder
+    it "switches what the module switches on top of its edition, wherever named" $
+      inForceUnder
         []
         "{-# LANGUAGE NoLambdaCase #-}\n{-# LANGUAGE GHC2024 #-}\nmodule M where\n"
         `shouldSatisfy` Set.notMember LambdaCase

@@ -104,33 +104,31 @@ spec = do
         recallExports cache "thing-1.0" "Opaque"
           `shouldReturn` Just (stoppedAt (otherModule "Middle" ["Deep.Down"]))
 
-      it "tells one stopped below it from one stopped on its own account"
-        $ \cache -> do
-          storeExports
-            cache
-            "thing-1.0"
-            "Blamed"
-            (stoppedAt (otherModule "Deep.Down" []))
-          storeExports cache "thing-1.0" "Itself" unreadable
-          blamed <- recallExports cache "thing-1.0" "Blamed"
-          itself <- recallExports cache "thing-1.0" "Itself"
-          (blamed, itself)
-            `shouldBe` ( Just (stoppedAt (otherModule "Deep.Down" [])),
-                         Just unreadable
-                       )
+      it "tells one stopped below it from one stopped on its own account" $ \cache -> do
+        storeExports
+          cache
+          "thing-1.0"
+          "Blamed"
+          (stoppedAt (otherModule "Deep.Down" []))
+        storeExports cache "thing-1.0" "Itself" unreadable
+        blamed <- recallExports cache "thing-1.0" "Blamed"
+        itself <- recallExports cache "thing-1.0" "Itself"
+        (blamed, itself)
+          `shouldBe` ( Just (stoppedAt (otherModule "Deep.Down" [])),
+                       Just unreadable
+                     )
 
-      it "round-trips the names it leaves unsettled, by namespace and way down"
-        $ \cache -> do
-          let exports =
-                mempty
-                  { exportsUnknownFixities =
-                      Map.fromList
-                        [ (otherModule "Deep.Down" [], Set.fromList [(InTypes, OpName ":+:"), (InTerms, OpName "===")]),
-                          (ThisModule, Set.fromList [(InTerms, OpName "<+>"), (InTerms, OpName "v")])
-                        ]
-                  }
-          storeExports cache "thing-1.0" "M" exports
-          recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
+      it "round-trips the names it leaves unsettled, by namespace and way down" $ \cache -> do
+        let exports =
+              mempty
+                { exportsUnknownFixities =
+                    Map.fromList
+                      [ (otherModule "Deep.Down" [], Set.fromList [(InTypes, OpName ":+:"), (InTerms, OpName "===")]),
+                        (ThisModule, Set.fromList [(InTerms, OpName "<+>"), (InTerms, OpName "v")])
+                      ]
+                }
+        storeExports cache "thing-1.0" "M" exports
+        recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
       it "tells an unread module from one it was never told about"
         $ \cache -> do
@@ -157,14 +155,13 @@ spec = do
         b <- recallExports cache "b-1.0" "M"
         (a, b) `shouldBe` (Just ops, Just mempty)
 
-      it "treats a different hash in the key as a different package"
-        $ \cache -> do
-          storeExports
-            cache
-            "thing-1.0-aaaa"
-            "M"
-            (declaring [((InTerms, OpName "!"), Fixity LeftAssoc 9)])
-          recallExports cache "thing-1.0-bbbb" "M" `shouldReturn` Nothing
+      it "treats a different hash in the key as a different package" $ \cache -> do
+        storeExports
+          cache
+          "thing-1.0-aaaa"
+          "M"
+          (declaring [((InTerms, OpName "!"), Fixity LeftAssoc 9)])
+        recallExports cache "thing-1.0-bbbb" "M" `shouldReturn` Nothing
 
       it
         "round-trips the members of each name, a name without members among them"
@@ -210,25 +207,24 @@ spec = do
           storeExports cache "thing-1.0" "M" exports
           recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
-      it "round-trips the members of a name beyond its certain members"
-        $ \cache -> do
-          let exports =
-                mempty
-                  { exportsCertainNames =
-                      Set.fromList
-                        [(InTypes, OpName "T"), (InTerms, OpName "A")],
-                    exportsCertainMembers =
-                      Map.singleton
-                        (OpName "T")
-                        (Set.singleton (InTerms, OpName "A")),
-                    exportsMembers =
-                      Map.fromList
-                        [ (OpName "T", Set.fromList [(InTerms, OpName "A"), (InTerms, OpName "B")]),
-                          (OpName "U", Set.empty)
-                        ]
-                  }
-          storeExports cache "thing-1.0" "M" exports
-          recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
+      it "round-trips the members of a name beyond its certain members" $ \cache -> do
+        let exports =
+              mempty
+                { exportsCertainNames =
+                    Set.fromList
+                      [(InTypes, OpName "T"), (InTerms, OpName "A")],
+                  exportsCertainMembers =
+                    Map.singleton
+                      (OpName "T")
+                      (Set.singleton (InTerms, OpName "A")),
+                  exportsMembers =
+                    Map.fromList
+                      [ (OpName "T", Set.fromList [(InTerms, OpName "A"), (InTerms, OpName "B")]),
+                        (OpName "U", Set.empty)
+                      ]
+                }
+        storeExports cache "thing-1.0" "M" exports
+        recallExports cache "thing-1.0" "M" `shouldReturn` Just exports
 
       it "round-trips all of it at once" $ \cache -> do
         let exports =
@@ -495,21 +491,20 @@ tokens = around (withSystemTempDirectory "tilia-cache") $ do
     after' <- open dir (PlanToken "two")
     recallExports after' "thing-1.0" "M" `shouldReturn` Nothing
 
-  it "does not offer one that names what it leaves unsettled either"
-    $ \dir -> do
-      before' <- open dir (PlanToken "one")
-      storeExports
-        before'
-        "thing-1.0"
-        "M"
-        mempty
-          { exportsUnknownFixities =
-              Map.singleton
-                (otherModule "Below" [])
-                (Set.singleton (InTerms, OpName "==>"))
-          }
-      after' <- open dir (PlanToken "two")
-      recallExports after' "thing-1.0" "M" `shouldReturn` Nothing
+  it "does not offer one that names what it leaves unsettled either" $ \dir -> do
+    before' <- open dir (PlanToken "one")
+    storeExports
+      before'
+      "thing-1.0"
+      "M"
+      mempty
+        { exportsUnknownFixities =
+            Map.singleton
+              (otherModule "Below" [])
+              (Set.singleton (InTerms, OpName "==>"))
+        }
+    after' <- open dir (PlanToken "two")
+    recallExports after' "thing-1.0" "M" `shouldReturn` Nothing
 
   it "replaces an unread answer once another plan reads the module" $ \dir -> do
     let read' = declaring [((InTerms, OpName "!"), Fixity LeftAssoc 9)]

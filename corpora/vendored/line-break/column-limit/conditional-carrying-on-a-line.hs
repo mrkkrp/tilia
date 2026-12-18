@@ -8,6 +8,6 @@ module Report.Flush (flush) where
 flush :: Bool -> IO ()
 flush verbose = when verbose $
 #if defined(TRACE)
-  do traceIO "flushing the standard output and the standard error streams first"
+  do traceIOWith verbosityLevel "flushing the standard output and the error streams"
 #endif
      hFlush stdout

@@ -72,8 +72,9 @@ spec = withEachSettings $ \settings -> do
        in out (group' (txt as <> space <> closingAtHugging Nothing ")"))
             `shouldBe` "f " <> as <> ")\n"
     it "counts a space kept apart when it fits a group on a line" $
-      let as = T.replicate (limit - 3) "a"
-       in out (group' (txt as <> txt "b")) `shouldBe` "f\n" <> as <> " b\n"
+      let (as, as') = T.splitAt (limit `div` 2) (T.replicate (limit - 4) "a")
+       in out (group' (txt as <> space <> txt as' <> txt "b"))
+            `shouldBe` "f\n" <> as <> " " <> as' <> " b\n"
 
   describe "blank lines" $ do
     it "collapses runs" $

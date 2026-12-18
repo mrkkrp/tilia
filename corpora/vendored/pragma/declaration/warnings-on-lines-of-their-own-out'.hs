@@ -12,7 +12,7 @@ where
 newtype Secret = Secret String
 
 instance
-    {-# WARNING "Showing a secret prints it, so it is best left to tests." #-}
+    {-# WARNING "Showing a secret prints it, so leave it to tests." #-}
     Show Secret
     where
     show (Secret s) = s

@@ -299,8 +299,8 @@ spec = do
         (OpName "plus")
         `shouldBe` Resolved defaultFixity ReportDefault
 
-    it "still blames one for a name bound inside the function of a view pattern"
-      $ lookupFixity
+    it "still blames one for a name bound inside the function of a view pattern" $
+      lookupFixity
         ( fullScope
             "{-# LANGUAGE ViewPatterns #-}\nmodule M where\nimport Opaque\n((\\clamp -> clamp) -> n) = 1\n"
         )
@@ -323,8 +323,8 @@ spec = do
         (OpName "clamp")
         `shouldBe` Unresolved (unreadOnly "Opaque")
 
-    it "still blames one for a type when the module defines only a constructor"
-      $ lookupFixity
+    it "still blames one for a type when the module defines only a constructor" $
+      lookupFixity
         (fullScope "module M where\nimport Opaque\ndata T = Int :+: Int\n")
         InTypes
         Nothing

@@ -328,8 +328,8 @@ spec = do
     it "parses branches that parse together as one module" $
       branchesParsed atDeclarations `shouldBe` Just 1
 
-    it "parses alternatives that do not parse together a branch leaf at a time"
-      $ branchesParsed alternatives `shouldBe` Just 2
+    it "parses alternatives that do not parse together a branch leaf at a time" $
+      branchesParsed alternatives `shouldBe` Just 2
 
     it "leaves out a branch leaf that does not parse" $
       branchesParsed oneAlternativeParses `shouldBe` Just 1

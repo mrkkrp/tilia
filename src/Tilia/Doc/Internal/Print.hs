@@ -1,6 +1,8 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | The printer.
 module Tilia.Doc.Internal.Print
@@ -8,8 +10,8 @@ module Tilia.Doc.Internal.Print
   )
 where
 
-import Data.Choice (Choice)
-import Data.Maybe (isJust, listToMaybe)
+import Data.Choice (Choice, pattern Is)
+import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 
@@ -50,7 +52,8 @@ printDoc settings unboxed =
           envUnboxed = unboxed,
           envNest = margin (indentationColumns (settingsIndentation settings)),
           envLayout = Broken,
-          envHeldFlat = False
+          envHeldFlat = False,
+          envMayBeDominated = Is #mayBeDominated
         }
 
 -- | The environment we maintain while we walk 'Doc'.
@@ -68,7 +71,10 @@ data Env = Env
     -- | Whether a 'Frangible' group here stays flat whatever its width, as
     -- in a group that settled flat or a declaration joined to a neighbour,
     -- unless a broken group or an alternative of a choice is in between.
-    envHeldFlat :: !Bool
+    envHeldFlat :: !Bool,
+    -- | Whether a line here may be dominated, as none is inside a group
+    -- that broke because its line was not.
+    envMayBeDominated :: !(Choice "mayBeDominated")
   }
 
 -- | Walk a document, writing what it lays out.
@@ -100,9 +106,16 @@ go env = \case
   DAligned n d -> aligned (envNest env) n (within d)
   DCppMarginNote d ->
     onPage (Page.note False) . go env d . onPage (Page.note True)
-  DGroup l d -> \out ->
-    let layout = settled env out l d
-     in go env{envLayout = layout, envHeldFlat = layout /= Broken} d out
+  DGroup l d -> \out -> case settled env out l d of
+    (layout, mayBeDominated) ->
+      go
+        env
+          { envLayout = layout,
+            envHeldFlat = layout /= Broken,
+            envMayBeDominated = mayBeDominated
+          }
+        d
+        out
   DVariant flatD brokenD
     | broken -> go env brokenD
     | otherwise -> go env flatD
@@ -111,6 +124,7 @@ go env = \case
           fits
             (envUnboxed env)
             (envLimit env)
+            (envMayBeDominated env)
             (point (envNest env) out)
             (envLayout env)
             (envHeldFlat env)
@@ -137,8 +151,9 @@ go env = \case
       DCat a b -> along b . along a
       x -> go env x
 
--- | The layout a group settles on: broken where it opens up, or where it
--- is frangible, nothing holds it flat and it does not fit.
+-- | The layout a group settles on, broken where it opens up, or where it
+-- is frangible, nothing holds it flat and it does not fit, and whether a
+-- line in it may be dominated.
 settled ::
   -- | What is in force where the group is.
   Env ->
@@ -148,15 +163,20 @@ settled ::
   Layout ->
   -- | Its document.
   Doc ->
-  Layout
+  (Layout, Choice "mayBeDominated")
 settled env out l d = case l of
   Frangible
     | not (envHeldFlat env),
-      isJust
-        (fracture (envUnboxed env) (envLimit env) (point (envNest env) out) d) ->
-        Broken
-  _ | l /= Broken, opensUp d -> Broken
-  _ -> l
+      Just (_, _, mayBeDominated) <-
+        fracture
+          (envUnboxed env)
+          (envLimit env)
+          (envMayBeDominated env)
+          (point (envNest env) out)
+          d ->
+        (Broken, mayBeDominated)
+  _ | l /= Broken, opensUp d -> (Broken, envMayBeDominated env)
+  _ -> (l, envMayBeDominated env)
 
 -- | Write a choice the preprocessor makes: each alternative under its
 -- directive, written from the referents before the choice, then @#endif@.
