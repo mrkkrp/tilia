@@ -1571,8 +1571,10 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) =
   where
     GRHS EpAnn{anns = GrhsAnn{ga_vbar}} guards body = grhs
     bar = refAt (spanOf =<< ga_vbar) leadingBar
-    conditions =
-      commaSepAligned ctx (fmap (hsStmt ctx) (lastLetBraced guards))
+    conditions = commaSepAligned ctx (fmap (hsStmt ctx) closedGuards)
+    closedGuards
+      | isJust besideTheGuards = guards
+      | otherwise = lastLetBraced guards
     base
       | parentPlacement == Normal && narrowSteps = conditions
       | otherwise = bar
@@ -1590,9 +1592,10 @@ guardedRhs ctx parentPlacement bracing mkBody style lgrhs@(L _ grhs) =
     besideTheGuards =
       mfilter (followsOnLine (spansOf guards) . Just) separatorSpan
 
--- | The qualifiers of a guard, a @let@ that ends them put between braces,
--- since what follows it on its line, the guard's @=@ or @->@, ends its
--- block only as a parse error does, and continues a signature it ends with.
+-- | The qualifiers of a guard whose @=@ or @->@ was written on a later
+-- line, a @let@ that ends them put between braces, since on its line the
+-- separator ends the let's block only as a parse error does, and continues
+-- a signature it ends with.
 lastLetBraced :: [GuardLStmt GhcPs] -> [GuardLStmt GhcPs]
 lastLetBraced guards = case unsnoc guards of
   Just (qualifiers, L l (LetStmt x binds)) ->

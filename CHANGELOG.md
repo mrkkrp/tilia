@@ -28,11 +28,16 @@
   rather than having its scrutinee broken. A chain of operators after the
   `=` or `->` of a guard now moves to the next line in the same way, as it
   already does in an equation without guards. [PR 652].
+* A `let` that ends a guard is no longer put between braces where the
+  guard's `=` or `->` was written after it on its line:
+  `| let c' = toInteger c ->` stays as written. Braces are still added
+  where the `=` or `->` was written on a later line. [PR 660].
 
 [Issue 648]: https://github.com/mrkkrp/tilia/issues/648
 [PR 649]: https://github.com/mrkkrp/tilia/pull/649
 [PR 651]: https://github.com/mrkkrp/tilia/pull/651
 [PR 652]: https://github.com/mrkkrp/tilia/pull/652
+[PR 660]: https://github.com/mrkkrp/tilia/pull/660
 
 ## Tilia 0.3.0.0
 
