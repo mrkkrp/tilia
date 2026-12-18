@@ -2598,7 +2598,7 @@ declined        -             hlint-3.10/data/HLint_TypeCheck.hs
 formatted       9751a15a6587  hlint-3.10/data/Test.hs
 formatted       0f5210f78f2d  hlint-3.10/src/Apply.hs
 formatted       e001bf643ccb  hlint-3.10/src/CC.hs
-formatted       6eee70528ce9  hlint-3.10/src/CmdLine.hs
+formatted       564e82690fdd  hlint-3.10/src/CmdLine.hs
 formatted       6688558a3c44  hlint-3.10/src/Config/Compute.hs
 formatted       5072e3bd910c  hlint-3.10/src/Config/Haskell.hs
 formatted       d6dec960a633  hlint-3.10/src/Config/Read.hs
