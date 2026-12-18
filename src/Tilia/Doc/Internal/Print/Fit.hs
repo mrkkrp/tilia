@@ -1,5 +1,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedLabels #-}
+{-# LANGUAGE PatternSynonyms #-}
 
 -- | Whether a part of a document fits on its line.
 module Tilia.Doc.Internal.Print.Fit
@@ -9,7 +11,7 @@ module Tilia.Doc.Internal.Print.Fit
   )
 where
 
-import Data.Choice (Choice)
+import Data.Choice (Choice, fromBool, isFalse, isTrue, pattern Isn't)
 import Data.Text qualified as T
 
 import Tilia.Doc.Internal
@@ -26,35 +28,45 @@ import Tilia.Doc.Internal.Print.Point
     writing,
   )
 
--- | Where the first line of a frangible document laid out broken stops, if
--- it breaks from this point: if it runs past the column limit flat and
--- stops sooner broken.
+-- | How a frangible document breaks from this point, if the line does not
+-- fit flat and stops sooner broken: where the line stops, whether it ends
+-- there, and whether a line inside the document may still be 'dominated'.
 fracture ::
   -- | Whether @(#@ and @#)@ lex as brackets.
   Choice "unboxedSumOrTuples" ->
   -- | The column limit.
   Int ->
+  -- | Whether the line may be 'dominated'.
+  Choice "mayBeDominated" ->
   -- | Where the line has reached where it starts.
   Point ->
   -- | The document.
   Doc ->
-  Maybe (Point, Bool)
-fracture unboxed limit from d
-  | flat limit > limit, end <= limit || flat end > end = Just broken
+  Maybe (Point, Bool, Choice "mayBeDominated")
+fracture unboxed limit mayBeDominated from d
+  | not (lineFits limit overrun),
+    end <= limit || flatEnd > end =
+      Just (stop, ends, fromBool (isTrue mayBeDominated && cut))
   | otherwise = Nothing
   where
-    flat bound =
-      printedColumn (fst (reached unboxed limit bound from [(Flat, True, d)]))
-    end = printedColumn (fst broken)
-    broken = reached unboxed limit maxBound from [(Broken, False, d)]
+    (overrun, cut) = reached unboxed limit mayBeDominated limit from flat
+    (stop, ends) =
+      reached unboxed limit (Isn't #mayBeDominated) maxBound from broken
+    end = printedColumn stop
+    flatEnd =
+      printedColumn
+        (fst (reached unboxed limit (Isn't #mayBeDominated) end from flat))
+    flat = [(Flat, True, d)]
+    broken = [(Broken, False, d)]
 
--- | Does the first line of a document, laid out from this point, end within
--- the column limit?
+-- | Does the first line of a document, laid out from this point, fit?
 fits ::
   -- | Whether @(#@ and @#)@ lex as brackets.
   Choice "unboxedSumOrTuples" ->
   -- | The column limit.
   Int ->
+  -- | Whether the line may be 'dominated'.
+  Choice "mayBeDominated" ->
   -- | Where the line has reached where it starts.
   Point ->
   -- | The layout in force.
@@ -64,17 +76,42 @@ fits ::
   -- | The document.
   Doc ->
   Bool
-fits unboxed limit from layout held d =
-  printedColumn (fst (reached unboxed limit limit from [(layout, held, d)]))
-    <= limit
+fits unboxed limit mayBeDominated from layout held d =
+  lineFits
+    limit
+    (fst (reached unboxed limit mayBeDominated limit from [(layout, held, d)]))
 
--- | Where a line reaches, or the first point past the bound, and whether
--- the line ends there rather than what is laid out on it.
+-- | Does a line that reaches this point fit: does it end within the column
+-- limit, or is it 'dominated'?
+lineFits ::
+  -- | The column limit.
+  Int ->
+  -- | Where the line reaches.
+  Point ->
+  Bool
+lineFits limit p = printedColumn p <= limit || dominated limit p
+
+-- | Is a line dominated: does it hold a fragment of 70% of the column
+-- limit, so wide that breaking the line cannot make it look right?
+dominated ::
+  -- | The column limit.
+  Int ->
+  -- | Where the line reaches.
+  Point ->
+  Bool
+dominated limit p = 10 * pointWidest p >= 7 * limit
+
+-- | Where a line reaches, or the first point past the bound where it is
+-- 'dominated' or cannot be, and whether the line ends there rather than
+-- what is laid out on it.
 reached ::
   -- | Whether @(#@ and @#)@ lex as brackets.
   Choice "unboxedSumOrTuples" ->
   -- | The column limit.
   Int ->
+  -- | Whether the line may be 'dominated', which it walks past the bound
+  -- to find out.
+  Choice "mayBeDominated" ->
   -- | The column past which it stops.
   Int ->
   -- | Where the line has reached where it starts.
@@ -83,10 +120,12 @@ reached ::
   -- flat group around it holds it, even past a broken one.
   [(Layout, Bool, Doc)] ->
   (Point, Bool)
-reached unboxed limit bound = walk
+reached unboxed limit mayBeDominated bound = walk
   where
     walk p items
-      | printedColumn p > bound = (p, True)
+      | printedColumn p > bound,
+        isFalse mayBeDominated || dominated limit p =
+          (p, True)
       | otherwise = case items of
           [] -> (p, False)
           (layout, held, x) : rest -> item p layout held x rest
@@ -103,9 +142,9 @@ reached unboxed limit bound = walk
         _ -> walk p rest
       DCat a b -> item p layout held a ((layout, held, b) : rest)
       DGroup Frangible y
-        | not held -> case fracture unboxed limit p y of
-            Just (p', True) -> (p', True)
-            Just (p', False) -> walk p' rest
+        | not held -> case fracture unboxed limit mayBeDominated p y of
+            Just (p', True, _) -> (p', True)
+            Just (p', False, _) -> walk p' rest
             Nothing
               | opensUp y -> item p Broken held y rest
               | otherwise -> item p Flat True y rest
@@ -123,13 +162,14 @@ reached unboxed limit bound = walk
         | fitting a || not (fitting b) -> item p layout held a rest
         | otherwise -> item p layout held b rest
         where
-          fitting = fits unboxed limit p layout held
+          fitting = fits unboxed limit mayBeDominated p layout held
       DNewline -> (p, True)
       DDeclDelimiter _ -> walk p rest
       DComment placement _ y -> case placement of
-        InPlace -> item p layout held y rest
-        EndsTheLine ->
-          walk (space p) ((layout, held, y) : (layout, held, DNewline) : rest)
+        InPlace -> case uncounted p [(layout, held, y)] of
+          (p', False) -> walk p' rest
+          stopped -> stopped
+        EndsTheLine -> (fst (uncounted (space p) [(layout, held, y)]), True)
         HeldBack _ -> walk p rest
         OnItsOwnLines _ -> (p, True)
       DVerbatimBreak{} -> (p, True)
@@ -140,6 +180,9 @@ reached unboxed limit bound = walk
       _
         | Just (_, y) <- unwrap x -> item p layout held y rest
         | otherwise -> (p, True)
+    uncounted p items =
+      case reached unboxed limit mayBeDominated bound p items of
+        (p', ended) -> (p'{pointWidest = pointWidest p}, ended)
 
 -- | Does a comment end a line inside a bracket that a document opens, with
 -- more of the document to follow, where it is laid out flat?

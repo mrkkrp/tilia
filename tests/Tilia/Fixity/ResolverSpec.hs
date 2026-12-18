@@ -217,12 +217,11 @@ reexports = describe "an operator a module passes on" $ do
     Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
       `shouldBe` Just (Fixity LeftAssoc 6)
 
-  it "is not the module's own for a constructor its type is handed on without"
-    $ do
-      answer <-
-        chasedModule "module M (T) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
-      Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
-        `shouldBe` Nothing
+  it "is not the module's own for a constructor its type is handed on without" $ do
+    answer <-
+      chasedModule "module M (T) where\ndata T = Int :+ Int\ninfixl 6 :+\n"
+    Map.lookup (InTerms, OpName ":+") (exportsFixities answer)
+      `shouldBe` Nothing
 
   it "is not answered at all when the module it came from cannot be read" $
     chased "module M ((<+>)) where\nimport No.Such.Module\n"
@@ -305,12 +304,11 @@ reexports = describe "an operator a module passes on" $ do
         "{-# LANGUAGE TemplateHaskell #-}\nmodule M ((<+>)) where\n$(pure [])\n"
     unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
-  it "is unsettled where it may be a member of a type only a splice declares"
-    $ do
-      answer <-
-        chasedModule
-          "{-# LANGUAGE TemplateHaskell #-}\nmodule M (C (..)) where\n$(pure [])\n"
-      unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
+  it "is unsettled where it may be a member of a type only a splice declares" $ do
+    answer <-
+      chasedModule
+        "{-# LANGUAGE TemplateHaskell #-}\nmodule M (C (..)) where\n$(pure [])\n"
+    unsettledThrough answer (InTerms, OpName "<+>") `shouldBe` [ThisModule]
 
   it "is unsettled where a module with no export list holds a splice" $ do
     answer <-
@@ -2110,9 +2108,8 @@ withPlan plan = do
       certain <- certainNamesOf resolver "Data.List"
       Set.member (InTerms, OpName "isPrefixOf") certain `shouldBe` True
 
-    it "is what one of the project's own modules exports, read from its source"
-      $ withFakeProject [("src/Opaque.hs", opaqueSource)]
-      $ \rs ->
+    it "is what one of the project's own modules exports, read from its source" $
+      withFakeProject [("src/Opaque.hs", opaqueSource)] $ \rs ->
         certainNamesOf rs "Opaque"
           `shouldReturn` ( Set.fromList
                              [(InTerms, OpName "<+>"), (InTerms, OpName "f")]

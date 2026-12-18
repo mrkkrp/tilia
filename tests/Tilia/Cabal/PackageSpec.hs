@@ -107,9 +107,8 @@ spec = do
         (has ImportQualifiedPost <$> asked (root </> "M.hs"))
           `shouldReturn` False
 
-    it "prefers the component that names a module in a shared source directory"
-      $ inPackage sharedTests ["tests"]
-      $ \root -> do
+    it "prefers the component that names a module in a shared source directory" $
+      inPackage sharedTests ["tests"] $ \root -> do
         unit <- asked (root </> "tests" </> "Unit.hs")
         driver <- asked (root </> "tests" </> "Doctests.hs")
         (has BangPatterns unit, has BangPatterns driver)
@@ -465,12 +464,11 @@ spec = do
       extensions "library\n  default-language: Haskell2010\n"
         `shouldSatisfy` Set.notMember TypeOperators
 
-    it "starts from Haskell98 where it names no edition, as cabal builds it"
-      $ do
-        extensions "library\n  build-depends: base\n"
-          `shouldSatisfy` Set.member NondecreasingIndentation
-        extensions "library\n  build-depends: base\n"
-          `shouldSatisfy` Set.notMember ImportQualifiedPost
+    it "starts from Haskell98 where it names no edition, as cabal builds it" $ do
+      extensions "library\n  build-depends: base\n"
+        `shouldSatisfy` Set.member NondecreasingIndentation
+      extensions "library\n  build-depends: base\n"
+        `shouldSatisfy` Set.notMember ImportQualifiedPost
 
     it "takes what every edition in the file puts in force" $
       extensions

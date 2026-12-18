@@ -38,22 +38,24 @@ data Seam
     AfterNothing
 
 -- | Where a line has reached: its column, counting a space laid out at its
--- end, and what it ends with.
+-- end, what it ends with, and the widest fragment written on it.
 data Point = Point
   { -- | The column.
     pointColumn :: !Int,
     -- | What the line ends with.
-    pointSeam :: !Seam
+    pointSeam :: !Seam,
+    -- | The width of the widest fragment written on the line.
+    pointWidest :: !Int
   }
 
 -- | A line that nothing was written to yet, which starts at this column.
 startingAt :: Int -> Point
-startingAt column = Point column AfterNothing
+startingAt column = Point column AfterNothing 0
 
 -- | A line that reproduced text started at the margin, where a space laid
 -- out is printed.
 startedAtMargin :: Point
-startedAtMargin = Point 0 (AfterText ' ' ' ')
+startedAtMargin = Point 0 (AfterText ' ' ' ') 0
 
 -- | The column a line reaches as printed, without a space laid out at its
 -- end.
@@ -67,7 +69,8 @@ printedColumn p = case pointSeam p of
 -- with the text that comes after it.
 space :: Point -> Point
 space p = case pointSeam p of
-  AfterText before final -> Point (pointColumn p + 1) (AfterSpace before final)
+  AfterText before final ->
+    p{pointColumn = pointColumn p + 1, pointSeam = AfterSpace before final}
   _ -> p
 {-# INLINE space #-}
 
@@ -83,13 +86,15 @@ writing ::
   -- | Where the line has reached.
   Point ->
   (Bool, Point)
-writing unboxed c t (Point column seam) =
+writing unboxed c t (Point column seam widest) =
   ( spaced,
     Point
-      (column - laid + fromEnum spaced + T.length t)
+      (column - laid + fromEnum spaced + width)
       (seamAfter (if spaced then ' ' else final) c t)
+      (max widest width)
   )
   where
+    width = T.length t
     (spaced, final, laid) = case seam of
       AfterText before f -> (clashes unboxed before f t, f, 0)
       AfterSpace before f ->

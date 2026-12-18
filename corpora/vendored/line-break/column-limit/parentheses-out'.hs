@@ -18,6 +18,4 @@ knot loom =
         )
         loom
 
-label =
-    describe
-        ("a description of the loom, long enough that it cannot fit on any line at all")
+label = describe ("a description of the loom, long enough that it cannot fit on any line at all")

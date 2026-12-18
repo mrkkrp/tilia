@@ -24,9 +24,7 @@ same BOTH (a,b) = a == b
 same _ = False
 
 long :: [Oid]
-long =
-    OIDS
-        (characterVaryingWithAVeryLongName,timestampWithTimeZoneAndAnotherLongName)
+long = OIDS (characterVaryingWithAVeryLongName,timestampWithTimeZoneAndAnotherLongName)
 
 broken :: [Oid]
 broken =

@@ -10,8 +10,9 @@ flush verbose =
 #if defined(TRACE)
   when verbose $
     do
-      traceIO
-        "flushing the standard output and the standard error streams first"
+      traceIOWith
+        verbosityLevel
+        "flushing the standard output and the error streams"
       hFlush stdout
 #else
   when verbose $
