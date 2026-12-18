@@ -17,12 +17,12 @@
 # naming a package alone is a run over the package that failed as a whole.
 
 formatter tilia 0.3.0.0
-revision e1b1fe28bb09e30fc825cb85ef4127ff37eb3652
+revision 396cb80cbbdac91006c0e88229637b46ff56c01f
 ghc 9.14.2
 processor AMD Ryzen AI 9 HX 370 w/ Radeon 890M
 jobs 16
-wall 1741
-cpu 19762
+wall 1769
+cpu 19778
 
 formatted       e359ab2be710  AC-Vector-2.4.0/Data/BoundingBox/B1.hs
 formatted       d18887fdc0e7  AC-Vector-2.4.0/Data/BoundingBox/B2.hs
@@ -306,7 +306,7 @@ formatted       9ed062db30f5  Cabal-3.18.2.0/src/Distribution/Backpack/ModuleSco
 formatted       4ab9015814c3  Cabal-3.18.2.0/src/Distribution/Backpack/ModuleShape.hs
 formatted       7d50348883f2  Cabal-3.18.2.0/src/Distribution/Backpack/PreExistingComponent.hs
 formatted       7fdf0ad70c32  Cabal-3.18.2.0/src/Distribution/Backpack/PreModuleShape.hs
-formatted       5539b6cf9bb7  Cabal-3.18.2.0/src/Distribution/Backpack/ReadyComponent.hs
+formatted       d3ddd4f571bd  Cabal-3.18.2.0/src/Distribution/Backpack/ReadyComponent.hs
 formatted       2f3d53994b81  Cabal-3.18.2.0/src/Distribution/Backpack/UnifyM.hs
 formatted       f9380578297e  Cabal-3.18.2.0/src/Distribution/Compat/Async.hs
 formatted       85a8f12594db  Cabal-3.18.2.0/src/Distribution/Compat/CopyFile.hs
@@ -5312,7 +5312,7 @@ formatted       aeef09927da0  auto-extract-0.1.1.0/src/AutoExtract.hs
 formatted       1da0a18f6965  auto-extract-0.1.1.0/src/AutoExtract/Expr.hs
 formatted       f4a125a9d9df  auto-extract-0.1.1.0/src/AutoExtract/GhcFacade.hs
 formatted       c4650ba0e086  auto-extract-0.1.1.0/src/AutoExtract/Parser.hs
-formatted       b1b7d3a39d6c  auto-extract-0.1.1.0/src/AutoExtract/Renamer.hs
+formatted       23ce05f882bc  auto-extract-0.1.1.0/src/AutoExtract/Renamer.hs
 formatted       12efe8c20145  auto-extract-0.1.1.0/test/Main.hs
 formatted       45fdd28e2384  auto-import-0.1.1.0/src/AutoImport.hs
 formatted       417ae88f620a  auto-import-0.1.1.0/src/AutoImport/Config.hs
@@ -7961,7 +7961,7 @@ formatted       b3e06ae8d3f9  breakpoint-0.1.5.1/src/Debug/Breakpoint/TimerManag
 formatted       3d5cb55875c4  breakpoint-0.1.5.1/src/Debug/Breakpoint/TypeChecker.hs
 formatted       b990bbcf03a3  breakpoint-0.1.5.1/test/ApplicativeDo.hs
 formatted       1d78f8f21615  breakpoint-0.1.5.1/test/OverloadedStrings.hs
-formatted       b7c42fa39ec5  breakpoint-0.1.5.1/test/Spec.hs
+formatted       9276a51ef285  breakpoint-0.1.5.1/test/Spec.hs
 formatted       01a1ba676252  breve-0.5.1.0/src/Application.hs
 formatted       93aa37453ba4  breve-0.5.1.0/src/Breve/Generator.hs
 formatted       c572d80d9925  breve-0.5.1.0/src/Breve/Settings.hs
@@ -8763,7 +8763,7 @@ formatted       63550c59919c  cabal-install-3.18.2.0/src/Distribution/Client/Cmd
 formatted       37d0a8463831  cabal-install-3.18.2.0/src/Distribution/Client/CmdGenBounds.hs
 formatted       c73d9ca9afbb  cabal-install-3.18.2.0/src/Distribution/Client/CmdHaddock.hs
 formatted       ab44f2c1285a  cabal-install-3.18.2.0/src/Distribution/Client/CmdHaddockProject.hs
-formatted       15329bbfcd59  cabal-install-3.18.2.0/src/Distribution/Client/CmdInstall.hs
+formatted       235c1efc8104  cabal-install-3.18.2.0/src/Distribution/Client/CmdInstall.hs
 formatted       0c3fbca486c4  cabal-install-3.18.2.0/src/Distribution/Client/CmdInstall/ClientInstallFlags.hs
 formatted       1982e7c19b43  cabal-install-3.18.2.0/src/Distribution/Client/CmdInstall/ClientInstallTargetSelector.hs
 formatted       cb0075ad3503  cabal-install-3.18.2.0/src/Distribution/Client/CmdLegacy.hs
@@ -8771,7 +8771,7 @@ formatted       577f78bb37e0  cabal-install-3.18.2.0/src/Distribution/Client/Cmd
 formatted       591bbd08c960  cabal-install-3.18.2.0/src/Distribution/Client/CmdOutdated.hs
 formatted       b7c4daf1a6e9  cabal-install-3.18.2.0/src/Distribution/Client/CmdPath.hs
 formatted       68233c47a975  cabal-install-3.18.2.0/src/Distribution/Client/CmdRepl.hs
-formatted       187979ecd2da  cabal-install-3.18.2.0/src/Distribution/Client/CmdRun.hs
+formatted       aea1a7bd3db8  cabal-install-3.18.2.0/src/Distribution/Client/CmdRun.hs
 formatted       bec437184a21  cabal-install-3.18.2.0/src/Distribution/Client/CmdSdist.hs
 formatted       4d6448c32759  cabal-install-3.18.2.0/src/Distribution/Client/CmdTarget.hs
 formatted       7294c9a036c6  cabal-install-3.18.2.0/src/Distribution/Client/CmdTest.hs
@@ -9408,7 +9408,7 @@ formatted       3fa0d2cbef9e  candid-0.5.0.3/src/Codec/Candid/Class.hs
 formatted       208d71aa1dce  candid-0.5.0.3/src/Codec/Candid/Coerce.hs
 formatted       bb26c5ba252a  candid-0.5.0.3/src/Codec/Candid/Data.hs
 formatted       32645e11d3f9  candid-0.5.0.3/src/Codec/Candid/Decode.hs
-formatted       dd6fd466c139  candid-0.5.0.3/src/Codec/Candid/Encode.hs
+formatted       2df8f2d3793e  candid-0.5.0.3/src/Codec/Candid/Encode.hs
 formatted       cb3d794c5e1c  candid-0.5.0.3/src/Codec/Candid/EncodeTextual.hs
 formatted       c1024d88cd71  candid-0.5.0.3/src/Codec/Candid/FieldName.hs
 formatted       9e747ff6151d  candid-0.5.0.3/src/Codec/Candid/Generic.hs
@@ -11296,7 +11296,7 @@ formatted       7430a1675401  clash-lib-1.10.4/src/Clash/Driver/Types.hs
 formatted       7f8d6f16a2f3  clash-lib-1.10.4/src/Clash/Edalize/Edam.hs
 formatted       fc1703ea9645  clash-lib-1.10.4/src/Clash/Netlist.hs
 formatted       c7f029d364e7  clash-lib-1.10.4/src/Clash/Netlist.hs-boot
-formatted       637775e34ada  clash-lib-1.10.4/src/Clash/Netlist/BlackBox.hs
+formatted       30d79da1a587  clash-lib-1.10.4/src/Clash/Netlist/BlackBox.hs
 formatted       a7cd8b36a2e1  clash-lib-1.10.4/src/Clash/Netlist/BlackBox.hs-boot
 formatted       6d69a9e418a7  clash-lib-1.10.4/src/Clash/Netlist/BlackBox/Parser.hs
 formatted       8433d0d37bdf  clash-lib-1.10.4/src/Clash/Netlist/BlackBox/Types.hs
@@ -13737,7 +13737,7 @@ formatted       13c0314dabe3  cryptol-3.6.0/src/Cryptol/Parser/Name.hs
 formatted       5e9c4ff8a233  cryptol-3.6.0/src/Cryptol/Parser/Names.hs
 formatted       effd0d82c2e4  cryptol-3.6.0/src/Cryptol/Parser/NoInclude.hs
 formatted       d0299de44464  cryptol-3.6.0/src/Cryptol/Parser/NoPat.hs
-formatted       f1017485d5da  cryptol-3.6.0/src/Cryptol/Parser/ParserUtils.hs
+formatted       b5780f1a647e  cryptol-3.6.0/src/Cryptol/Parser/ParserUtils.hs
 formatted       abd8c381b3f5  cryptol-3.6.0/src/Cryptol/Parser/Position.hs
 formatted       8248c8c9f50d  cryptol-3.6.0/src/Cryptol/Parser/Selector.hs
 formatted       37c5ddcf51f3  cryptol-3.6.0/src/Cryptol/Parser/Token.hs
@@ -15117,7 +15117,7 @@ formatted       b902263168f1  darcs-2.18.5/src/Darcs/Patch/V2/Prim.hs
 formatted       e73f9b36e641  darcs-2.18.5/src/Darcs/Patch/V2/RepoPatch.hs
 formatted       f1484f9954c6  darcs-2.18.5/src/Darcs/Patch/V3.hs
 formatted       ad38436f5831  darcs-2.18.5/src/Darcs/Patch/V3/Contexted.hs
-formatted       815ba30a25a1  darcs-2.18.5/src/Darcs/Patch/V3/Core.hs
+formatted       c558cb26b3bf  darcs-2.18.5/src/Darcs/Patch/V3/Core.hs
 formatted       9e7ccf79985e  darcs-2.18.5/src/Darcs/Patch/V3/Resolution.hs
 formatted       8f2f82d03082  darcs-2.18.5/src/Darcs/Patch/Viewing.hs
 formatted       20f432b1fd63  darcs-2.18.5/src/Darcs/Patch/Witnesses/Eq.hs
@@ -15330,7 +15330,7 @@ formatted       3709edcbe94a  data-debruijn-0.1.0.0/src-arbitrary/Data/Type/Nat/
 formatted       237234b2e520  data-debruijn-0.1.0.0/src-arbitrary/Test/QuickCheck/Extra.hs
 formatted       996f6950e473  data-debruijn-0.1.0.0/src-fast/Data/DeBruijn/Environment/Fast.hs
 formatted       7268dbe1ce1a  data-debruijn-0.1.0.0/src-fast/Data/DeBruijn/Index/Fast.hs
-formatted       14879da50066  data-debruijn-0.1.0.0/src-fast/Data/DeBruijn/Thinning/Fast.hs
+formatted       1b6c5e8b723e  data-debruijn-0.1.0.0/src-fast/Data/DeBruijn/Thinning/Fast.hs
 formatted       5897b407f38e  data-debruijn-0.1.0.0/src-fast/Data/Type/Nat/Singleton/Fast.hs
 formatted       c8f9a2b6a3bc  data-debruijn-0.1.0.0/src-safe/Data/DeBruijn/Environment/Safe.hs
 formatted       976fc05bd57f  data-debruijn-0.1.0.0/src-safe/Data/DeBruijn/Index/Safe.hs
@@ -16577,7 +16577,7 @@ formatted       e865ae48f11b  dhall-nix-1.1.27/Setup.hs
 formatted       4157d4d77e8b  dhall-nix-1.1.27/exec/Main.hs
 formatted       f818363db7a4  dhall-nix-1.1.27/src/Dhall/Nix.hs
 formatted       967c128804a9  dhall-openapi-1.0.7/openapi-to-dhall/Main.hs
-formatted       ed8b21c1c23c  dhall-openapi-1.0.7/src/Dhall/Kubernetes/Convert.hs
+formatted       17395c608814  dhall-openapi-1.0.7/src/Dhall/Kubernetes/Convert.hs
 formatted       46b784f56e29  dhall-openapi-1.0.7/src/Dhall/Kubernetes/Data.hs
 formatted       b53135fe5590  dhall-openapi-1.0.7/src/Dhall/Kubernetes/Types.hs
 formatted       fa70c3171e0f  dhall-text-shell-0.2.1.0/app/dhall-text-shell.hs
@@ -25891,7 +25891,7 @@ formatted       9f4b29560a0d  ghcide-2.15.0.0/src/Development/IDE/Spans/AtPoint.
 formatted       2a0723f9eea9  ghcide-2.15.0.0/src/Development/IDE/Spans/Common.hs
 formatted       94a8f40aec6a  ghcide-2.15.0.0/src/Development/IDE/Spans/Documentation.hs
 formatted       2843e02a9caf  ghcide-2.15.0.0/src/Development/IDE/Spans/LocalBindings.hs
-formatted       50997aa16607  ghcide-2.15.0.0/src/Development/IDE/Spans/Pragmas.hs
+formatted       0ad98bf71551  ghcide-2.15.0.0/src/Development/IDE/Spans/Pragmas.hs
 formatted       4aa01044719c  ghcide-2.15.0.0/src/Development/IDE/Types/Action.hs
 formatted       f22ccf53ef28  ghcide-2.15.0.0/src/Development/IDE/Types/Diagnostics.hs
 formatted       04e5f961f532  ghcide-2.15.0.0/src/Development/IDE/Types/Exports.hs
@@ -28154,7 +28154,7 @@ formatted       7bc3a1c0f15b  glirc-2.41/src/Client/Docs.hs
 formatted       2c8685c6e358  glirc-2.41/src/Client/EventLoop.hs
 formatted       8396152951a2  glirc-2.41/src/Client/EventLoop/Actions.hs
 formatted       d2fe643e06d5  glirc-2.41/src/Client/EventLoop/Errors.hs
-formatted       e483599a2b58  glirc-2.41/src/Client/EventLoop/Network.hs
+formatted       e7d5736bf7dd  glirc-2.41/src/Client/EventLoop/Network.hs
 formatted       405d4dd5fec7  glirc-2.41/src/Client/Hook.hs
 formatted       3130c527c572  glirc-2.41/src/Client/Hook/DroneBLRelay.hs
 formatted       adb5e8967af6  glirc-2.41/src/Client/Hook/Matterbridge.hs
@@ -28184,7 +28184,7 @@ formatted       c32cf684a147  glirc-2.41/src/Client/State/EditBox/Content.hs
 formatted       779b4efb767e  glirc-2.41/src/Client/State/Extensions.hs
 formatted       62a2cf797f52  glirc-2.41/src/Client/State/Focus.hs
 formatted       5058c5ec2d4d  glirc-2.41/src/Client/State/Help.hs
-formatted       67c7b44e2065  glirc-2.41/src/Client/State/Network.hs
+formatted       f737f0503a85  glirc-2.41/src/Client/State/Network.hs
 formatted       dcf2010dfe5f  glirc-2.41/src/Client/State/Target.hs
 formatted       a3fbb9565028  glirc-2.41/src/Client/State/Url.hs
 formatted       e3e8db071990  glirc-2.41/src/Client/State/Window.hs
@@ -31735,7 +31735,7 @@ formatted       6b238618f12f  haskell-language-server-2.15.0.0/plugins/hls-fourm
 formatted       b3afa98a589f  haskell-language-server-2.15.0.0/plugins/hls-gadt-plugin/src/Ide/Plugin/GADT.hs
 formatted       5bad3f1777a9  haskell-language-server-2.15.0.0/plugins/hls-gadt-plugin/src/Ide/Plugin/GHC.hs
 formatted       1c3108788d12  haskell-language-server-2.15.0.0/plugins/hls-gadt-plugin/test/Main.hs
-formatted       9fda6f0a1774  haskell-language-server-2.15.0.0/plugins/hls-hlint-plugin/src/Ide/Plugin/Hlint.hs
+formatted       ff794f9379c6  haskell-language-server-2.15.0.0/plugins/hls-hlint-plugin/src/Ide/Plugin/Hlint.hs
 formatted       a54ce3f5a8c7  haskell-language-server-2.15.0.0/plugins/hls-hlint-plugin/test/Main.hs
 formatted       de83ee6e7d00  haskell-language-server-2.15.0.0/plugins/hls-notes-plugin/src/Ide/Plugin/Notes.hs
 formatted       4a1639dc78ca  haskell-language-server-2.15.0.0/plugins/hls-notes-plugin/test/NotesTest.hs
@@ -31743,9 +31743,9 @@ formatted       6cc3697263ac  haskell-language-server-2.15.0.0/plugins/hls-ormol
 formatted       92d7e60bd57f  haskell-language-server-2.15.0.0/plugins/hls-ormolu-plugin/test/Main.hs
 formatted       cc6f6032a24e  haskell-language-server-2.15.0.0/plugins/hls-overloaded-record-dot-plugin/src/Ide/Plugin/OverloadedRecordDot.hs
 formatted       c7fde082ff43  haskell-language-server-2.15.0.0/plugins/hls-overloaded-record-dot-plugin/test/Main.hs
-formatted       f65fc7d145af  haskell-language-server-2.15.0.0/plugins/hls-pragmas-plugin/src/Ide/Plugin/Pragmas.hs
+formatted       6e450ec7c79f  haskell-language-server-2.15.0.0/plugins/hls-pragmas-plugin/src/Ide/Plugin/Pragmas.hs
 formatted       39921add928b  haskell-language-server-2.15.0.0/plugins/hls-pragmas-plugin/test/Main.hs
-formatted       b0503b81ee6d  haskell-language-server-2.15.0.0/plugins/hls-qualify-imported-names-plugin/src/Ide/Plugin/QualifyImportedNames.hs
+formatted       1c81a4a4d0f9  haskell-language-server-2.15.0.0/plugins/hls-qualify-imported-names-plugin/src/Ide/Plugin/QualifyImportedNames.hs
 formatted       54afd04123e5  haskell-language-server-2.15.0.0/plugins/hls-qualify-imported-names-plugin/test/Main.hs
 formatted       8d7adca03bcb  haskell-language-server-2.15.0.0/plugins/hls-refactor-plugin/src/Development/IDE/GHC/Compat/ExactPrint.hs
 formatted       7cac3fb52227  haskell-language-server-2.15.0.0/plugins/hls-refactor-plugin/src/Development/IDE/GHC/Dump.hs
@@ -34591,9 +34591,9 @@ formatted       6290a5a8a44d  hls-plugin-api-2.15.0.0/src/Ide/Types.hs
 formatted       a1101bc08a2a  hls-plugin-api-2.15.0.0/test/Ide/PluginUtilsTest.hs
 formatted       5fa07be2a159  hls-plugin-api-2.15.0.0/test/Ide/TypesTests.hs
 formatted       ba2bbd3a0634  hls-plugin-api-2.15.0.0/test/Main.hs
-formatted       4265fd93e476  hls-pragmas-plugin-2.6.0.0/src/Ide/Plugin/Pragmas.hs
+formatted       f67e6771b5be  hls-pragmas-plugin-2.6.0.0/src/Ide/Plugin/Pragmas.hs
 formatted       859be408b293  hls-pragmas-plugin-2.6.0.0/test/Main.hs
-formatted       21a0a538ca05  hls-qualify-imported-names-plugin-2.6.0.0/src/Ide/Plugin/QualifyImportedNames.hs
+formatted       edd50b8fe60b  hls-qualify-imported-names-plugin-2.6.0.0/src/Ide/Plugin/QualifyImportedNames.hs
 formatted       d084485d24c5  hls-qualify-imported-names-plugin-2.6.0.0/test/Main.hs
 formatted       bef565cc92d0  hls-refine-imports-plugin-2.0.0.1/src/Ide/Plugin/RefineImports.hs
 formatted       f9f9d3a8e08d  hls-refine-imports-plugin-2.0.0.1/test/Main.hs
@@ -35243,7 +35243,7 @@ formatted       dcf8b0be9ba3  hoogle-5.0.19.0/src/Action/Generate.hs
 formatted       0924d9ee1cf9  hoogle-5.0.19.0/src/Action/Search.hs
 formatted       9f78dd99235e  hoogle-5.0.19.0/src/Action/Server.hs
 formatted       440901130ac8  hoogle-5.0.19.0/src/Action/Test.hs
-formatted       67296e7f8c59  hoogle-5.0.19.0/src/General/Conduit.hs
+formatted       3dc10e0cfac6  hoogle-5.0.19.0/src/General/Conduit.hs
 formatted       2e2d8f9cb0f2  hoogle-5.0.19.0/src/General/IString.hs
 formatted       292a44dbb3d6  hoogle-5.0.19.0/src/General/Log.hs
 formatted       310a757a3a30  hoogle-5.0.19.0/src/General/Store.hs
@@ -35410,7 +35410,7 @@ formatted       515479831f25  horde-ad-0.3.0.0/src/HordeAd/Core/AstInline.hs
 formatted       148c27643146  horde-ad-0.3.0.0/src/HordeAd/Core/AstInterpret.hs
 formatted       d397a8d81c28  horde-ad-0.3.0.0/src/HordeAd/Core/AstMethodLet.hs
 formatted       5f930b4822aa  horde-ad-0.3.0.0/src/HordeAd/Core/AstMethodShare.hs
-formatted       92fea7f5b9e3  horde-ad-0.3.0.0/src/HordeAd/Core/AstSimplify.hs
+formatted       bfbb256def19  horde-ad-0.3.0.0/src/HordeAd/Core/AstSimplify.hs
 formatted       7341f7b4061f  horde-ad-0.3.0.0/src/HordeAd/Core/AstTools.hs
 formatted       5e48496d6a9a  horde-ad-0.3.0.0/src/HordeAd/Core/AstTraverse.hs
 formatted       ec8c0d398b4e  horde-ad-0.3.0.0/src/HordeAd/Core/AstVectorize.hs
@@ -39981,7 +39981,7 @@ formatted       e865ae48f11b  irc-core-2.13/Setup.hs
 formatted       87556c100a47  irc-core-2.13/src/Irc/Codes.hs
 formatted       88e3bc5cb78b  irc-core-2.13/src/Irc/Commands.hs
 formatted       1581737f739f  irc-core-2.13/src/Irc/Identifier.hs
-formatted       a9d12b83f2f5  irc-core-2.13/src/Irc/Message.hs
+formatted       9010dd5c6a2c  irc-core-2.13/src/Irc/Message.hs
 formatted       dfb718f3a1d7  irc-core-2.13/src/Irc/Modes.hs
 formatted       1f3e27290cab  irc-core-2.13/src/Irc/RateLimit.hs
 formatted       8ff048a846af  irc-core-2.13/src/Irc/RawIrcMsg.hs
@@ -65055,7 +65055,7 @@ formatted       e865ae48f11b  simple-session-2.0.0/Setup.hs
 formatted       83d0bf68cf0f  simple-session-2.0.0/src/Web/Simple/Session.hs
 formatted       e865ae48f11b  simple-smt-1.0.1/Setup.hs
 formatted       0d771b05744f  simple-smt-1.0.1/SimpleSMT.hs
-formatted       bc9da19c7612  simple-smt-1.0.1/exe/DiffSEXp.hs
+formatted       a6fceba57079  simple-smt-1.0.1/exe/DiffSEXp.hs
 formatted       8ec1cff16da8  simple-smt-1.0.1/test/Finalizer.hs
 formatted       69bdd73945c4  simplex-method-0.2.0.0/src/Linear/Simplex/Prettify.hs
 formatted       29204599ca97  simplex-method-0.2.0.0/src/Linear/Simplex/Solver/TwoPhase.hs
@@ -78349,7 +78349,7 @@ formatted       af78afae421d  wireform-yaml-0.1.0.0/bench/Bench.hs
 formatted       3cfd56eefc45  wireform-yaml-0.1.0.0/src/YAML.hs
 formatted       f844cbd24873  wireform-yaml-0.1.0.0/src/YAML/Annotated.hs
 formatted       98cc3ec7087f  wireform-yaml-0.1.0.0/src/YAML/Class.hs
-formatted       3d198ea6ca50  wireform-yaml-0.1.0.0/src/YAML/Decode.hs
+formatted       b3746dcc6526  wireform-yaml-0.1.0.0/src/YAML/Decode.hs
 formatted       ad449ae8a4dd  wireform-yaml-0.1.0.0/src/YAML/Decode/Annotated.hs
 formatted       64a1ac26a036  wireform-yaml-0.1.0.0/src/YAML/Decode/Flow.hs
 formatted       8da42b7c9f39  wireform-yaml-0.1.0.0/src/YAML/Derive.hs
