@@ -28,6 +28,8 @@ are:
 * Provide first-class support for CPP.
 * Guarantee inference of operator fixity with absolute precision at all
   times.
+* Support automatic line wrapping controlled by a column limit setting
+  without introducing any idempotence problems.
 
 *If you are curious how Tilia works, see this [blog post][blog-post].*
 
@@ -72,14 +74,13 @@ found under its `hs-source-dirs` as `.hs`, `.hs-boot`, or `.hsig` files. A
 `Setup.hs` next to a package's `.cabal` file is formatted too.
 
 Since 0.3.0.0, Tilia does not run Cabal and does not need it installed. It
-determines your dependencies directly from `.cabal` files, taking every
-package that any branch of any component depends on, so that it also knows
-the operators of a conditional dependency that is not enabled. A dependency
-is taken at the version that is shipped with the compiler, if available, and
-otherwise at the latest release on Hackage that its bounds admit. Where
-there is no index yet, Tilia downloads it. The sources of the dependencies
-Tilia reads are downloaded into the package cache of Cabal, so Tilia and
-Cabal can share downloads.
+determines your dependencies directly from `.cabal` files, so that it also
+knows the operators of a conditional dependency that is not enabled. A
+dependency is taken at the version that is shipped with the compiler, if
+available, and otherwise at the latest release on Hackage that its bounds
+admit. Where there is no index yet, Tilia downloads it. The sources of the
+dependencies Tilia reads are downloaded into the package cache of Cabal, so
+Tilia and Cabal can share downloads.
 
 Finally, here are some other flags that may be of interest:
 
@@ -124,14 +125,13 @@ The file is TOML, restricted to lines of `key = value` where a value is
 ## Magic comments
 
 The lines from a `{- TILIA_OFF -}` to the next `{- TILIA_ON -}` are left
-exactly as written, and so is everything below a `{- TILIA_OFF -}` which is
-not followed by `{- TILIA_ON -}`. Each of these magic comments can only be
-placed on a line of its own between top-level declarations, and the code
-around them is formatted as usual. A `{- TILIA_OFF -}` above all of a
-module's code, with no `{- TILIA_ON -}` after it, leaves the whole module as
-written, whether or not Tilia could format it. Tilia declines a module whose
-magic comments stand anywhere else, or when the regions of code they
-encompass contain a CPP directive.
+exactly as written. Each of these magic comments can only be placed on a
+line of its own between top-level declarations, and the code around them is
+formatted as usual. A `{- TILIA_OFF -}` above all of a module's code, with
+no `{- TILIA_ON -}` after it, leaves the whole module as written, whether or
+not Tilia could format it. Tilia declines a module whose magic comments
+stand anywhere else, or when the regions of code they encompass contain a
+CPP directive.
 
 Because Tilia respects grouping of declarations and can format CPP just like
 ordinary Haskell, you normally should not need magic comments at all. They
