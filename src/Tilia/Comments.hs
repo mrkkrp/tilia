@@ -307,17 +307,25 @@ lineByLine ls lastLine c = mapMaybe lineOf [spanStartLine s .. lastLine]
         )
 
 -- | Split the text of a comment written at the given column into lines,
--- dedented, with a space after its dashes and no trailing whitespace.
+-- dedented by that column or, in a block comment, by its leftmost line
+-- where that is further left, with a space after its dashes and no
+-- trailing whitespace.
 normalizeBody :: Int -> CommentStyle -> Text -> NonEmpty Text
 normalizeBody column style raw =
   case NE.nonEmpty (T.lines raw) of
     Nothing -> spaceAfterDashes style raw :| []
     Just (first' :| rest) ->
-      fmap T.stripEnd (spaceAfterDashes style first' :| fmap dedent rest)
+      let edge
+            | "{-" `T.isPrefixOf` first' =
+                minimum (column : [contentColumn l | l <- rest, shapes l])
+            | otherwise = column
+          dedent l = dropTo (if shapes l then edge else column) l
+       in fmap T.stripEnd (spaceAfterDashes style first' :| fmap dedent rest)
   where
-    dedent l =
-      let n = offsetOf (T.takeWhile isSpace l) column
-       in T.replicate (columnOf l n - column) " " <> T.drop n l
+    shapes l = not (T.all isSpace l || T.strip l == "-}" || isDirective l)
+    dropTo c l =
+      let n = offsetOf (T.takeWhile isSpace l) c
+       in T.replicate (columnOf l n - c) " " <> T.drop n l
 
 -- | @--foo@ becomes @-- foo@; @----@ and @-- foo@ are left alone.
 --
