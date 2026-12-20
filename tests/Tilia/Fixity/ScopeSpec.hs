@@ -669,6 +669,20 @@ spec = do
         (listing [ImportedSome (OpName "NonEmpty") [OpName ":|"]])
         `shouldBe` True
 
+    it "is the type a member is written out beside" $
+      certainlyBrings
+        Map.empty
+        (InTypes, OpName "NonEmpty")
+        (listing [ImportedSome (OpName "NonEmpty") [OpName ":|"]])
+        `shouldBe` True
+
+    it "is the type of a T(..) whose members are not known" $
+      certainlyBrings
+        Map.empty
+        (InTypes, OpName "NonEmpty")
+        (listing [ImportedAll (OpName "NonEmpty")])
+        `shouldBe` True
+
     it "is a member of a T(..) whose members are known" $
       certainlyBrings
         nonEmptyMembers
@@ -688,6 +702,13 @@ spec = do
         nonEmptyMembers
         (InTerms, OpName ":|")
         (listing [ImportedName InTypes (OpName "NonEmpty")])
+        `shouldBe` False
+
+    it "is not the name of a T(..) among terms" $
+      certainlyBrings
+        nonEmptyMembers
+        (InTerms, OpName "NonEmpty")
+        (listing [ImportedAll (OpName "NonEmpty")])
         `shouldBe` False
 
     it "is not what a T(..) has under it in the type namespace" $
