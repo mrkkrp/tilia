@@ -220,6 +220,32 @@ solving = describe "a plan solved without cabal" $ do
                      [(mkFlagName "fancy", True), (mkFlagName "slow", False)]
                  ]
 
+  it "gives the project's packages and checkouts its top-level flags" $ do
+    plan <-
+      solved
+        "flags: -slow fancy\n"
+        [("checkout", release "foo" "9.0" [])]
+        []
+        [("project", depending ["foo"])]
+    let flags =
+          mkFlagAssignment
+            [(mkFlagName "fancy", True), (mkFlagName "slow", False)]
+    fmap ppFlags (bpPackages plan) `shouldBe` [flags, flags]
+
+  it "gives a dependency none of the project's top-level flags" $
+    versionsWithin "flags: +fancy" [] (depending ["bar"])
+      >>= (`shouldNotContain` [("baz", "1.0")])
+
+  it "gives no package the flags of package *, as cabal does" $ do
+    plan <-
+      solved
+        "package *\n  flags: +fancy\n"
+        []
+        []
+        [("project", depending ["bar"])]
+    fmap (\p -> (ppName p, ppFlags p)) (bpPackages plan)
+      `shouldBe` [("project", mempty), ("bar", mempty)]
+
   it "names the compiler after the ghc that is installed" $ do
     plan <- solvedPlan [unit "ghc" "9.14.1" []] (depending [])
     bpCompiler plan `shouldBe` "ghc-9.14.1"

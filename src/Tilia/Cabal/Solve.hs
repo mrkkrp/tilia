@@ -302,7 +302,7 @@ solvePlanWith installed index fields own checkouts = do
       lifting d . filter ((/= packageOf d) . depName)
         <$> libraryDependencies compiler (flagsOf d) d
     flagsOf d = Map.findWithDefault mempty (packageOf d) flags
-    flags = projectFlags fields
+    flags = projectFlags fields (fmap (packageOf . snd) (own <> checkouts))
     lifting d = fmap $ \dep@(Dependency name range libraries) ->
       if newerAllowed fields (packageOf d) (depName dep)
         then Dependency name (removeUpperBound range) libraries
@@ -418,9 +418,15 @@ bounded deps =
     [(depName dep, depVerRange dep) | dep <- deps]
 
 -- | The flags a project's configuration sets for each package, by name, in
--- its @constraints@ and in its @package@ sections.
-projectFlags :: [Field Position] -> Map Text FlagAssignment
-projectFlags fields =
+-- its @constraints@, in its top-level @flags@ for its own packages and
+-- checkouts, and in its @package@ sections.
+projectFlags ::
+  -- | The configuration.
+  [Field Position] ->
+  -- | The names of its own packages and checkouts.
+  [Text] ->
+  Map Text FlagAssignment
+projectFlags fields own =
   Map.fromListWith (flip (<>)) $
     [ (fromMaybe named (T.stripPrefix "any." named), assigned)
     | Field (Name _ "constraints") ls <- fields,
@@ -428,14 +434,19 @@ projectFlags fields =
       named : rest <- [T.words constraint],
       Just assigned <- [assignment (filter signed rest)]
     ]
+      <> [ (name, assigned)
+         | Field (Name _ "flags") ls <- fields,
+           Just assigned <- [flagsIn ls],
+           name <- own
+         ]
       <> [ (T.decodeUtf8Lenient named, assigned)
          | Section (Name _ "package") [SecArgName _ named] inner <- fields,
            Field (Name _ "flags") ls <- inner,
-           Just assigned <-
-             [assignment (fmap orOn (T.words (fieldText ls)))]
+           Just assigned <- [flagsIn ls]
          ]
   where
     signed w = any (`T.isPrefixOf` w) ["+", "-"]
+    flagsIn ls = assignment (fmap orOn (T.words (fieldText ls)))
     orOn w = if signed w then w else "+" <> w
     assignment = \case
       [] -> Nothing
