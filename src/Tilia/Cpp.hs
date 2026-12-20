@@ -891,6 +891,7 @@ together formatter reached c
           answers = fmap NE.head tries
       found <- fmap catMaybes . for (zip [0 ..] tries) $ \(i, ts) ->
         if null (unconditionalErrors (snd (NE.head ts)))
+          && not (vacant c i (snd (NE.head ts)))
           then Just . (,) i <$> firstParsed ts
           else pure Nothing
       docs <-
@@ -925,53 +926,58 @@ together formatter reached c
             printedFrom d ->
             True
       _ -> getAny (foldChildren (Any . blindOver ranges) d)
-    complete found (i, t) = case lookup i found of
-      Just d -> Right d
-      Nothing ->
-        case listToMaybe found >>= errorBranch (splitWholes c) t . snd of
-          Just d -> Right d
-          Nothing ->
-            Left
-              . AbortingAlternative
-              . maybe 0 dLine
-              . listToMaybe
-              . unconditionalErrors
-              $ t
+    complete found (i, t) = case (lookup i found, listToMaybe found) of
+      (Just d, _) -> Right d
+      (Nothing, Just (_, d))
+        | vacant c i t -> Right (takenOut (splitWholes c) d)
+      _ ->
+        Left
+          . AbortingAlternative
+          . maybe 0 dLine
+          . listToMaybe
+          . unconditionalErrors
+          $ t
 
--- | The document of a configuration whose varied lines hold nothing but an
--- @#error@: a sibling's, with what it printed from those lines taken out.
-errorBranch ::
-  -- | The lines the answer can change.
-  Varied ->
+-- | Does a configuration that no build compiles hold nothing else where
+-- its answer can change: nothing but the @#error@ it aborts with, or
+-- nothing at all where the group's own guards rule the answer out?
+vacant ::
+  -- | The group's split.
+  Split ->
+  -- | The branch it takes.
+  Int ->
   -- | The configuration.
   Text ->
-  -- | What a sibling printed to.
-  Doc ->
-  Maybe Doc
-errorBranch (Varied ranges) source reference =
-  foldl step (Just reference) ranges
+  Bool
+vacant c i source = all holdsNothing (variedLines (splitWholes c))
   where
     sourceLines' = zip [1 ..] (T.lines source)
     errors = unconditionalErrors source
-    step acc (from, to) = do
-      doc <- acc
+    ruledOut = isNothing (implied [(splitGuards c, i)])
+    holdsNothing (from, to) =
       let inside n = from <= n && n <= to
           here = filter (inside . dLine) errors
           errorLine n = any (\d -> dLine d <= n && n <= dLastLine d) here
-          onlyErrors =
-            all
+       in (ruledOut || not (null here))
+            && all
               (\(n, l) -> not (inside n) || errorLine n || T.null (T.strip l))
               sourceLines'
-          contained s = inside (spanStartLine s) && inside (spanEndLine s)
-          outside d = case d of
-            DLocated s _ | contained s -> mempty
-            DCppChoice{}
-              | lines'@(_ : _) <- printedFrom d,
-                all (\(a, b) -> inside a && inside b) lines' ->
-                  mempty
-              | otherwise -> d
-            _ -> mapChildren outside d
-      if not (null here) && onlyErrors then Just (outside doc) else Nothing
+
+-- | A document with what it printed from these lines taken out.
+takenOut ::
+  -- | The lines.
+  Varied ->
+  -- | The document.
+  Doc ->
+  Doc
+takenOut (Varied ranges) reference = foldl outside reference ranges
+  where
+    outside d r@(from, to)
+      | lines'@(_ : _) <- printedFrom d,
+        all (\(a, b) -> from <= a && b <= to) lines' =
+          mempty
+      | DCppChoice{} <- d = d
+      | otherwise = mapChildren (`outside` r) d
 
 -- | The conditionals each answer settles or rules branches out of, and its
 -- configurations with what they rule out left out.
