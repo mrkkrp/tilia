@@ -27,6 +27,7 @@ import GHC.Types.Name.Reader (RdrName (..))
 import GHC.Types.SrcLoc (GenLocated (..), getLoc, unLoc)
 import Prelude hiding (break)
 
+import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
 import Tilia.Render.Data (dataDecl)
@@ -76,9 +77,13 @@ classDecl
   families
   defaults
   docs =
-    layoutFrom ctx (wholeHeadSpan <> spansOf members) $
-      keyword <> layoutFrom ctx wholeHeadSpan head' <> body
+    grouped declaration
     where
+      grouped
+        | printsOnOneLine Flat declaration =
+            layoutFrom ctx (wholeHeadSpan <> spansOf members)
+        | otherwise = broken
+      declaration = keyword <> layoutFrom ctx wholeHeadSpan head' <> body
       keyword = refAt (spanOf (acd_class anns)) (txt "class")
       headSpan = spanOf tyCon <> spansOf hsq_explicit
       whereSpan = spanOf (acd_where anns)

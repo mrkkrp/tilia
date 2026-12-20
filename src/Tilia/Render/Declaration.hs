@@ -499,12 +499,14 @@ foreignDecl ::
   -- | The declaration.
   ForeignDecl GhcPs ->
   Doc
-foreignDecl ctx = \case
-  fd@ForeignImport{fd_i_ext = (f, i, _), fd_fi} ->
-    keywords f "import" i (foreignImport ctx fd_fi) >+> foreignSig ctx fd
-  fd@ForeignExport{fd_e_ext = (f, e, _), fd_fe} ->
-    keywords f "export" e (foreignExport ctx fd_fe) >+> foreignSig ctx fd
+foreignDecl ctx d =
+  brokenWhen (not (printsOnOneLine Flat declaration)) declaration
   where
+    declaration = case d of
+      ForeignImport{fd_i_ext = (f, i, _), fd_fi} ->
+        keywords f "import" i (foreignImport ctx fd_fi) >+> foreignSig ctx d
+      ForeignExport{fd_e_ext = (f, e, _), fd_fe} ->
+        keywords f "export" e (foreignExport ctx fd_fe) >+> foreignSig ctx d
     keywords f word t rest =
       keywordAt (spanOf f) "foreign"
         >+> space

@@ -22,6 +22,7 @@ import GHC.Types.Name.Reader (RdrName)
 import GHC.Types.SrcLoc (GenLocated (..), unLoc)
 import Prelude hiding (break)
 
+import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
 import Tilia.Render.Block
 import Tilia.Render.Context
@@ -72,8 +73,9 @@ dataDecl
   headParens
   outerBinders
   HsDataDefn{..} =
-    keywords <> header <> constructors <> derivings
+    brokenWhen (not (printsOnOneLine Flat declaration)) declaration
     where
+      declaration = keywords <> header <> constructors <> derivings
       keywords =
         refAt
           ( spanOf (andd_type dd_ext)
