@@ -534,7 +534,7 @@ foreignImport ctx (CImport src callConv safety _ _) =
   ( at ctx callConv outputable
       <> includeWhen
         (isGoodSrcSpan (getLocA safety))
-        (space <> outputable safety)
+        (space <> at ctx safety outputable)
   )
     >+> foreignEntity ctx src
 

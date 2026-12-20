@@ -1,3 +1,12 @@
+## Unreleased
+
+* A conditional whose branches differ only in an `UNPACK` or `NOUNPACK`
+  pragma, or in the safety of a foreign import, is no longer written again
+  as an empty copy of itself, one more on every run. A comment written
+  next to such a pragma or safety now stays where it was written. [PR 662].
+
+[PR 662]: https://github.com/mrkkrp/tilia/pull/662
+
 ## Tilia 0.3.1.0
 
 * A block comment written right after a minus or the tick of a promoted
