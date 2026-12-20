@@ -154,7 +154,8 @@ vendoredExamples =
                   ("cpp" </> "settled" </> "complementary-conditionals-inside-an-expression.hs", 16),
                   ("cpp" </> "haddock" </> "haddock-above-a-branch-opening-with-an-import.hs", 22),
                   ("cpp" </> "haddock" </> "haddock-above-a-field-only-some-configurations-have.hs", 22),
-                  ("cpp" </> "haddock" </> "haddock-after-a-record-whose-last-field-is-optional.hs", 22)
+                  ("cpp" </> "haddock" </> "haddock-after-a-record-whose-last-field-is-optional.hs", 22),
+                  ("pragma" </> "language" </> "translated-module-not-parsing-as-written.hs", 30)
                 ]
             },
       corpusInPackages = False

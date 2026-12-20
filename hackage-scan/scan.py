@@ -50,7 +50,7 @@ LIMIT = 2400
 TIMED_OUT = 124
 # The exit codes of a Tilia run that got to its modules: success, and the
 # codes of what kept single modules from being formatted.
-PER_MODULE = {0} | set(range(6, 30))
+PER_MODULE = {0} | set(range(6, 31))
 NO_BUILD_PLAN = 3
 
 
