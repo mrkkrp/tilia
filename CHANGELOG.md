@@ -34,6 +34,12 @@
   names the type, such as `import Data.List.NonEmpty (NonEmpty ((:|)))`,
   rather than being declined where another import could not be read.
   [PR 668].
+* A top-level `flags` field in `cabal.project`, its `.local` or a file it
+  imports now sets the flags of the project's own packages and of its
+  `source-repository-package` checkouts, as it does for `cabal`. The
+  extensions and `cpp-options` set under such a flag are now in force, so
+  `r.field` with `OverloadedRecordDot` turned on there is no longer
+  written `r . field`. [PR 671].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
@@ -42,6 +48,7 @@
 [PR 666]: https://github.com/mrkkrp/tilia/pull/666
 [PR 667]: https://github.com/mrkkrp/tilia/pull/667
 [PR 668]: https://github.com/mrkkrp/tilia/pull/668
+[PR 671]: https://github.com/mrkkrp/tilia/pull/671
 
 ## Tilia 0.3.1.0
 
