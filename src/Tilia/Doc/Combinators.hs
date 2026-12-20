@@ -226,8 +226,8 @@ variant ::
   Doc
 variant = DVariant
 
--- | The first document, or the second where only the second's first line
--- fits within the column limit.
+-- | The first document, or the second where the two begin within the
+-- column limit and only the second's first line fits.
 prefer ::
   -- | The document preferred.
   Doc ->

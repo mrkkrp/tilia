@@ -15,10 +15,16 @@
   once, rather than on the next run, so formatting such a module twice no
   longer changes it. Two such imports hiding the same names no longer come
   out hiding each name twice. [PR 664].
+* Formatting no longer takes time exponential in how deeply chains of
+  operators nest on a line that runs past the column limit, such as a
+  decoder written as one chain of `>>= \x ->`. In 0.3.1.0 such a module
+  could take half a minute to format rather than a fraction of a second.
+  [PR 665].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
 [PR 664]: https://github.com/mrkkrp/tilia/pull/664
+[PR 665]: https://github.com/mrkkrp/tilia/pull/665
 
 ## Tilia 0.3.1.0
 

@@ -59,7 +59,8 @@ fracture unboxed limit mayBeDominated from d
     flat = [(Flat, True, d)]
     broken = [(Broken, False, d)]
 
--- | Does the first line of a document, laid out from this point, fit?
+-- | Does a document laid out from this point begin within the column
+-- limit, and does its first line fit?
 fits ::
   -- | Whether @(#@ and @#)@ lex as brackets.
   Choice "unboxedSumOrTuples" ->
@@ -77,9 +78,10 @@ fits ::
   Doc ->
   Bool
 fits unboxed limit mayBeDominated from layout held d =
-  lineFits
-    limit
-    (fst (reached unboxed limit mayBeDominated limit from [(layout, held, d)]))
+  printedColumn from <= limit && lineFits limit end
+  where
+    (end, _) =
+      reached unboxed limit mayBeDominated limit from [(layout, held, d)]
 
 -- | Does a line that reaches this point fit: does it end within the column
 -- limit, or is it 'dominated'?
