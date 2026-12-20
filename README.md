@@ -314,7 +314,7 @@ of Tilia and on your `.cabal` and `cabal.project` files:
   with:
     ghc-version: '9.14.2'
 - uses: actions/checkout@v7
-- uses: mrkkrp/setup-tilia@v6
+- uses: mrkkrp/setup-tilia@v8
 - run: tilia check
 ```
 
