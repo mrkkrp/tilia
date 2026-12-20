@@ -95,6 +95,7 @@ import Distribution.Utils.Path (SymbolicPathX, getSymbolicPath)
 import Distribution.Version (Version, withinRange)
 import GHC.Driver.Session qualified as GHC
 import GHC.LanguageExtensions.Type (Extension)
+import GHC.Settings.Config (cProjectVersion)
 import Language.Haskell.Extension qualified as Cabal
 import System.Directory
   ( canonicalizePath,
@@ -647,10 +648,11 @@ componentBranchesOf compiler flags ref cabalFile = do
               )
               (sectionsInForce valueOf description)
 
--- | The version of the @ghc@ on the path, which builds the package.
+-- | The version of the @ghc@ on the path, which builds the package, else
+-- of the GHC the parser comes from.
 compilerVersion :: IO (Maybe Version)
 compilerVersion =
-  (simpleParsec . T.unpack . T.strip =<<)
+  (<|> simpleParsec cProjectVersion) . (simpleParsec . T.unpack . T.strip =<<)
     <$> readProgramOutput "ghc" ["--numeric-version"]
 
 -- | One branch, with its directories resolved and what it puts in force
