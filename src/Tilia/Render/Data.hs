@@ -136,15 +136,23 @@ dataDecl
         NewTypeCon c -> [c]
         DataTypeCons _ cs -> cs
 
+      braces = pairSpans (andd_openc dd_ext, andd_closec dd_ext)
+      gadtConstructors =
+        indent 1 (ptr keywords) $
+          break <> case braces of
+            (Nothing, _) -> items NoBrace (fmap (at_ ctx (conDecl ctx)) cons)
+            _ ->
+              braced
+                braces
+                (\_ _ -> False)
+                [(spanOf c, at ctx c (conDecl ctx)) | c <- cons]
+
       constructors = case cons of
-        [] -> mempty
+        []
+          | isJust (fst braces) -> gadtConstructors
+          | otherwise -> mempty
         (firstCon : _)
-          | ConDeclGADT{} <- unLoc firstCon ->
-              indent 1 (ptr keywords) $
-                break
-                  <> items
-                    (if null (drop 1 cons) then NoBrace else MayBrace)
-                    (fmap (at_ ctx (conDecl ctx)) cons)
+          | ConDeclGADT{} <- unLoc firstCon -> gadtConstructors
           | otherwise ->
               layoutFrom ctx (fmap endOf wholeHeadSpan <> spansOf cons)
                 . indent 1 (ptr keywords)

@@ -34,6 +34,11 @@
   names the type, such as `import Data.List.NonEmpty (NonEmpty ((:|)))`,
   rather than being declined where another import could not be read.
   [PR 668].
+* The braces written around the body of a class, an instance, a GADT or
+  a closed type family now stay, on one line or across lines, as do those
+  of an empty body, where they used to be dropped, leaving the members of
+  a body written on one line separated by bare semicolons. A GADT written
+  without braces gets none. [PR 669].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
@@ -42,6 +47,7 @@
 [PR 666]: https://github.com/mrkkrp/tilia/pull/666
 [PR 667]: https://github.com/mrkkrp/tilia/pull/667
 [PR 668]: https://github.com/mrkkrp/tilia/pull/668
+[PR 669]: https://github.com/mrkkrp/tilia/pull/669
 
 ## Tilia 0.3.1.0
 

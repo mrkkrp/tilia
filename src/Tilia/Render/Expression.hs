@@ -10,6 +10,7 @@
 module Tilia.Render.Expression
   ( hsExpr,
     valDecl,
+    equations,
     untypedSplice,
   )
 where
@@ -1762,11 +1763,11 @@ quotation ctx here = \case
         BracketNoE t -> (spanOf t, "")
         BracketHasE t -> (spanOf t, "e")
   PatBr brackets p -> quotedAs (pairSpans brackets) "p" (hsPat ctx p)
-  DecBrL (open, close, _) decls ->
+  DecBrL (open, close, braces) decls ->
     quotedAs
       (pairSpans (open, close))
       "d"
-      (knotDecls (ctxKnot ctx) ctx Free decls)
+      (knotDecls (ctxKnot ctx) ctx Free (pairSpans braces) decls)
   DecBrG _ _ -> error "Tilia: DecBrG is produced by the renamer"
   TypBr brackets ty -> quotedAs (pairSpans brackets) "t" (hsType ctx ty)
   VarBr _ isSingle n -> txt (if isSingle then "'" else "''") <> name ctx n
@@ -1795,8 +1796,8 @@ quoted here (o, c) opener closer body =
       <> break'
       <> closingAtHugging c closer
 
--- | A block 'braced' where it was written between braces, as the region
--- they enclose, and 'items' otherwise.
+-- | A block 'braced' where it was written between braces, and 'items'
+-- otherwise.
 itemsOrBraces ::
   -- | The block's annotation, which holds its braces.
   EpAnn (AnnList a) ->
@@ -1808,9 +1809,7 @@ itemsOrBraces ::
   [(Maybe Span, Doc)] ->
   Doc
 itemsOrBraces ann bracing blank = case al_brackets (anns ann) of
-  brackets@ListBraces{} ->
-    located (bracketsSpan brackets)
-      . braced (bracketSpans brackets) blank
+  brackets@ListBraces{} -> braced (bracketSpans brackets) blank
   _ -> items bracing . keepBlanks blank
 
 -- | Print an item of a block braced by its rank: the last one keeps

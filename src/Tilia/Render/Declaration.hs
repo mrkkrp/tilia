@@ -74,7 +74,7 @@ topLevelDecls ctx magicCommentRanges ds =
       Formatted _ -> []
     lineEnd n = maybe 1 ((+ 1) . T.length) (lineAt n ls)
     printed = \case
-      Formatted run -> decls ctx Free (NE.toList run)
+      Formatted run -> decls ctx Free (Nothing, Nothing) (NE.toList run)
       Preserved from to ->
         located
           (Just (mkSpan (from, 1) (to, lineEnd to)))
@@ -109,7 +109,8 @@ pieces kept ds = case kept of
     startsBefore n d = maybe False ((< n) . spanStartLine) (spanOf d)
 
 -- | A run of declarations, with an empty line wherever the author left one
--- and between groups kept apart.
+-- and between groups kept apart, or 'braced' where they were written
+-- between braces.
 --
 -- Standing on their own, the one-line declarations of one kind the author
 -- wrote together are kept together; in a class or an instance, the groups
@@ -119,17 +120,28 @@ decls ::
   Ctx ->
   -- | Whether they stand on their own or in a class or an instance.
   FamilyStyle ->
+  -- | Where the braces around them were written, if they were.
+  (Maybe Span, Maybe Span) ->
   -- | The declarations.
   [LHsDecl GhcPs] ->
   Doc
-decls ctx style ds =
-  items
-    NoBrace
-    [ gap <> printed
-    | (current, above) <- zip groups (mempty : links),
-      (gap, (_, printed)) <- zip (above : repeat mempty) (NE.toList current)
-    ]
+decls ctx style braces ds = case braces of
+  (Nothing, _) ->
+    items
+      NoBrace
+      [ gap <> printed
+      | (current, above) <- zip groups (mempty : links),
+        (gap, (_, printed)) <- zip (above : repeat mempty) (NE.toList current)
+      ]
+  _ ->
+    braced
+      braces
+      (separatedByBlank ctx)
+      [(spanOf d, declaration d) | d <- concatMap eachEquation ds]
   where
+    eachEquation = \case
+      L l (ValD x b) -> [L l' (ValD x b') | L l' b' <- equations (L l b)]
+      d -> [d]
     declaration d = at ctx d (hsDecl ctx style)
     groups = fmap (\d -> (d, declaration d)) <$> groupDecls ctx ds
 

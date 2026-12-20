@@ -29,6 +29,7 @@ import Prelude hiding (break)
 
 import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
+import Tilia.Render.Block (braced)
 import Tilia.Render.Context
 import Tilia.Render.Data (dataDecl)
 import Tilia.Render.Name
@@ -136,7 +137,8 @@ classDecl
       body =
         includeUnless (null members && isNothing whereSpan)
           . indent 1 (ptr keyword)
-          $ break <> knotDecls (ctxKnot ctx) ctx Associated members
+          $ break <> knotDecls (ctxKnot ctx) ctx Associated braces members
+      braces = pairSpans (acd_openc anns, acd_closec anns)
 
       members =
         inSourceOrder
@@ -208,7 +210,8 @@ clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
     body =
       includeUnless (null members && isNothing whereSpan)
         . indent 1 (ptr keyword)
-        $ break <> knotDecls (ctxKnot ctx) ctx Associated members
+        $ break <> knotDecls (ctxKnot ctx) ctx Associated braces members
+    braces = pairSpans (acid_openc anns, acid_closec anns)
 
     members =
       inSourceOrder
@@ -361,12 +364,20 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
 
     resultSig = familyResultSig ctx headSpan fdResultSig
 
+    braces = pairSpans (afd_openc fdExt, afd_closec fdExt)
     equations = case closedEqns of
       Nothing -> mempty
       Just eqs ->
-        case eqs of
-          Nothing -> space <> txt ".."
-          Just given ->
+        case (eqs, braces) of
+          (Nothing, _) -> space <> txt ".."
+          (Just given, (Just _, _)) ->
+            indent 1 (ptr keywords) $
+              break
+                <> braced
+                  braces
+                  (\_ _ -> False)
+                  [(spanOf eqn, at ctx eqn (tyFamInstEqn ctx)) | eqn <- given]
+          (Just given, _) ->
             includeUnless (null given) $
               newline
                 <> indent

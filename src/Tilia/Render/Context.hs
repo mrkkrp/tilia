@@ -167,7 +167,12 @@ data Knot = Knot
     knotSig :: Ctx -> Sig GhcPs -> Doc,
     -- | A run of declarations, needed by Template Haskell brackets and by
     -- class and instance bodies.
-    knotDecls :: Ctx -> FamilyStyle -> [LHsDecl GhcPs] -> Doc
+    knotDecls ::
+      Ctx ->
+      FamilyStyle ->
+      (Maybe Span, Maybe Span) ->
+      [LHsDecl GhcPs] ->
+      Doc
   }
 
 -- | Whether a declaration stands on its own or inside a class or an

@@ -57,9 +57,9 @@ itemsSepBy semisWhenBroken bracing xs = case (bracing, xs) of
     brokenForm =
       sepBy (includeWhen (isTrue semisWhenBroken) semicolon <> newline) xs
 
--- | A block written between braces, which keeps them: its items separated
--- by semicolons on one line, and across lines each after the first led by
--- one under the opening brace.
+-- | A block written between braces, which keeps them, as the region they
+-- enclose: its items separated by semicolons on one line, and across lines
+-- each after the first led by one under the opening brace.
 braced ::
   -- | Where the braces were written.
   (Maybe Span, Maybe Span) ->
@@ -68,17 +68,18 @@ braced ::
   -- | Where each item was, and what it prints as.
   [(Maybe Span, Doc)] ->
   Doc
-braced (o, c) blank = \case
-  [] -> openingAt o "{" <> closing
-  x : xs ->
-    openingAt o "{"
-      <> space
-      <> align
-        ( mconcat
-            (keepBlanks blank (x : fmap led xs))
-        )
-      <> break
-      <> closing
+braced (o, c) blank =
+  located (o <> c) . \case
+    [] -> openingAt o "{" <> closing
+    x : xs ->
+      openingAt o "{"
+        <> space
+        <> align
+          ( mconcat
+              (keepBlanks blank (x : fmap led xs))
+          )
+        <> break
+        <> closing
   where
     closing = foldMap (emptyAnchor . endOf) c <> closingAt c "}"
     led (here, d) = (here, separatingSemicolon <> d)
