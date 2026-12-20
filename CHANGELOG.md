@@ -44,6 +44,10 @@
   is left as it was rather than cut short, and the reason given no longer
   names the file a second time. A file in a directory Tilia cannot write
   to is now reported as failed rather than written in place. [PR 671].
+* A module whose header has GHC translate it with `-F` and `-pgmF`, as
+  hspec-discover or hsx2hs do, and which does not parse as written is
+  declined with a reason that names the program, rather than reported as
+  a parse error. Under `--must-not-decline` it exits with 30. [PR 672].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
@@ -53,6 +57,7 @@
 [PR 667]: https://github.com/mrkkrp/tilia/pull/667
 [PR 668]: https://github.com/mrkkrp/tilia/pull/668
 [PR 671]: https://github.com/mrkkrp/tilia/pull/671
+[PR 672]: https://github.com/mrkkrp/tilia/pull/672
 
 ## Tilia 0.3.1.0
 

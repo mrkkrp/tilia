@@ -99,6 +99,16 @@ spec = do
       differs <$> formatted "module A where\r\n\r\nx = 1\n"
         `shouldReturn` True
 
+  describe "a module GHC reads translated" $
+    it "is declined, and the translator named, where it does not parse" $
+      formatted "{-# OPTIONS_GHC -F -pgmF hsx2hs #-}\nmodule A where\nx = <p/>\n"
+        >>= \case
+          Declined e ->
+            describeFormatError Plain e
+              `shouldBe` "will not format A.hs: GHC reads it as translated by"
+                <> " hsx2hs, and it does not parse as written"
+          _ -> expectationFailure "did not decline it"
+
   describe "putting a file back" $ do
     it "writes one that changed" $
       withSource "module A where\n" $ \path -> do

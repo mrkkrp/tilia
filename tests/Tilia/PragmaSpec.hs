@@ -300,6 +300,22 @@ spec = do
         "{-# LANGUAGE Safe #-}\n{-# OPTIONS_GHC -fno-safe-haskell #-}\n"
         `shouldBe` False
 
+  describe "the program that translates a module" $ do
+    it "is the one -pgmF names last, however written, where -F is given" $
+      for_
+        [ "-F -pgmF hsx2hs",
+          "-F -pgmFhsx2hs",
+          "-F -pgmF=hsx2hs",
+          "-F -pgmF \"hsx2hs\"",
+          "-pgmF trhsx -F -pgmF hsx2hs"
+        ]
+        ( \flags ->
+            translator ("{-# OPTIONS_GHC " <> flags <> " #-}\n")
+              `shouldBe` Just "hsx2hs"
+        )
+    it "is none where -F is not given" $
+      translator "{-# OPTIONS_GHC -pgmF hsx2hs #-}\n" `shouldBe` Nothing
+
   describe "looking an extension up by its name" $ do
     it "knows an extension by the name one writes" $
       lookupExtension "LambdaCase" `shouldBe` Just LambdaCase

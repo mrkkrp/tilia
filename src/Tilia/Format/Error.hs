@@ -64,6 +64,9 @@ data FormatError
     NotIdempotent FilePath Text
   | -- | Formatting the file threw an exception, shown.
     Threw FilePath Text
+  | -- | The file does not parse as written, and GHC reads it as translated
+    -- by a program.
+    Translated FilePath Text
 
 -- | Say what went wrong.
 describeFormatError :: Coloration -> FormatError -> Text
@@ -134,6 +137,12 @@ describeFormatError coloration = \case
     "formatting " <> file path <> " is not idempotent: " <> why
   Threw path why ->
     "formatting " <> file path <> " threw an exception: " <> why
+  Translated path program ->
+    "will not format "
+      <> file path
+      <> ": GHC reads it as translated by "
+      <> program
+      <> ", and it does not parse as written"
   where
     file = paint coloration Place . T.pack
     located t = case T.breakOn ":" t of
@@ -172,6 +181,7 @@ formatErrorExitCode = \case
   NotEquivalent{} -> 27
   NotIdempotent{} -> 28
   Threw{} -> 29
+  Translated{} -> 30
 
 -- | Did we decline to format the file, rather than fail to?
 declines :: FormatError -> Bool
@@ -192,6 +202,7 @@ declines = \case
   NotEquivalent{} -> False
   NotIdempotent{} -> False
   Threw{} -> False
+  Translated{} -> True
 
 -- | Did formatting itself fail, rather than the file or the project keep
 -- it from starting?
@@ -213,3 +224,4 @@ formattingFailed = \case
   NotEquivalent{} -> True
   NotIdempotent{} -> True
   Threw{} -> True
+  Translated{} -> False

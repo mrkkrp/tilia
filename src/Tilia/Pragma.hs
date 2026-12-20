@@ -12,6 +12,7 @@ module Tilia.Pragma
     -- * The header
     headerPragmas,
     movesPositions,
+    translator,
 
     -- * Flags
     pragmaFlags,
@@ -180,6 +181,22 @@ movesPositions extensions =
     script t
       | "#!" `T.isPrefixOf` t = script (T.drop 1 (T.dropWhile (/= '\n') t))
       | otherwise = t
+
+-- | The program that @-F@ and @-pgmF@ in a module's header have GHC
+-- translate the module with before it reads it.
+translator :: Text -> Maybe Text
+translator source
+  | "-F" `elem` flags = snd <$> unsnoc (programs flags)
+  | otherwise = Nothing
+  where
+    flags = headerFlags source
+    programs = \case
+      "-pgmF" : program : rest -> program : programs rest
+      flag : rest
+        | Just program <- T.stripPrefix "-pgmF" flag ->
+            fromMaybe program (T.stripPrefix "=" program) : programs rest
+        | otherwise -> programs rest
+      [] -> []
 
 -- | What the given function makes of the pragmas of a module, carrying on
 -- past what is neither a comment nor a pragma as the other given function

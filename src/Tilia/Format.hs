@@ -66,6 +66,7 @@ import Tilia.Parser (parseModule, pmAstNodes, pmModule)
 import Tilia.Pragma
   ( effectiveExtensions,
     movesPositions,
+    translator,
     unboxedSumOrTuples,
   )
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
@@ -111,6 +112,7 @@ formatTurnedOn session path source = runExceptT $ do
   let resolver = sessionResolver session
       settings = sessionSettings session
       misplaced (n, why) = throwE (MisplacedMagicComment path n why)
+      notParsed e = maybe (NotParsed e) (Translated path) (translator source)
       extensionsAndCpp text =
         let declared = effectiveExtensions package text
          in (declared, usesCpp declared text)
@@ -167,7 +169,7 @@ formatTurnedOn session path source = runExceptT $ do
         | otherwise = do
             parsed <-
               maybe
-                (except (first NotParsed (parseModule package path text)))
+                (except (first notParsed (parseModule package path text)))
                 pure
                 already
             traverse_ misplaced (misplacedMagicComment text (pure parsed))
