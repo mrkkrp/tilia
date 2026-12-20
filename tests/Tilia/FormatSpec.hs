@@ -7,14 +7,24 @@
 module Tilia.FormatSpec (spec) where
 
 import Control.Concurrent (threadDelay)
+import Control.Exception (throw)
 import Data.ByteString qualified as BS
 import Data.Choice (pattern Don't)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Data.Text.IO qualified as T
-import System.Directory (getModificationTime)
-import System.FilePath ((</>))
+import System.Directory
+  ( createFileLink,
+    getModificationTime,
+    getPermissions,
+    listDirectory,
+    pathIsSymbolicLink,
+    setOwnerExecutable,
+    setOwnerWritable,
+    setPermissions,
+  )
+import System.FilePath (takeDirectory, (</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
@@ -115,15 +125,45 @@ spec = do
     it "leaves one it could not format alone" $
       untouched failure
 
-    it "fails one it cannot write, and says why" $
+    it "fails one it cannot write, and says why, naming it once" $
       withSystemTempDirectory "tilia-run" $ \directory -> do
         let path = directory </> "gone" </> "A.hs"
         (_, outcome) <- writeBack (path, Changed "module A where\n" "x\n")
         case outcome of
           Failed e ->
             describeFormatError Plain e
-              `shouldSatisfy` T.isInfixOf ("cannot write " <> T.pack path)
+              `shouldBe` "cannot write " <> T.pack path <> ": does not exist"
           _ -> expectationFailure "wrote a file it cannot write"
+
+    it "leaves one it fails to write in full as it was" $
+      withSource "module A where\n" $ \path -> do
+        let cut = throw (userError "disk full")
+        (_, outcome) <- writeBack (path, Changed "module A where\n" cut)
+        T.readFile path `shouldReturn` "module A where\n"
+        listDirectory (takeDirectory path) `shouldReturn` ["A.hs"]
+        unwritten outcome `shouldBe` Just "disk full"
+
+    it "fails one it may not write, and leaves it alone" $
+      withSource "module A where\n" $ \path -> do
+        setPermissions path . setOwnerWritable False =<< getPermissions path
+        (_, outcome) <- writeBack (path, Changed "module A where\n" "x\n")
+        unwritten outcome `shouldBe` Just "permission denied"
+        T.readFile path `shouldReturn` "module A where\n"
+
+    it "keeps the permissions of one it writes" $
+      withSource "module A where\n" $ \path -> do
+        setPermissions path . setOwnerExecutable True =<< getPermissions path
+        permissions <- getPermissions path
+        _ <- writeBack (path, Changed "module A where\n" "x\n")
+        getPermissions path `shouldReturn` permissions
+
+    it "writes the file a symbolic link points to, keeping the link" $
+      withSource "module A where\n" $ \path -> do
+        let link = takeDirectory path </> "B.hs"
+        createFileLink path link
+        _ <- writeBack (link, Changed "module A where\n" "x\n")
+        pathIsSymbolicLink link `shouldReturn` True
+        T.readFile path `shouldReturn` "x\n"
 
   describe "running over the files of a run" $
     it "formats the ones it reads and fails the ones it cannot" $
@@ -157,6 +197,12 @@ bareSession = exampleSession (Don't #check) defaultSettings Nothing mempty
 -- | What formatting a module of no package comes to.
 formatted :: Text -> IO Outcome
 formatted = formatFile bareSession "A.hs"
+
+-- | Why a file could not be written back, if it could not.
+unwritten :: Outcome -> Maybe Text
+unwritten = \case
+  Failed (Unwritable _ why) -> Just why
+  _ -> Nothing
 
 -- | What writing this outcome back would put in the file.
 written :: Outcome -> Maybe Text
