@@ -1,3 +1,5 @@
+{-# LANGUAGE GADTs #-}
+
 module Ledger.Account where
 
 data Account = Account
@@ -9,4 +11,9 @@ data Account = Account
 
 newtype Number = Number Int
     deriving (Eq, Ord)
+    deriving (Show)
+
+data Entry where
+    Entry :: Int -> Entry
+    deriving (Eq)
     deriving (Show)
