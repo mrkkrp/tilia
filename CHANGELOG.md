@@ -10,9 +10,15 @@
   language and the `cpp-options` set under them are now in force, so
   `r.field` with `OverloadedRecordDot` turned on there is no longer
   written `r . field`. [PR 663].
+* Two imports of one module that a conditional in a third import's list
+  stands between are folded into one import whose names are sorted at
+  once, rather than on the next run, so formatting such a module twice no
+  longer changes it. Two such imports hiding the same names no longer come
+  out hiding each name twice. [PR 664].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
+[PR 664]: https://github.com/mrkkrp/tilia/pull/664
 
 ## Tilia 0.3.1.0
 
