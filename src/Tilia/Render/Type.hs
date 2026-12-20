@@ -192,8 +192,8 @@ typeBody ctx documented here = \case
   HsWildCardTy _ -> txt "_"
   XHsType ext -> case ext of
     HsCoreTy t -> outputable t
-    HsBangTy (_, _, bang) (HsSrcBang _ unpacked strict) t ->
-      unpackPragma unpacked
+    HsBangTy (open, close, bang) (HsSrcBang _ unpacked strict) t ->
+      unpackPragma (spanOf open <> spanOf close) unpacked
         <> strictness (spanOf bang) strict
         <> hsType ctx t
     HsRecTy ann fields ->
@@ -311,10 +311,15 @@ promotion here = \case
   NotPromoted -> mempty
 
 -- | The pragma asking for a field to be unpacked, or not to be.
-unpackPragma :: SrcUnpackedness -> Doc
-unpackPragma = \case
-  SrcUnpack -> txt "{-# UNPACK #-}" <> space
-  SrcNoUnpack -> txt "{-# NOUNPACK #-}" <> space
+unpackPragma ::
+  -- | Where it was written.
+  Maybe Span ->
+  -- | Which it is, if either.
+  SrcUnpackedness ->
+  Doc
+unpackPragma here = \case
+  SrcUnpack -> keywordAt here "{-# UNPACK #-}" <> space
+  SrcNoUnpack -> keywordAt here "{-# NOUNPACK #-}" <> space
   NoSrcUnpack -> mempty
 
 -- | The @!@ or @~@ in front of a field or a binding.
@@ -762,11 +767,11 @@ conDeclField ::
   Doc
 conDeclField ctx CDF{..} =
   located (spanOf pragma <> spanOf bang <> spanOf cdf_type) $
-    unpackPragma cdf_unpack
+    unpackPragma (spanOf pragma <> spanOf close) cdf_unpack
       <> strictness (spanOf bang) cdf_bang
       <> hsType ctx cdf_type
   where
-    ((pragma, _, bang), _) = cdf_ext
+    ((pragma, close, bang), _) = cdf_ext
 
 -- | A constructor field with its documentation in front of it.
 documentedConDeclField :: Ctx -> HsConDeclField GhcPs -> Doc
