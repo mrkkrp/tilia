@@ -3129,7 +3129,7 @@ formatted       acfb28e21d42  megaparsec-9.8.1/bench/speed/Main.hs
 formatted       e865ae48f11b  microlens-0.5.0.0/Setup.hs
 partly-checked  6288308e55bc  microlens-0.5.0.0/src/Lens/Micro.hs
 formatted       75fa73cc1750  microlens-0.5.0.0/src/Lens/Micro/Extras.hs
-formatted       42c7927b2715  microlens-0.5.0.0/src/Lens/Micro/FieldN.hs
+formatted       e611024d66ba  microlens-0.5.0.0/src/Lens/Micro/FieldN.hs
 partly-checked  22e49b8a387b  microlens-0.5.0.0/src/Lens/Micro/Internal.hs
 formatted       a4d8570e4edc  microlens-0.5.0.0/src/Lens/Micro/Type.hs
 formatted       79ea405791b4  mtl-2.3.2/Control/Monad/Accum.hs
@@ -5233,7 +5233,7 @@ formatted       58277e7bf9ca  xmonad-0.18.1/tests/Properties/Swap.hs
 formatted       4bfd4736d1c8  xmonad-0.18.1/tests/Properties/View.hs
 formatted       9dc09443d597  xmonad-0.18.1/tests/Properties/Workspace.hs
 formatted       4653601a7ad2  xmonad-0.18.1/tests/Utils.hs
-formatted       e4725960e0d4  yesod-core-1.7.0.0/bench/widget.hs
+formatted       71949301781c  yesod-core-1.7.0.0/bench/widget.hs
 formatted       283e03e87061  yesod-core-1.7.0.0/src/Yesod/Core.hs
 formatted       bd90ada6318a  yesod-core-1.7.0.0/src/Yesod/Core/Class/Breadcrumbs.hs
 formatted       46383f03ee89  yesod-core-1.7.0.0/src/Yesod/Core/Class/Dispatch.hs
