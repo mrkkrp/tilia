@@ -120,8 +120,9 @@ maySupply members qualifier name i =
 --
 -- Where the list could leave the name out, it is taken to: a @T(..)@ whose
 -- members are not known hides anything, and of what a list shows, only a
--- name written on its own in its namespace, a member written under its
--- type, and a member of a @T(..)@ whose members are known count.
+-- name written on its own in its namespace, the type of a @T(..)@ or a
+-- @T(a, b)@, a member written under its type, and a member of a @T(..)@
+-- whose members are known count.
 certainlyBrings ::
   -- | The members of each name in the import's list, where they are
   -- known.
@@ -138,9 +139,11 @@ certainlyBrings members name@(namespace, op) i = case importNames i of
   where
     listed = \case
       ImportedName written n -> (written, n) == name
-      ImportedSome _ ns -> namespace == InTerms && op `elem` ns
+      ImportedSome parent ns ->
+        name == (InTypes, parent) || namespace == InTerms && op `elem` ns
       ImportedAll parent ->
-        maybe False (Set.member name) (Map.lookup parent members)
+        name == (InTypes, parent)
+          || maybe False (Set.member name) (Map.lookup parent members)
 
 -- | Does this import decide the name's fixity, by certainly bringing it
 -- in from a module that settles it?

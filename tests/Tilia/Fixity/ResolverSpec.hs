@@ -268,6 +268,12 @@ reexports = describe "an operator a module passes on" $ do
       `shouldReturn` Just (Fixity LeftAssoc 6)
 
   it
+    "comes from an import that names it under its type, though an unread one could have supplied both"
+    $ chased
+      "module M (Doc ((<+>))) where\nimport No.Such.Module\nimport Text.PrettyPrint (Doc ((<+>)))\n"
+      `shouldReturn` Just (Fixity LeftAssoc 6)
+
+  it
     "is still not answered when the import its type comes from does not certainly bring it in"
     $ chased
       "module M (Doc (..)) where\nimport No.Such.Module (T (..))\nimport Text.PrettyPrint (Doc)\n"
