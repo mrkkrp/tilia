@@ -52,7 +52,7 @@ import Tilia.Cabal.Package
 import Tilia.Cabal.Plan (BuildPlan (..), plannedCompiler)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Pragma (Defaults (..), effectiveExtensions)
-import Tilia.TestUtils (cabalHeader, withFiles)
+import Tilia.TestUtils (cabalHeader, withEnvironment, withFiles)
 import Tilia.Utils (writeUtf8File)
 
 spec :: Spec
@@ -186,6 +186,13 @@ spec = do
         library <- ask (root </> "src" </> "M.hs")
         (has StarIsType library, has BangPatterns library)
           `shouldBe` (True, True)
+
+    it "take the parser's compiler where neither the plan nor ghc names one" $
+      inPackage conditionalExtensions ["src"] $ \root -> do
+        library <-
+          withEnvironment [("PATH", root)] (asked (root </> "src" </> "M.hs"))
+        (has StarIsType library, has BangPatterns library)
+          `shouldBe` (False, False)
 
     it "take the flags from the plan where it sets them" $
       inPackage conditionalExtensions ["src"] $ \root -> do

@@ -4,8 +4,15 @@
   pragma, or in the safety of a foreign import, is no longer written again
   as an empty copy of itself, one more on every run. A comment written
   next to such a pragma or safety now stays where it was written. [PR 662].
+* Where no GHC is on the `PATH`, the `impl(ghc …)` conditions of a
+  project's `.cabal` files are settled as GHC 9.14 would settle them,
+  rather than leaving out both of their branches. The extensions, the
+  language and the `cpp-options` set under them are now in force, so
+  `r.field` with `OverloadedRecordDot` turned on there is no longer
+  written `r . field`. [PR 663].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
+[PR 663]: https://github.com/mrkkrp/tilia/pull/663
 
 ## Tilia 0.3.1.0
 
