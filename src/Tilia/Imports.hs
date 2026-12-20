@@ -84,7 +84,7 @@ normalizeImports
       ours = iiOwn . identity
       stretch is = foldRuns folded [(key i, i) | i <- is]
       folded run =
-        ( foldl1 (foldImports directives) run,
+        ( foldl1 foldImports run,
           mapMaybe spanOf (NE.toList run)
         )
       key i
@@ -252,15 +252,13 @@ itemStarts (L _ decl) = case ideclImportList decl of
 
 -- | Keep the first import and give it everything the second named.
 foldImports ::
-  -- | The lines the names of a list are not sorted across.
-  [Int] ->
   -- | The import kept, whose spelling and span the result takes.
   LImportDecl GhcPs ->
   -- | The import folded in, which gives up its list.
   LImportDecl GhcPs ->
   -- | The first, listing what both named.
   LImportDecl GhcPs
-foldImports directives (L ann kept) (L _ folded) =
+foldImports (L ann kept) (L _ folded) =
   L
     ann
     kept{ideclImportList = both (ideclImportList kept) (ideclImportList folded)}
@@ -270,7 +268,7 @@ foldImports directives (L ann kept) (L _ folded) =
         ( interpretation,
           L
             (bracketsAcross l l')
-            (tidyImportItems directives interpretation (xs <> ys))
+            (tidyImportItems [] interpretation (xs <> ys))
         )
     both _ _ = Nothing
 
