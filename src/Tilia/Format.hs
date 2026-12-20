@@ -22,11 +22,12 @@ module Tilia.Format
   )
 where
 
-import Control.Exception (evaluate)
+import Control.Exception (evaluate, try)
 import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT, throwE)
 import Data.Bifunctor (first)
+import Data.ByteString qualified as BS
 import Data.Choice (fromBool, isTrue)
 import Data.Foldable (traverse_)
 import Data.IORef (atomicModifyIORef')
@@ -35,8 +36,10 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as T
 import GHC.LanguageExtensions.Type (Extension (Cpp, ImplicitPrelude))
 import System.Directory (canonicalizePath)
+import System.IO.Error (ioeGetErrorString)
 
 import Tilia.Cpp
   ( contextBeforeHaddock,
@@ -73,7 +76,7 @@ import Tilia.Utils
     inParallel,
     readUtf8File',
     tshow,
-    writeUtf8File,
+    writeByRename,
   )
 
 ----------------------------------------------------------------------------
@@ -276,9 +279,12 @@ formattingOutcome before formatted
 writeBack :: (FilePath, Outcome) -> IO (FilePath, Outcome)
 writeBack (path, outcome) = case outcome of
   Changed _ after ->
-    (path,) . either (Failed . Unwritable path) (const outcome)
-      <$> attempted (writeUtf8File path after)
+    (path,) . either (Failed . Unwritable path . reason) (const outcome)
+      <$> try (writeByRename path (`BS.hPut` T.encodeUtf8 after) kept)
   _ -> pure (path, outcome)
+  where
+    reason = T.pack . ioeGetErrorString
+    kept = const (pure True)
 
 ----------------------------------------------------------------------------
 -- Outcomes

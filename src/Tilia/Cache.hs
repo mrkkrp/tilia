@@ -29,7 +29,7 @@ import System.Directory
     createDirectoryIfMissing,
     getXdgDirectory,
   )
-import System.FilePath (joinPath, (</>))
+import System.FilePath (joinPath, takeDirectory, (</>))
 
 import Tilia.Utils (readUtf8File, withFallback, writeByRename)
 
@@ -129,8 +129,10 @@ writeCacheFile ::
 writeCacheFile cache segments contents = case at cache segments of
   Nothing -> pure ()
   Just file ->
-    withFallback () . void $
-      writeByRename file (`BS.hPut` T.encodeUtf8 contents) (const (pure True))
+    withFallback () $ do
+      createDirectoryIfMissing True (takeDirectory file)
+      void $
+        writeByRename file (`BS.hPut` T.encodeUtf8 contents) (const (pure True))
 
 -- | Where the cache keeps the file the path segments name, or 'Nothing' if
 -- it is kept nowhere.

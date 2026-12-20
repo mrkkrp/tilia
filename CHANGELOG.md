@@ -40,6 +40,10 @@
   extensions and `cpp-options` set under such a flag are now in force, so
   `r.field` with `OverloadedRecordDot` turned on there is no longer
   written `r . field`. [PR 671].
+* A file that `tilia inplace` fails to write in full, as on a full disk,
+  is left as it was rather than cut short, and the reason given no longer
+  names the file a second time. A file in a directory Tilia cannot write
+  to is now reported as failed rather than written in place. [PR 671].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663

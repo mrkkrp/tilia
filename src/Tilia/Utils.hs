@@ -47,7 +47,7 @@ import Control.Exception
     throwIO,
     try,
   )
-import Control.Monad (replicateM, (>=>))
+import Control.Monad (replicateM, unless, when, (>=>))
 import Crypto.Hash.SHA256 qualified as SHA256
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
@@ -60,10 +60,13 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import System.Directory
-  ( createDirectoryIfMissing,
+  ( canonicalizePath,
+    copyPermissions,
     doesFileExist,
+    getPermissions,
     removeFile,
     renameFile,
+    writable,
   )
 import System.FilePath
   ( equalFilePath,
@@ -77,7 +80,7 @@ import System.IO
     hClose,
     openBinaryTempFileWithDefaultPermissions,
   )
-import System.IO.Error (ioeGetErrorString)
+import System.IO.Error (ioeGetErrorString, mkIOError, permissionErrorType)
 
 ----------------------------------------------------------------------------
 -- Exceptions
@@ -126,7 +129,9 @@ writeUtf8File :: FilePath -> Text -> IO ()
 writeUtf8File path = BS.writeFile path . T.encodeUtf8
 
 -- | Write a file by way of a temporary one beside it, moved into place
--- where it passes the check given, saying whether it was.
+-- where it passes the check given, saying whether it was, following a
+-- symbolic link and keeping the permissions of a file already there, which
+-- must allow writing.
 writeByRename ::
   -- | The file.
   FilePath ->
@@ -136,23 +141,27 @@ writeByRename ::
   (FilePath -> IO Bool) ->
   IO Bool
 writeByRename path write check = do
-  createDirectoryIfMissing True directory
+  target <- canonicalizePath path
+  existing <- doesFileExist target
+  when existing $ do
+    permissions <- getPermissions target
+    unless (writable permissions) . ioError $
+      mkIOError permissionErrorType "" Nothing (Just target)
   bracketOnError
     ( openBinaryTempFileWithDefaultPermissions
-        directory
-        (takeFileName path <> ".part")
+        (takeDirectory target)
+        (takeFileName target <> ".part")
     )
     (\(temporary, h) -> hClose h >> removeFile temporary)
     ( \(temporary, h) -> do
         write h
         hClose h
+        when existing (copyPermissions target temporary)
         good <- check temporary
         if good
-          then True <$ renameFile temporary path
+          then True <$ renameFile temporary target
           else False <$ removeFile temporary
     )
-  where
-    directory = takeDirectory path
 
 -- | A path's segments under a directory, if it is at or under it.
 pathSegmentsUnder ::
