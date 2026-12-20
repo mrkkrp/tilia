@@ -69,9 +69,9 @@ data Doc
     -- both layouts of everything inside it; a construct nested @n@ deep
     -- would be built @2^n@ times.
     DVariant Doc Doc
-  | -- | Choose the second document where its first line, laid out where it
-    -- stands, ends within the column limit and the first's does not, and
-    -- the first otherwise.
+  | -- | Choose the second document where the two begin within the column
+    -- limit and its first line, laid out where it stands, fits and the
+    -- first's does not, and the first otherwise.
     --
     -- The fields are lazy for the reason a variant's are. What reads a
     -- document without laying it out reads the first.

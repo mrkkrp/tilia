@@ -227,6 +227,9 @@ syntheticSubjects =
           "deep x =",
           "  " <> foldr deeper "x" (numbers 40),
           "",
+          "bound :: Get Int",
+          "bound = " <> foldr bind "pure x1" (numbers 12),
+          "",
           "wide :: [Int]",
           "wide = [" <> T.intercalate ", " (numbers 5000) <> "]"
         ]
@@ -242,6 +245,7 @@ syntheticSubjects =
         ]
     deeper n e =
       "case x of { " <> n <> " -> (" <> e <> "); _ -> x + " <> n <> " }"
+    bind n e = "readThread >>= \\x" <> n <> " -> " <> e
     numbers k = fmap (T.pack . show) [1 :: Int .. k]
     synthetic ownModules = subjectOf defaultSettings Nothing ownModules False
 
