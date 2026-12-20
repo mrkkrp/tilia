@@ -59,7 +59,8 @@ benchmarks. For example, in the case of Tilia itself the valid choices are:
 
 A target with the extension of a Haskell source file (`.hs`, `.hs-boot`, or
 `.hsig`) names that file, which is formatted with the settings of the
-component it belongs to. A file that belongs to no component is declined.
+component it belongs to. A file that belongs to no component causes Tilia
+to fail.
 
 Tilia respects Cabal projects as defined by `cabal.project` files. It finds
 the project by starting at the working directory and walking upwards for a
