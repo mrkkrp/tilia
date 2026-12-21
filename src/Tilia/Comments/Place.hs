@@ -123,9 +123,10 @@ placeComments ::
 placeComments regions leads elsewhere openings gaps fences comments =
   Placements
     { placedAt =
-        Map.fromListWith
-          (flip (<>))
-          [(r, [(p, c)]) | (Just (r, p), c) <- decided],
+        reverse
+          <$> Map.fromListWith
+            (<>)
+            [(r, [(p, c)]) | (Just (r, p), c) <- decided],
       placedNowhere = [c | (Nothing, c) <- decided]
     }
   where
@@ -280,7 +281,10 @@ placeComments regions leads elsewhere openings gaps fences comments =
     nextRegion a = Map.lookupGE (spanEndLine a + 1, 0) regionsByStartPoint
 
     takenBy c = do
-      (_, a) <- Map.lookupLT (startPoint (commentSpan c)) gapsByEnd
+      (_, (a, taken)) <- Map.lookupLT (startPoint (commentSpan c)) gapsByEnd
+      a <$ guard (commentSpan c `Set.member` taken)
+
+    takenUnder a = maybe Set.empty Set.fromList $ do
       let run =
             [ x
             | x <- Map.elems (writtenUnder a),
@@ -290,8 +294,7 @@ placeComments regions leads elsewhere openings gaps fences comments =
       top : _ <- pure run
       final : _ <- pure closing
       guard (spanStartLine (commentSpan top) == spanEndLine a + 1)
-      guard (commentSpan c `elem` fmap commentSpan (final : open))
-      pure a
+      pure (fmap commentSpan (final : open))
 
     carriesOnItsRemark x = case carriedOn x of
       Just (_, remark) -> carriesOn remark s (codeFrom <$> after)
@@ -303,7 +306,7 @@ placeComments regions leads elsewhere openings gaps fences comments =
           Just p | fst p > spanStartLine r -> mkSpan p p
           _ -> r
 
-    gapsByEnd = Map.fromList [(endPoint a, a) | a <- gaps]
+    gapsByEnd = Map.fromList [(endPoint a, (a, takenUnder a)) | a <- gaps]
 
     emptyLineUnder x = commentGapBelow x && isJust (commentNextLine x)
 
