@@ -19,7 +19,7 @@ import Test.Hspec
 import Tilia.Cabal.Index
 import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
 import Tilia.Terminal.Progress (WorkUnit (..))
-import Tilia.TestUtils (indexArchive, recording, withIndex)
+import Tilia.TestUtils (indexArchive, recording, signed, withIndex)
 
 spec :: Spec
 spec = do
@@ -155,12 +155,3 @@ releases =
 -- | A release of @foo@ uploaded after them.
 later :: [(FilePath, Text)]
 later = [("foo/3.0/foo.cabal", "name: foo\nversion: 3.0\n")]
-
--- | What the repository signs for a release's tarball.
-signed :: Text -> Text -> Text
-signed release hash =
-  "{\"signed\":{\"targets\":{\"<repo>/package/"
-    <> release
-    <> ".tar.gz\":{\"hashes\":{\"sha256\":\""
-    <> hash
-    <> "\"}}}}}"
