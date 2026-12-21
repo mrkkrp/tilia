@@ -20,11 +20,28 @@
   decoder written as one chain of `>>= \x ->`. In 0.3.1.0 such a module
   could take half a minute to format rather than a fraction of a second.
   [PR 665].
+* A data, class or foreign declaration written on one line that a Haddock
+  spreads over several lines is now laid out over several lines on the
+  first pass rather than on the next. A class or GADT written on one line
+  with a documented member no longer comes out unparsable. [PR 666].
+* The lines of a block comment, or of a block Haddock, keep their
+  indentation against each other when some of them are written left of
+  its opening `{-`, as commented-out code often is; they used to come out
+  all on one column. A `-}` on a line of its own keeps its place against
+  the `{-`. [PR 667].
+* An operator a module hands on as a member of a type, as in
+  `module P (NonEmpty ((:|)))`, now takes its fixity from an import that
+  names the type, such as `import Data.List.NonEmpty (NonEmpty ((:|)))`,
+  rather than being declined where another import could not be read.
+  [PR 668].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
 [PR 664]: https://github.com/mrkkrp/tilia/pull/664
 [PR 665]: https://github.com/mrkkrp/tilia/pull/665
+[PR 666]: https://github.com/mrkkrp/tilia/pull/666
+[PR 667]: https://github.com/mrkkrp/tilia/pull/667
+[PR 668]: https://github.com/mrkkrp/tilia/pull/668
 
 ## Tilia 0.3.1.0
 
