@@ -189,7 +189,7 @@ restoreUnprinted source macros found doc = do
           let s = commentSpan c
         ]
       shelled = foldl (restoreConditional written) (widened doc) groups
-      marked = spacedApart written (realized (widened shelled))
+      marked = spacedApart written (realized shelled)
       partial = partiallyPrinted writtenIn marked
       writtenIn = scopeIn (fmap gsConditional groups)
       scope s
