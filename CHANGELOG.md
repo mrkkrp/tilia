@@ -53,6 +53,13 @@
   is no longer declined over the configuration that takes none of its
   branches, which no build takes. [PR 673].
 
+* An import of a module that one dependency holds in a test suite, a
+  benchmark or an executable and another in a library now takes its
+  fixities from the library, rather than from whichever of the two comes
+  first in the build plan. Only the modules of a dependency's libraries
+  are taken to be its own, as for the packages the compiler can see.
+  [PR 680].
+
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
 [PR 664]: https://github.com/mrkkrp/tilia/pull/664
@@ -63,6 +70,7 @@
 [PR 671]: https://github.com/mrkkrp/tilia/pull/671
 [PR 672]: https://github.com/mrkkrp/tilia/pull/672
 [PR 673]: https://github.com/mrkkrp/tilia/pull/673
+[PR 680]: https://github.com/mrkkrp/tilia/pull/680
 
 ## Tilia 0.3.1.0
 

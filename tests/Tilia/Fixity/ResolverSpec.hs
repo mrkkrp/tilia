@@ -1180,6 +1180,39 @@ heldByThePlan = describe "a module of a package of the plan" $ do
       fixityIn rs (project </> "M.hs") "Data.Map" "!"
         `shouldReturn` Just (Fixity RightAssoc 0)
 
+  it "is a library's, not one another component of an earlier package holds"
+    $ for_
+      [ "test-suite t\n  type: exitcode-stdio-1.0\n  main-is: Main.hs\n",
+        "benchmark b\n  type: exitcode-stdio-1.0\n  main-is: Main.hs\n",
+        "executable e\n  main-is: Main.hs\n",
+        "foreign-library f\n  type: native-shared\n"
+      ]
+    $ \component ->
+      withPackages
+        [ ("fake.cabal", library "fake" "0.1.0.0" ["M"] []),
+          ("M.hs", "module M where\nimport Ops ((<+>))\n")
+        ]
+        [ ( "dep",
+            "1.0",
+            [ ( "dep.cabal",
+                library "dep" "1.0" ["Dep"] []
+                  <> component
+                  <> "  hs-source-dirs: other\n  other-modules: Ops\n"
+              ),
+              ("other/Ops.hs", ops "infixl 3")
+            ]
+          ),
+          ( "ops",
+            "1.0",
+            [ ("ops.cabal", library "ops" "1.0" ["Ops"] []),
+              ("Ops.hs", ops "infixr 7")
+            ]
+          )
+        ]
+        $ \rs project ->
+          fixityIn rs (project </> "M.hs") "Ops" "<+>"
+            `shouldReturn` Just (Fixity RightAssoc 7)
+
   it "is not one of a package the plan does not have" $ do
     installed <- installedPackages <$> readInstalledPackages
     withSystemTempDirectory "tilia-decoy" $ \dir -> do
@@ -1231,6 +1264,10 @@ heldByThePlan = describe "a module of a package of the plan" $ do
           <> [ "  other-modules: " <> T.intercalate ", " hidden
              | not (null hidden)
              ]
+    ops fixity =
+      "module Ops ((<+>)) where\n"
+        <> fixity
+        <> " <+>\n(<+>) :: Int -> Int -> Int\na <+> _ = a\n"
     suite name version =
       T.unlines
         [ "cabal-version: 2.4",
