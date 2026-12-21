@@ -11,7 +11,7 @@ where
 import Data.HashMap.Strict (HashMap)
 import Data.HashMap.Strict qualified as HashMap
 
-import Tilia.Doc.Internal.Print.Page (Page)
+import Tilia.Doc.Internal.Print.Page (Page, emptyPage)
 import Tilia.Span (Span)
 
 -- | What the walk has written, and what it knows of the referents written
@@ -35,8 +35,8 @@ data Referents = Referents
   }
 
 -- | Output with nothing written.
-emptyOut :: Page -> Out
-emptyOut page = Out page (Referents HashMap.empty [])
+emptyOut :: Out
+emptyOut = Out emptyPage (Referents HashMap.empty [])
 
 -- | Change what was written.
 onPage :: (Page -> Page) -> Out -> Out

@@ -23,7 +23,6 @@ import Tilia.Doc.Internal.Print.Indent
 import Tilia.Doc.Internal.Print.Out (Out (..), emptyOut, onPage)
 import Tilia.Doc.Internal.Print.Page
   ( emptyLine,
-    emptyPage,
     endLine,
     finished,
     opener,
@@ -45,7 +44,7 @@ printDoc ::
 printDoc settings unboxed =
   printEvents . finished . outPage . uncrowded walk
   where
-    walk d = go env d (emptyOut emptyPage)
+    walk d = go env d emptyOut
     env =
       Env
         { envLimit = settingsColumnLimit settings,
