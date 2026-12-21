@@ -32,7 +32,9 @@ import System.FilePath (takeDirectory)
 import Test.Hspec
 
 import Tilia.BootFixities (bootFixities)
+import Tilia.Cabal.PackageCache (hackageRepository)
 import Tilia.Cabal.Plan
+import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Cpp.Directives (blankCpp)
 import Tilia.Fixity
 import Tilia.Fixity.Interface (readInterface)
@@ -63,7 +65,7 @@ withPlan plan = do
   fromSource <- runIO (fixitiesThrough <$> routedResolver [FromSource] plan)
   fromInterface <-
     runIO (fixitiesThrough <$> routedResolver [FromInterface] plan)
-  resolver <- runIO (newResolver plan)
+  resolver <- runIO (newTestResolver plan)
   let resolve = fixitiesThrough resolver
   own <- runIO ownModules
   let isShippedModule m = Map.member m bootFixities
@@ -74,11 +76,13 @@ withPlan plan = do
       readFromSourcePackages =
         Set.fromList (fmap depPackage dependencies)
           `Set.difference` shippedPackages
+  repo <-
+    runIO (hackageRepository . maybe [] projectConfigFiles =<< findProject ".")
   missing <-
-    runIO $
-      filterM (fmap not . doesFileExist . snd)
-        . filter ((`Set.member` readFromSourcePackages) . ppName . fst)
-        =<< plannedTarballs "." plan
+    runIO
+      . filterM (fmap not . doesFileExist . snd)
+      . filter ((`Set.member` readFromSourcePackages) . ppName . fst)
+      $ plannedTarballs repo plan
   describe "the tree this project is built against" $ do
     it "is a real dependency tree and not an empty plan" $
       length dependencies `shouldSatisfy` (>= 30)

@@ -21,7 +21,11 @@ import Tilia.Cabal.Fetch
     tarballUrl,
     unpackIndex,
   )
-import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
+import Tilia.Cabal.PackageCache
+  ( hackageRepository,
+    indexArchiveFile,
+    indexTableFile,
+  )
 import Tilia.Cabal.Plan (BuildPlan (..), PackageSource (..), PlanPackage (..))
 import Tilia.Terminal.Progress (WorkUnit (..), noProgressReporting)
 import Tilia.TestUtils (indexArchive, recording, withEnvironment)
@@ -91,14 +95,15 @@ withFetching act =
   withSystemTempDirectory "tilia-fetching" $ \dir ->
     withEnvironment
       [("CABAL_DIR", dir)]
-      (act (fetchedFor dir))
+      (act fetchedFor)
   where
-    fetchedFor dir packages = do
+    fetchedFor packages = do
       asked <- newIORef []
       let fetch p _ = modifyIORef' asked (ppName p :)
+      repo <- hackageRepository []
       fetchUninstalledWith
         fetch
-        dir
+        repo
         (BuildPlan "ghc-0.0" packages)
         noProgressReporting
       readIORef asked

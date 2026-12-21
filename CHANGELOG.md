@@ -2,7 +2,10 @@
 
 * Fixities are no longer read from the test suites, benchmarks and
   executables of dependencies. [PR 680].
+* A run reads the project's configuration and the installed packages
+  once, so `for-editor` answers a few milliseconds sooner. [PR 676].
 
+[PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
 
 ## Tilia 0.3.2.0

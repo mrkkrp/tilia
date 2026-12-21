@@ -2,11 +2,10 @@
 
 -- | Finding the project a file belongs to.
 module Tilia.Cabal.Project
-  ( ProjectRoot (..),
+  ( Project (..),
     ProjectMarker (..),
-    findProjectRoot,
+    findProject,
     cabalFilesIn,
-    projectConfigFiles,
   )
 where
 
@@ -38,12 +37,15 @@ import System.FilePath (takeDirectory, takeFileName, (</>))
 
 import Tilia.Utils (tshow, withFallback)
 
--- | A project, and what marked it out.
-data ProjectRoot = ProjectRoot
+-- | A project, what marked it out, and its configuration.
+data Project = Project
   { -- | The directory.
-    prPath :: FilePath,
+    projectPath :: FilePath,
     -- | What identified it.
-    prMarker :: ProjectMarker
+    projectMarker :: ProjectMarker,
+    -- | The configuration files @cabal@ reads in its directory and the
+    -- files they import, each with its fields or why they do not parse.
+    projectConfigFiles :: [(FilePath, Either Text [Field Position])]
   }
   deriving (Eq, Show)
 
@@ -55,12 +57,17 @@ data ProjectMarker
     PackageFile FilePath
   deriving (Eq, Show)
 
--- | Walk upwards from a file or directory looking for a project.
-findProjectRoot :: FilePath -> IO (Maybe ProjectRoot)
-findProjectRoot start = withFallback Nothing $ do
-  from <- startingDirectory =<< canonicalizePath start
-  found <- traverse markersIn (from : ancestorsOf from)
-  pure (listToMaybe (concatMap fst found <> concatMap snd found))
+-- | Walk upwards from a file or directory looking for a project, and read
+-- its configuration.
+findProject :: FilePath -> IO (Maybe Project)
+findProject start = do
+  found <- withFallback Nothing $ do
+    from <- startingDirectory =<< canonicalizePath start
+    marked <- traverse markersIn (from : ancestorsOf from)
+    pure (listToMaybe (concatMap fst marked <> concatMap snd marked))
+  traverse
+    (\(path, marker) -> Project path marker <$> readConfigFiles path)
+    found
   where
     ancestorsOf directory =
       let parent = takeDirectory directory
@@ -70,10 +77,8 @@ findProjectRoot start = withFallback Nothing $ do
       entries <- listDirectory directory
       packages <- cabalFilesAmong directory entries
       pure
-        ( [ProjectRoot directory ProjectFile | "cabal.project" `elem` entries],
-          [ ProjectRoot directory (PackageFile (takeFileName p))
-          | p <- take 1 packages
-          ]
+        ( [(directory, ProjectFile) | "cabal.project" `elem` entries],
+          [(directory, PackageFile (takeFileName p)) | p <- take 1 packages]
         )
 
 -- | Where a walk upwards from a path starts: the path itself if it names a
@@ -101,8 +106,8 @@ cabalFilesAmong directory entries =
 --
 -- A file that cannot be read, such as an absent one or an import from a
 -- URL, is passed over.
-projectConfigFiles :: FilePath -> IO [(FilePath, Either Text [Field Position])]
-projectConfigFiles directory =
+readConfigFiles :: FilePath -> IO [(FilePath, Either Text [Field Position])]
+readConfigFiles directory =
   go
     Set.empty
     [ directory </> name

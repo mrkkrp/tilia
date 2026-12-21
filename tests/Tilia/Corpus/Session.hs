@@ -25,7 +25,7 @@ import GHC.Driver.Session qualified as GHC
 import GHC.LanguageExtensions.Type (Extension (ImportQualifiedPost))
 
 import Tilia.BootFixities (bootFixities)
-import Tilia.Cabal.Project (ProjectMarker (ProjectFile), ProjectRoot (..))
+import Tilia.Cabal.Project (Project (..), ProjectMarker (ProjectFile))
 import Tilia.Fixity
   ( Direction (..),
     Exports (..),
@@ -58,7 +58,7 @@ exampleSession ::
   Session
 exampleSession checking settings package ownModules =
   Session
-    { sessionRoot = ProjectRoot "." ProjectFile,
+    { sessionProject = Project "." ProjectFile [],
       sessionOwnModules = ownModules,
       sessionSettings = settings,
       sessionResolver =

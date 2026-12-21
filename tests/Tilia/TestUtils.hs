@@ -88,8 +88,15 @@ import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, runIO)
 
 import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
-import Tilia.Cabal.PackageCache (indexArchiveFile)
-import Tilia.Cabal.Plan (BuildPlan, plannedCompiler, plannedFlags)
+import Tilia.Cabal.PackageCache (hackageRepository, indexArchiveFile)
+import Tilia.Cabal.Plan
+  ( BuildPlan,
+    getInstalledPackages,
+    plannedCompiler,
+    plannedFlags,
+  )
+import Tilia.Cabal.Project (Project (..), findProject)
+import Tilia.Cache (openCache)
 import Tilia.Comments (Comment)
 import Tilia.Fixity
   ( Fixities,
@@ -411,7 +418,9 @@ routedResolver :: [Route] -> BuildPlan -> IO Resolver
 routedResolver routes plan = do
   packageReader <-
     newPackageReader (plannedCompiler plan) (plannedFlags plan) []
-  newResolverVia (Do #useCache) routes packageReader "." plan
+  installed <- getInstalledPackages =<< openCache (Do #useCache)
+  repo <- hackageRepository . maybe [] projectConfigFiles =<< findProject "."
+  newResolverVia (Do #useCache) routes packageReader installed repo plan
 
 -- | The line @ghc --show-iface@ begins its account of a module's interface
 -- with.

@@ -61,10 +61,9 @@ import Tilia.Cabal.Package
     sourceExtensions,
   )
 import Tilia.Cabal.Project
-  ( ProjectMarker (..),
-    ProjectRoot (..),
+  ( Project (..),
+    ProjectMarker (..),
     cabalFilesIn,
-    projectConfigFiles,
   )
 import Tilia.Ignore (withoutIgnored)
 import Tilia.Utils (pathSegmentsUnder, tshow, withFallback)
@@ -214,35 +213,35 @@ describeTargetProblem = \case
 
 -- | Every component of the project that the target asks for.
 componentsOfTarget ::
-  ProjectRoot ->
+  Project ->
   Target ->
   IO (Either TargetProblem [Component])
-componentsOfTarget root target =
+componentsOfTarget project target =
   (>>= componentsSelectedBy target) . first UnreadableProject
-    <$> projectComponents root
+    <$> projectComponents project
 
 -- | Every file the targets select in the project, sorted and each once: the
 -- files of the components they name and the files they name, less those
 -- the project's @.tiliaignore@ files ignore.
 filesOfTargets ::
   -- | The project.
-  ProjectRoot ->
+  Project ->
   -- | The targets.
   [Target] ->
   IO (Either TargetProblem [FilePath])
-filesOfTargets root targets = runExceptT $ do
-  found <- ExceptT (first UnreadableProject <$> projectComponents root)
+filesOfTargets project targets = runExceptT $ do
+  found <- ExceptT (first UnreadableProject <$> projectComponents project)
   components <-
     except (concat <$> traverse (`componentsSelectedBy` found) targets)
-  named <- traverse (ExceptT . namedFile root) [file | File file <- targets]
-  ofComponents <- lift (filesOfComponents root components)
-  kept <- lift (withoutIgnored (prPath root) named)
+  named <- traverse (ExceptT . namedFile project) [file | File file <- targets]
+  ofComponents <- lift (filesOfComponents project components)
+  kept <- lift (withoutIgnored (projectPath project) named)
   pure (Set.toAscList (Set.fromList (ofComponents <> kept)))
 
 -- | Every component of the project.
-projectComponents :: ProjectRoot -> IO (Either ProjectProblem [Component])
-projectComponents root =
-  packageFilesOf root >>= \case
+projectComponents :: Project -> IO (Either ProjectProblem [Component])
+projectComponents project =
+  packageFilesOf project >>= \case
     Left problem -> pure (Left problem)
     Right files ->
       fmap concat . sequence <$> traverse componentsInCabalFile files
@@ -270,17 +269,17 @@ componentsSelectedBy target found =
 -- project's.
 namedFile ::
   -- | The project.
-  ProjectRoot ->
+  Project ->
   -- | The file, as written.
   FilePath ->
   IO (Either TargetProblem FilePath)
-namedFile root written =
+namedFile project written =
   doesFileExist written >>= \case
     False -> pure (Left (NoSuchFile written))
     True -> do
       file <- canonicalizePath written
-      pure $ case pathSegmentsUnder (prPath root) file of
-        Nothing -> Left (NotInProject written (prPath root))
+      pure $ case pathSegmentsUnder (projectPath project) file of
+        Nothing -> Left (NotInProject written (projectPath project))
         Just _ -> Right file
 
 -- | Can a component be asked for on its own?
@@ -317,8 +316,8 @@ spellTarget = \case
 
 -- | Every Haskell file a set of components holds, each named once, less
 -- the ones the project's @.tiliaignore@ files exclude.
-filesOfComponents :: ProjectRoot -> [Component] -> IO [FilePath]
-filesOfComponents root components = do
+filesOfComponents :: Project -> [Component] -> IO [FilePath]
+filesOfComponents project components = do
   directories <-
     Map.fromListWith (<>)
       <$> sequence
@@ -328,7 +327,7 @@ filesOfComponents root components = do
           let d = componentRoot c </> written
         ]
   candidates <- concat <$> traverse present (Map.toList directories)
-  sort <$> withoutIgnored (prPath root) candidates
+  sort <$> withoutIgnored (projectPath project) candidates
   where
     present (directory, wanted) = do
       entries <- withFallback [] (listDirectory directory)
@@ -342,22 +341,22 @@ filesOfComponents root components = do
 -- Its configuration files name them, possibly through globs, and where the
 -- walk upwards found a @.cabal@ file rather than a @cabal.project@, that
 -- file is one of them too.
-packageFilesOf :: ProjectRoot -> IO (Either ProjectProblem [FilePath])
-packageFilesOf root = do
-  configs <- projectConfigFiles (prPath root)
+packageFilesOf :: Project -> IO (Either ProjectProblem [FilePath])
+packageFilesOf project =
   case traverse (uncurry (first . ProjectMalformed)) configs of
     Left problem -> pure (Left problem)
     Right parsed -> do
       found <-
         traverse
-          (packageToCabalFile (prPath root))
+          (packageToCabalFile (projectPath project))
           (concatMap packagesInProjectConfig parsed)
       pure $ case Set.toList (Set.fromList (marked <> concat found)) of
-        [] -> Left (NoPackages (prPath root </> markerFile))
+        [] -> Left (NoPackages (projectPath project </> markerFile))
         files -> Right files
   where
-    (marked, markerFile) = case prMarker root of
-      PackageFile named -> ([prPath root </> named], named)
+    configs = projectConfigFiles project
+    (marked, markerFile) = case projectMarker project of
+      PackageFile named -> ([projectPath project </> named], named)
       ProjectFile -> ([], "cabal.project")
 
 -- | The modules the project's own packages declare, whatever the conditions
