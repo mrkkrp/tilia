@@ -20,8 +20,15 @@ import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
 
 import Tilia.Cpp
-import Tilia.Cpp.Directives (coveringLeaves, implied, split, withIncluded)
-import Tilia.Cpp.Macros (guardOf)
+import Tilia.Cpp.Directives
+  ( Split (..),
+    branchLeaves,
+    coveringLeaves,
+    implied,
+    split,
+    withIncluded,
+  )
+import Tilia.Cpp.Macros (Guard (..), guardOf)
 import Tilia.Doc (Doc, foldRegions)
 import Tilia.Equivalence (programDifference, syntaxDifference)
 import Tilia.Parser (parseModule, pmModule)

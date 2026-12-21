@@ -33,7 +33,7 @@ import Test.Hspec
 
 import Tilia.BootFixities (bootFixities)
 import Tilia.Cabal.Plan
-import Tilia.Cpp (blankCpp)
+import Tilia.Cpp.Directives (blankCpp)
 import Tilia.Fixity
 import Tilia.Fixity.Interface (readInterface)
 import Tilia.Fixity.Interface.Summary
