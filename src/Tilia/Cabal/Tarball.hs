@@ -43,7 +43,9 @@ import GHC.Generics (Generic)
 import System.FilePath.Posix qualified as Posix
 
 import Tilia.Cabal.Package
-  ( declaredModuleNames,
+  ( Kind (Lib),
+    declaredModules,
+    packageComponents,
     packageSourceDirs,
     parsePackageDescription,
   )
@@ -53,15 +55,19 @@ import Tilia.Utils (byteOrderMark, withFallback)
 ----------------------------------------------------------------------------
 -- Package descriptions
 
--- | The modules a package holds, read from the @.cabal@ file in its
--- source tarball.
+-- | The modules a package's libraries hold, read from the @.cabal@ file in
+-- its source tarball.
 --
 -- 'Nothing' if the tarball cannot be read or holds no @.cabal@ file.
 packageModules :: FilePath -> IO (Maybe [Text])
 packageModules tarball = withFallback Nothing $ do
   bytes <- BL.readFile tarball
-  evaluate . force . fmap declaredModuleNames $
+  evaluate . force . fmap libraryModules $
     cabalFileInTarball (Tar.read (GZip.decompress bytes))
+  where
+    libraryModules described =
+      fmap fst . concatMap snd . declaredModules $
+        [b | (Lib, _, bs) <- packageComponents described, b <- bs]
 
 -- | The first @.cabal@ file at the top level of a tarball.
 --

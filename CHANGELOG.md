@@ -1,3 +1,10 @@
+## Unreleased
+
+* Fixities are no longer read from the test suites, benchmarks and
+  executables of dependencies. [PR 680].
+
+[PR 680]: https://github.com/mrkkrp/tilia/pull/680
+
 ## Tilia 0.3.2.0
 
 * A conditional whose branches differ only in an `UNPACK` or `NOUNPACK`

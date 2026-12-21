@@ -49,6 +49,33 @@ spec = do
       modulesOf [("hspec-2.11.17\\hspec.cabal", declaring)]
         `shouldReturn` Nothing
 
+    it "takes the modules of every library, hidden ones too, and no others" $
+      modulesOf
+        [ ( "t-0/t.cabal",
+            cabalHeader
+              <> "library\n\
+                 \  exposed-modules: A\n\
+                 \  other-modules: B\n\
+                 \library internal\n\
+                 \  exposed-modules: C\n\
+                 \foreign-library f\n\
+                 \  type: native-shared\n\
+                 \  other-modules: D\n\
+                 \executable e\n\
+                 \  main-is: Main.hs\n\
+                 \  other-modules: E\n\
+                 \test-suite t\n\
+                 \  type: exitcode-stdio-1.0\n\
+                 \  main-is: Main.hs\n\
+                 \  other-modules: F\n\
+                 \benchmark b\n\
+                 \  type: exitcode-stdio-1.0\n\
+                 \  main-is: Main.hs\n\
+                 \  other-modules: G\n"
+          )
+        ]
+        `shouldReturn` Just ["A", "B", "C"]
+
   describe "a tarball that cannot be read" $ do
     it "leaves its package unread when it is not gzip" $
       withTarball "not really a tarball" packageModules
