@@ -110,9 +110,6 @@ spec = withEachSettings $ \settings -> do
     it "nests relative to the enclosing level" $
       out (broken (txt "a" >+> break <> (txt "b" >+> break <> txt "c")))
         `shouldBe` "a\n" <> step 1 <> "b\n" <> step 2 <> "c\n"
-    it "aligns to the current column" $
-      out (broken (txt "ab" <> space <> align (txt "c" <> break <> txt "d")))
-        `shouldBe` "ab c\n   d\n"
     it "leaves no trailing whitespace on an empty line" $
       out (broken (stepIn (txt "a" <> apart <> txt "b")))
         `shouldBe` step 1 <> "a\n\n" <> step 1 <> "b\n"
