@@ -104,12 +104,7 @@ patSynSig ::
   LHsSigType GhcPs ->
   Doc
 patSynSig ctx ann names sigType
-  | length names > 1 =
-      keyword
-        >+> layoutAcross
-          ctx
-          names
-          (variant (space <> body) (break <> body))
+  | length names > 1 = keyword >+> layoutAcross ctx names (break <> body)
   | otherwise = keyword >+> space <> body
   where
     keyword = keywordAt (spanOf =<< asPattern ann) "pattern"
