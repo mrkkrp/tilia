@@ -16,8 +16,8 @@ import Tilia.Doc.Internal
     Doc (..),
     LineStart (..),
     Spill (..),
+    mapChildren,
     unwrap,
-    wrap,
   )
 import Tilia.Doc.Internal.Print.Indent (passedOver)
 import Tilia.Doc.Internal.Print.Out (Out (..), onPage)
@@ -104,10 +104,4 @@ endingTheirLines crowded = go
   where
     go = \case
       DComment (HeldBack _) c d | c `elem` crowded -> DComment EndsTheLine c d
-      DCat a b -> DCat (go a) (go b)
-      DVariant a b -> DVariant (go a) (go b)
-      DPrefer a b -> DPrefer (go a) (go b)
-      DCppChoice cs bs e -> DCppChoice cs [(t, go d) | (t, d) <- bs] (go e)
-      d
-        | Just (w, x) <- unwrap d -> wrap w (go x)
-        | otherwise -> d
+      d -> mapChildren go d
