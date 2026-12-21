@@ -120,20 +120,17 @@ referent nest k writeReferent out
       writeReferent
         out
           { outReferents =
-              Referents
-                { referentsBase = based (nestBase nest),
-                  referentsProvisional =
+              (recorded k (nestBase nest) refs)
+                { referentsProvisional =
                     (k, pageBegun page, nestIndent nest)
                       : referentsProvisional refs
                 }
           }
   | otherwise =
-      writeReferent
-        out{outReferents = refs{referentsBase = based (nestIndent nest)}}
+      writeReferent out{outReferents = recorded k (nestIndent nest) refs}
   where
     page = outPage out
     refs = outReferents out
-    based base = HashMap.insert k base (referentsBase refs)
 {-# INLINE referent #-}
 
 -- | Walk a document so many steps in from the base of the referent a
@@ -167,7 +164,7 @@ indented nest n (Ptr names) writeIndented out =
         fmap (`HashMap.lookup` bases) names
     aliased = case names of
       _ :| [] -> refs
-      _ -> refs{referentsBase = foldr (`HashMap.insert` base) bases names}
+      _ -> foldr (`recorded` base) refs names
 {-# INLINE indented #-}
 
 -- | Walk a document with its lines so many columns right of the column it
@@ -225,25 +222,44 @@ branch before writeAlternative out =
   out'
     { outReferents =
         Referents
-          { referentsBase =
-              HashMap.unions
-                [placedIn earlier, placedIn this, referentsBase from],
+          { referentsBase = foldl' place (referentsBase earlier) placed,
             referentsProvisional =
               filter
                 (`elem` referentsProvisional this)
-                (referentsProvisional earlier)
+                (referentsProvisional earlier),
+            referentsRecorded =
+              referentsRecorded this <> referentsRecorded earlier
           }
     }
   where
     from = outReferents before
     earlier = outReferents out
-    out' = writeAlternative out{outReferents = from}
+    out' = writeAlternative out{outReferents = from{referentsRecorded = []}}
     this = outReferents out'
-    placedIn x =
-      HashMap.differenceWith
-        (\new old -> if new == old then Nothing else Just new)
-        (referentsBase x)
-        (referentsBase from)
+    placed =
+      referentsRecorded this <> [k | (k, _, _) <- referentsProvisional from]
+    place bases k
+      | baseOf earlier == baseOf from,
+        Just base <- baseOf this =
+          HashMap.insert k base bases
+      | otherwise = bases
+      where
+        baseOf = HashMap.lookup k . referentsBase
+
+-- | Record the base of a region.
+recorded ::
+  -- | The region.
+  Maybe Span ->
+  -- | Its base.
+  Int ->
+  -- | What is known of the referents written so far.
+  Referents ->
+  Referents
+recorded k base refs =
+  refs
+    { referentsBase = HashMap.insert k base (referentsBase refs),
+      referentsRecorded = k : referentsRecorded refs
+    }
 
 -- | The indentation so many steps in from another, where a step wider than
 -- two columns is taken from the nearest multiple of itself at or left of

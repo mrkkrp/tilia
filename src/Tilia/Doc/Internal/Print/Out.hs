@@ -31,12 +31,15 @@ data Referents = Referents
     -- | Those entered on the line of the innermost relation, which count
     -- from its base unless their first text begins a later line, each with
     -- that line and the indentation it was entered at.
-    referentsProvisional :: [(Maybe Span, Int, Int)]
+    referentsProvisional :: [(Maybe Span, Int, Int)],
+    -- | The regions whose bases were recorded since the innermost
+    -- alternative of a choice began.
+    referentsRecorded :: ![Maybe Span]
   }
 
 -- | Output with nothing written.
 emptyOut :: Page -> Out
-emptyOut page = Out page (Referents HashMap.empty [])
+emptyOut page = Out page (Referents HashMap.empty [] [])
 
 -- | Change what was written.
 onPage :: (Page -> Page) -> Out -> Out
