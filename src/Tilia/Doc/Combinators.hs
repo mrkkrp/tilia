@@ -17,7 +17,6 @@ module Tilia.Doc.Combinators
     LineStart (..),
     TrailingWhitespace (..),
     verbatimLines,
-    verbatim,
     emptyAnchor,
     insideBrackets,
     declarationsStart,
@@ -162,10 +161,6 @@ verbatimLines ::
   Doc
 verbatimLines start whitespace =
   sepBy (DVerbatimBreak start whitespace) . fmap txt
-
--- | Text reproduced exactly, line breaks and all.
-verbatim :: Text -> Doc
-verbatim = verbatimLines AtMargin KeepWhitespace . T.splitOn "\n"
 
 -- | An empty anchor so that comments can attach to it in situations when
 -- nothing more substantial is present but the position is such that it

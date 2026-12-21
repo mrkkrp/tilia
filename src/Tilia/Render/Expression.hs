@@ -1722,7 +1722,10 @@ untypedSplice ctx deco = \case
       inside
         | T.null above = txt ("|" <> written <> "|]")
         | otherwise =
-            verbatim ("|" <> above <> indentation)
+            verbatimLines
+              AtMargin
+              KeepWhitespace
+              (T.splitOn "\n" ("|" <> above <> indentation))
               <> located lastLine (txt (rest <> "|]"))
       lastLine =
         (\s -> mkSpan (spanEndLine s, contentColumn final) (endPoint s))
