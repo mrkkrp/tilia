@@ -377,11 +377,7 @@ notation con =
 alsoNotation :: Set String
 alsoNotation =
   Set.fromList
-    [ -- Where a layout block's column was, which is the whole of what
-      -- reformatting changes.
-      "GHC.Hs.Extension.EpLayout",
-      "Language.Haskell.Syntax.Extension.EpLayout",
-      -- The text GHC keeps beside a literal or a pragma so that it can
+    [ -- The text GHC keeps beside a literal or a pragma so that it can
       -- reproduce what was typed: the spaces inside @{-#   INLINE f #-}@,
       -- whether an integer was written in hex, how a multi-line string was
       -- indented. The value itself is in the next field along.
