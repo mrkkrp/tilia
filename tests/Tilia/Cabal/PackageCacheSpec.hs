@@ -14,6 +14,7 @@ import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import Tilia.Cabal.PackageCache
+import Tilia.Cabal.Project (projectConfigFiles)
 import Tilia.TestUtils (withEnvironment)
 import Tilia.Utils (writeUtf8File)
 
@@ -51,7 +52,7 @@ packageCache = describe "where the package cache is looked for" $ do
       writeUtf8File (dir </> "thing.cabal") $
         "cabal-version: 3.0\nname: thing\nversion: 1.0\n\nlibrary\n"
       withEnvironment [("CABAL_CONFIG", dir </> "absent")] $
-        hackageRepository dir
+        (hackageRepository =<< projectConfigFiles dir)
           `shouldReturn` (dir </> "packages" </> "hackage.haskell.org")
 
   it "is the one the user's configuration names, where the project's does not" $
@@ -60,7 +61,7 @@ packageCache = describe "where the package cache is looked for" $ do
       writeUtf8File config . T.pack $
         "remote-repo-cache: " <> (dir </> "packages") <> "\n"
       withEnvironment [("CABAL_CONFIG", config)] $
-        hackageRepository dir
+        (hackageRepository =<< projectConfigFiles dir)
           `shouldReturn` (dir </> "packages" </> "hackage.haskell.org")
 
   it "is the project's rather than the user's, where both name one" $
@@ -71,7 +72,7 @@ packageCache = describe "where the package cache is looked for" $ do
       writeUtf8File config . T.pack $
         "remote-repo-cache: " <> (dir </> "user") <> "\n"
       withEnvironment [("CABAL_CONFIG", config)] $
-        hackageRepository dir
+        (hackageRepository =<< projectConfigFiles dir)
           `shouldReturn` (dir </> "project" </> "hackage.haskell.org")
 
   describe "and where it is guessed, where no configuration names it" $ do

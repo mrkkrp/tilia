@@ -82,9 +82,9 @@ import Tilia.Cabal.Package
     parsePackageDescription,
     readPackageDescription,
   )
-import Tilia.Cabal.PackageCache (hackageRepository, indexArchiveFile)
+import Tilia.Cabal.PackageCache (indexArchiveFile)
 import Tilia.Cabal.Plan
-import Tilia.Cabal.Project (cabalFilesIn, projectConfigFiles)
+import Tilia.Cabal.Project (cabalFilesIn)
 import Tilia.Cache (openCache)
 import Tilia.Fixity.Cache (withCachedPlan)
 import Tilia.PackageDb (InstalledPackage (..))
@@ -109,26 +109,39 @@ solvePlan ::
   Choice "useCache" ->
   -- | Whether to download the index where there is none.
   Choice "download" ->
+  -- | Every package the compiler can see.
+  [InstalledPackage] ->
+  -- | The repository's directory in the package cache.
+  FilePath ->
   -- | The project.
   FilePath ->
+  -- | Its configuration files, as 'Tilia.Cabal.Project.projectConfigFiles'
+  -- reads them.
+  [(FilePath, Either Text [Field Position])] ->
   -- | Its packages' @.cabal@ files.
   [FilePath] ->
   -- | Callbacks to report progress.
   ProgressCallbacks ->
   IO BuildPlan
-solvePlan caching downloading projectDir cabalFiles progress = do
-  cache <- openCache caching
-  installed <- getInstalledPackages cache
-  repo <- hackageRepository projectDir
-  when (isTrue downloading) (fetchIndex repo progress)
-  fields <- concat . rights . fmap snd <$> projectConfigFiles projectDir
-  checkouts <- checkoutsIn fields projectDir
-  stamp <- planStamp installed repo fields (cabalFiles <> checkouts)
-  withCachedPlan cache projectDir stamp parsePlan renderPlan $ do
-    index <- readPackageIndex repo
-    own <- described cabalFiles
-    checkedOut <- described checkouts
-    solvePlanWith installed index fields own checkedOut
+solvePlan
+  caching
+  downloading
+  installed
+  repo
+  projectDir
+  configs
+  cabalFiles
+  progress = do
+    cache <- openCache caching
+    when (isTrue downloading) (fetchIndex repo progress)
+    let fields = concat (rights (fmap snd configs))
+    checkouts <- checkoutsIn fields projectDir
+    stamp <- planStamp installed repo fields (cabalFiles <> checkouts)
+    withCachedPlan cache projectDir stamp parsePlan renderPlan $ do
+      index <- readPackageIndex repo
+      own <- described cabalFiles
+      checkedOut <- described checkouts
+      solvePlanWith installed index fields own checkedOut
 
 -- | A stamp for what a plan is solved from: the packages installed, the
 -- index, the project's configuration, and @.cabal@ files.

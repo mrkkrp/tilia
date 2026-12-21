@@ -41,13 +41,13 @@ import Tilia.Cabal.Target
     filesOfTargets,
     parseTargets,
   )
-import Tilia.Editor (editorSession, formatBuffer)
 import Tilia.Fixity.Debug (renderFixityNotes)
 import Tilia.Format
   ( Outcome (..),
     differs,
     exitCodeOf,
     failIfDeclined,
+    formatFile,
     formatFiles,
     writeBack,
   )
@@ -68,7 +68,7 @@ import Tilia.Report
 import Tilia.Session (Session, fixityNotesOf, newSession)
 import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette (Color (Bad), Palette (..), getPalette)
-import Tilia.Terminal.Progress (withProgress)
+import Tilia.Terminal.Progress (noProgressReporting, withProgress)
 import Tilia.Utils (asUtf8, withFallback)
 
 -- | The program's entry point.
@@ -140,25 +140,27 @@ formatStdin palette opts@Opts{..} file = do
   case asUtf8 input of
     Left why -> pure ("", [(file, Failed (Unreadable file why))])
     Right before -> do
-      excluded <-
-        maybe (pure False) ((`isIgnoredInProject` file) . prPath)
-          =<< findProjectRoot file
       outcomes <-
-        if excluded
-          then pure [(file, Unchanged)]
-          else
-            editorSession
-              file
-              optUseCache
-              optDownload
-              optCheckAst
-              optCheckIdempotence
-              optDebugFixity
-              >>= \case
-                Left e -> pure [(file, Failed e)]
-                Right session ->
-                  formatWith palette opts session $ \s ->
-                    pure . (file,) <$> formatBuffer s file before
+        findProjectRoot file >>= \case
+          Nothing -> pure [(file, Failed (NoProject file))]
+          Just root -> do
+            excluded <- isIgnoredInProject (prPath root) file
+            if excluded
+              then pure [(file, Unchanged)]
+              else
+                newSession
+                  root
+                  optUseCache
+                  optDownload
+                  optCheckAst
+                  optCheckIdempotence
+                  optDebugFixity
+                  noProgressReporting
+                  >>= \case
+                    Left e -> pure [(file, Failed e)]
+                    Right session ->
+                      formatWith palette opts session $ \s ->
+                        pure . (file,) <$> formatFile s file before
       pure (before, outcomes)
 
 -- | Format with a session and print how it settled fixities, counting a

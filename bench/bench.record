@@ -111,5 +111,5 @@ resolve      121174560     200166392  semigroupoids-6.0.2
 resolve      191849504     308413305  servant-0.20.3.0
 resolve      957680216    1575886286  text-2.1.4
 resolve     1900176072    3143946510  vector-0.13.2.0
-solve          1770096       3164487  from-cache
+solve          1669480       3055351  from-cache
 solve        204253728     311852470  from-index

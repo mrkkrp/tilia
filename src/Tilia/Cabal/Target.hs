@@ -242,7 +242,7 @@ filesOfTargets root targets = runExceptT $ do
 -- | Every component of the project.
 projectComponents :: ProjectRoot -> IO (Either ProjectProblem [Component])
 projectComponents root =
-  packageFilesOf root >>= \case
+  projectConfigFiles (prPath root) >>= packageFilesOf root >>= \case
     Left problem -> pure (Left problem)
     Right files ->
       fmap concat . sequence <$> traverse componentsInCabalFile files
@@ -342,9 +342,13 @@ filesOfComponents root components = do
 -- Its configuration files name them, possibly through globs, and where the
 -- walk upwards found a @.cabal@ file rather than a @cabal.project@, that
 -- file is one of them too.
-packageFilesOf :: ProjectRoot -> IO (Either ProjectProblem [FilePath])
-packageFilesOf root = do
-  configs <- projectConfigFiles (prPath root)
+packageFilesOf ::
+  -- | The project.
+  ProjectRoot ->
+  -- | Its configuration files, as 'projectConfigFiles' reads them.
+  [(FilePath, Either Text [Field Position])] ->
+  IO (Either ProjectProblem [FilePath])
+packageFilesOf root configs =
   case traverse (uncurry (first . ProjectMalformed)) configs of
     Left problem -> pure (Left problem)
     Right parsed -> do

@@ -45,8 +45,9 @@ import Test.Hspec
 import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.PackageCache
 import Tilia.Cabal.Plan
+import Tilia.Cabal.Project (projectConfigFiles)
 import Tilia.Cabal.Solve (solvePlan)
-import Tilia.Cache (openCacheWithPlanToken)
+import Tilia.Cache (openCache, openCacheWithPlanToken)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
 import Tilia.Fixity.Interface
@@ -546,11 +547,17 @@ sourcesOf dir = do
 
 -- | The plan solved for a project in the directory given.
 solvedFor :: FilePath -> IO BuildPlan
-solvedFor dir =
+solvedFor dir = do
+  configs <- projectConfigFiles dir
+  installed <- getInstalledPackages =<< openCache (Don't #useCache)
+  repo <- hackageRepository configs
   solvePlan
     (Don't #useCache)
     (Don't #download)
+    installed
+    repo
     dir
+    configs
     [dir </> "project.cabal"]
     noProgressReporting
 

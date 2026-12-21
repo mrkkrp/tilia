@@ -44,6 +44,7 @@ import Distribution.Version (Version, mkVersion)
 import System.Directory (doesFileExist)
 
 import Tilia.Cabal.PackageCache (hackageRepository, tarballFile)
+import Tilia.Cabal.Project (projectConfigFiles)
 import Tilia.Cache (Cache, PlanToken (..))
 import Tilia.Cpp.Macros (Macros (..), underscored, versionMacros)
 import Tilia.Fixity.Cache
@@ -213,7 +214,8 @@ macrosOf plan =
 sourcesShortOf ::
   Cache t -> FilePath -> BuildPlan -> IO [(PlanPackage, FilePath)]
 sourcesShortOf cache projectDir plan = do
-  tarballs <- filter (isFetchable . fst) <$> plannedTarballs projectDir plan
+  repo <- hackageRepository =<< projectConfigFiles projectDir
+  let tarballs = filter (isFetchable . fst) (plannedTarballs repo plan)
   absent <- filterM (fmap not . doesFileExist . snd) tarballs
   if null absent
     then pure []
@@ -230,20 +232,18 @@ builtAlready installed p = any matches installed
 -- | Every planned package whose source could be in the package cache, with
 -- where that would be.
 plannedTarballs ::
-  -- | The project the plan is for.
+  -- | The repository's directory in the package cache.
   FilePath ->
   -- | The plan.
   BuildPlan ->
-  IO [(PlanPackage, FilePath)]
-plannedTarballs projectDir plan = do
-  repo <- hackageRepository projectDir
-  pure
-    [ (p, tarballFile repo (ppName p) (ppVersion p))
-    | p <-
-        nubOrdOn
-          (\p -> (ppName p, ppVersion p))
-          [p | p <- bpPackages plan, not (isLocal p)]
-    ]
+  [(PlanPackage, FilePath)]
+plannedTarballs repo plan =
+  [ (p, tarballFile repo (ppName p) (ppVersion p))
+  | p <-
+      nubOrdOn
+        (\p -> (ppName p, ppVersion p))
+        [p | p <- bpPackages plan, not (isLocal p)]
+  ]
   where
     isLocal p = case ppSource p of
       LocalPackage _ -> True

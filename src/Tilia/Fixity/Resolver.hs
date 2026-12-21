@@ -67,8 +67,9 @@ import Tilia.Cabal.Package
     renamedModules,
     sourceDirsOf,
   )
+import Tilia.Cabal.PackageCache (hackageRepository)
 import Tilia.Cabal.Plan
-import Tilia.Cabal.Project (cabalFilesIn)
+import Tilia.Cabal.Project (cabalFilesIn, projectConfigFiles)
 import Tilia.Cabal.Tarball
   ( ModuleText (..),
     Tarball (..),
@@ -149,11 +150,14 @@ newResolver :: BuildPlan -> IO Resolver
 newResolver plan = do
   packageReader <-
     newPackageReader (plannedCompiler plan) (plannedFlags plan) []
+  installed <- getInstalledPackages =<< openCache (Do #useCache)
+  repo <- hackageRepository =<< projectConfigFiles "."
   newResolverVia
     (Do #useCache)
     [FromInterface, FromSource]
     packageReader
-    "."
+    installed
+    repo
     plan
 
 -- | 'newResolver', restricted to the routes given.
@@ -164,18 +168,17 @@ newResolverVia ::
   [Route] ->
   -- | What the package of each of the project's own modules puts in force.
   PackageReader ->
-  -- | The project the plan is for.
+  -- | Every package the compiler can see.
+  [InstalledPackage] ->
+  -- | The repository's directory in the package cache.
   FilePath ->
   -- | The build plan to use.
   BuildPlan ->
   IO Resolver
-newResolverVia caching routes packageReader projectDir plan = do
+newResolverVia caching routes packageReader installed repo plan = do
   cache <- openCacheWithPlanToken caching =<< tokenForBuildPlan plan
-  tarballs <-
-    if FromSource `elem` routes
-      then plannedTarballs projectDir plan
-      else pure []
-  installed <- getInstalledPackages cache
+  let tarballs =
+        if FromSource `elem` routes then plannedTarballs repo plan else []
   newResolverWith routes cache installed tarballs packageReader plan
 
 -- | 'newResolverVia', given what it would find out from the machine.

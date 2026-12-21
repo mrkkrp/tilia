@@ -24,20 +24,29 @@ import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Version (Version, versionBranch)
+import Distribution.Fields (Field)
+import Distribution.Parsec (Position)
 import GHC.Driver.Session (OnOff (..))
 import GHC.LanguageExtensions.Type (Extension)
 import System.FilePath ((</>))
 
 import Tilia.Cabal.Fetch (fetchUninstalled)
 import Tilia.Cabal.Package (PackageReader, newPackageReader)
+import Tilia.Cabal.PackageCache (hackageRepository)
 import Tilia.Cabal.Plan
-  ( macrosOf,
+  ( getInstalledPackages,
+    macrosOf,
     plannedCompiler,
     plannedFlags,
   )
-import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
+import Tilia.Cabal.Project
+  ( ProjectRoot (..),
+    findProjectRoot,
+    projectConfigFiles,
+  )
 import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target (packageFilesOf, projectModules)
+import Tilia.Cache (openCache)
 import Tilia.Cpp.Macros (Macros, versionMacros)
 import Tilia.Fixity.Debug (FixityNotes)
 import Tilia.Fixity.Interface (Interface)
@@ -122,8 +131,22 @@ newSession
   debugFixity
   progress = runExceptT $ do
     let root = prPath project
-    (settings, packages, ownModules) <- fromProject project
-    plan <- liftIO (solvePlan caching downloading root packages progress)
+    configs <- liftIO (projectConfigFiles root)
+    (settings, packages, ownModules) <- fromProject project configs
+    installed <- liftIO (getInstalledPackages =<< openCache caching)
+    repo <- liftIO (hackageRepository configs)
+    plan <-
+      liftIO
+        ( solvePlan
+            caching
+            downloading
+            installed
+            repo
+            root
+            configs
+            packages
+            progress
+        )
     when (isTrue downloading) $
       liftIO (fetchUninstalled caching root plan progress)
     packageReader <-
@@ -135,7 +158,8 @@ newSession
             caching
             [FromInterface, FromSource]
             packageReader
-            root
+            installed
+            repo
             plan
         )
     notes <-
@@ -187,7 +211,8 @@ compiledSession ::
 compiledSession file Compiled{..} checkAst checkIdempotence = runExceptT $ do
   project <-
     maybe (throwE (NoProject file)) pure =<< liftIO (findProjectRoot file)
-  (settings, _, ownModules) <- fromProject project
+  configs <- liftIO (projectConfigFiles (prPath project))
+  (settings, _, ownModules) <- fromProject project configs
   resolver <- liftIO (newResolverFrom compiledInterface)
   pure
     Session
@@ -220,13 +245,17 @@ fixityNotesOf session = case sessionFixityNotes session of
 -- | What a session takes from the project itself: its settings, the
 -- @.cabal@ files of its packages and the modules they declare.
 fromProject ::
+  -- | The project.
   ProjectRoot ->
+  -- | Its configuration files, as 'projectConfigFiles' reads them.
+  [(FilePath, Either Text [Field Position])] ->
   ExceptT FormatError IO (Settings, [FilePath], Map Text (Set Text))
-fromProject project = do
+fromProject project configs = do
   settings <-
     ExceptT
       (first (InvalidSettings (root </> settingsFile)) <$> readSettings root)
-  packages <- ExceptT (first (NoOwnModules root) <$> packageFilesOf project)
+  packages <-
+    ExceptT (first (NoOwnModules root) <$> packageFilesOf project configs)
   ownModules <- ExceptT (first (NoOwnModules root) <$> projectModules packages)
   pure (settings, packages, ownModules)
   where

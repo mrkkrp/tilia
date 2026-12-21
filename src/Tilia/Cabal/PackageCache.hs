@@ -35,16 +35,16 @@ import System.Environment (lookupEnv)
 import System.FilePath ((</>))
 import System.Info qualified
 
-import Tilia.Cabal.Project (projectConfigFiles)
 import Tilia.Utils (withFallback)
 
 -- | Where @cabal@ keeps Hackage's index and the tarballs it downloads from
--- it for the project in the directory given: in the package cache the
--- project's configuration or the user's names, or else where it keeps it by
--- default.
-hackageRepository :: FilePath -> IO FilePath
-hackageRepository projectDir = do
-  project <- concat . rights . fmap snd <$> projectConfigFiles projectDir
+-- it for a project with the configuration files given: in the package cache
+-- the project's configuration or the user's names, or else where it keeps
+-- it by default.
+hackageRepository ::
+  [(FilePath, Either Text [Field Position])] -> IO FilePath
+hackageRepository configs = do
+  let project = concat (rights (fmap snd configs))
   user <- userConfiguration
   maybe guessedHackageRepository (pure . (</> hackageDir)) . listToMaybe $
     [ T.unpack (T.strip (T.decodeUtf8Lenient value))

@@ -18,6 +18,7 @@ import Tilia.Cabal.Project
   ( ProjectMarker (..),
     ProjectRoot (..),
     findProjectRoot,
+    projectConfigFiles,
   )
 import Tilia.Cabal.Target
 import Tilia.TestUtils (withFiles)
@@ -784,7 +785,9 @@ spec = do
     two = Set.singleton "two"
     only = Set.singleton "only"
     projectModulesOf root =
-      packageFilesOf root >>= either (pure . Left) projectModules
+      projectConfigFiles (prPath root)
+        >>= packageFilesOf root
+        >>= either (pure . Left) projectModules
 
 ----------------------------------------------------------------------------
 -- Helpers

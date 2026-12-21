@@ -53,7 +53,11 @@ import System.FilePath (splitDirectories, takeDirectory, (</>))
 
 import Tilia.Cabal.Fetch (tarballUrl)
 import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
-import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
+import Tilia.Cabal.Project
+  ( ProjectRoot (..),
+    findProjectRoot,
+    projectConfigFiles,
+  )
 import Tilia.Cabal.Target
   ( describeProjectProblem,
     packageFilesOf,
@@ -923,6 +927,7 @@ ownModulesReaderFor corpus
                   either (fail . T.unpack . describeProjectProblem) pure
                     =<< either (pure . Left) projectModules
                     =<< packageFilesOf root
+                    =<< projectConfigFiles (prPath root)
                 atomicModifyIORef' known $
                   (,()) . Map.insert (prPath root) modules
                 pure modules

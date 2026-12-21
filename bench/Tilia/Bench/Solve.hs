@@ -24,9 +24,16 @@ import Tilia.Bench.Cases (Benchmark (..), Stage (..))
 import Tilia.Bench.Fixity (dependencies, resolved)
 import Tilia.Cabal.Index (indexTable, readPackageIndex)
 import Tilia.Cabal.Package (readPackageDescription)
-import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile, repositoryIn)
-import Tilia.Cabal.Plan (BuildPlan)
+import Tilia.Cabal.PackageCache
+  ( hackageRepository,
+    indexArchiveFile,
+    indexTableFile,
+    repositoryIn,
+  )
+import Tilia.Cabal.Plan (BuildPlan, getInstalledPackages)
+import Tilia.Cabal.Project (projectConfigFiles)
 import Tilia.Cabal.Solve (renderPlan, solvePlan, solvePlanWith)
+import Tilia.Cache (openCache)
 import Tilia.Corpus (Corpus (..), Source (..), corpusCache, hackagePackages)
 import Tilia.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (noProgressReporting)
@@ -54,11 +61,17 @@ solveBenchmarks dir = do
             tool <- setUp dir
             writeIORef prepared (Just tool)
             pure tool
-      recalled =
+      recalled = do
+        configs <- projectConfigFiles (dir </> "project")
+        found <- getInstalledPackages =<< openCache (Do #useCache)
+        repo <- hackageRepository configs
         solvePlan
           (Do #useCache)
           (Don't #download)
+          found
+          repo
           (dir </> "project")
+          configs
           [cabalFile dir]
           noProgressReporting
       recalling = do
