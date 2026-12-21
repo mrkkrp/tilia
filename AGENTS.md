@@ -46,8 +46,6 @@ in rendering code. Putting back what no configuration prints (conditionals,
 directives, comments, and the empty lines written between conditionals) is
 that machinery.
 
-Export a record whole, as `T (..)`.
-
 ## Fixities
 
 Resolve an import's fixities only among the build plan's library units,
