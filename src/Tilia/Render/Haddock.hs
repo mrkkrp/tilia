@@ -239,7 +239,7 @@ printsWholeLineDocs ::
   a ->
   Bool
 printsWholeLineDocs ctx under x = case docsIn x of
-  [] -> not (null (docStringsIn x))
+  [] -> False
   docs -> isTrue under || any takesWholeLines docs
   where
     takesWholeLines doc = case reusableText ctx Pipe doc of
@@ -255,10 +255,6 @@ haddockSpans found =
 -- | Every Haddock in a fragment.
 docsIn :: Data a => a -> [LHsDoc GhcPs]
 docsIn = listify (const True :: LHsDoc GhcPs -> Bool)
-
--- | Every doc string in a fragment, even one no 'LHsDoc' holds.
-docStringsIn :: Data a => a -> [HsDocString]
-docStringsIn = listify (const True :: HsDocString -> Bool)
 
 -- | The lines of a doc string, normalised the way Haddock reads them.
 docLines ::
