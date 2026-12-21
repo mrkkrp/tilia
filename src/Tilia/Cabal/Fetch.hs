@@ -21,7 +21,6 @@ import Control.Monad (unless, void)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BS8
 import Data.ByteString.Lazy qualified as BL
-import Data.Choice (Choice)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.IO.Handle.Lock (LockMode (ExclusiveLock), hLock, hUnlock)
@@ -57,7 +56,6 @@ import Text.Read (readMaybe)
 import Tilia.Cabal.Index (indexTable)
 import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
 import Tilia.Cabal.Plan
-import Tilia.Cache (openCache)
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
 import Tilia.Utils (inParallel, sha256OfFile, withFallback, writeByRename)
 
@@ -158,8 +156,6 @@ unpackIndex compressed h progress =
 -- | Fetch the sources of a plan's packages that are neither installed nor
 -- already present.
 fetchUninstalled ::
-  -- | Whether to use the cache.
-  Choice "useCache" ->
   -- | The project the plan is for.
   FilePath ->
   -- | The plan.
@@ -174,8 +170,6 @@ fetchUninstalled = fetchUninstalledWith fetchTarball
 fetchUninstalledWith ::
   -- | Fetch a package's tarball to the path given.
   (PlanPackage -> FilePath -> IO ()) ->
-  -- | Whether to use the cache.
-  Choice "useCache" ->
   -- | The project the plan is for.
   FilePath ->
   -- | The plan.
@@ -183,9 +177,8 @@ fetchUninstalledWith ::
   -- | Callbacks to report progress.
   ProgressCallbacks ->
   IO ()
-fetchUninstalledWith fetch caching projectDir plan progress = do
-  cache <- openCache caching
-  short <- sourcesShortOf cache projectDir plan
+fetchUninstalledWith fetch projectDir plan progress = do
+  short <- sourcesShortOf projectDir plan
   unless (null short) $ do
     progressInit progress Packages (Just (length short))
     void $

@@ -125,7 +125,7 @@ newSession
     (settings, packages, ownModules) <- fromProject project
     plan <- liftIO (solvePlan caching downloading root packages progress)
     when (isTrue downloading) $
-      liftIO (fetchUninstalled caching root plan progress)
+      liftIO (fetchUninstalled root plan progress)
     packageReader <-
       liftIO
         (newPackageReader (plannedCompiler plan) (plannedFlags plan) packages)

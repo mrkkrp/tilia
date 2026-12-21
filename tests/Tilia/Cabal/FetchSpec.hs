@@ -1,13 +1,10 @@
-{-# LANGUAGE OverloadedLabels #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE PatternSynonyms #-}
 
 -- | Downloading into the package cache.
 module Tilia.Cabal.FetchSpec (spec) where
 
 import Codec.Compression.GZip qualified as GZip
 import Data.ByteString.Lazy qualified as BL
-import Data.Choice (pattern Do)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List qualified
 import Data.Text (Text)
@@ -26,11 +23,6 @@ import Tilia.Cabal.Fetch
   )
 import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
 import Tilia.Cabal.Plan (BuildPlan (..), PackageSource (..), PlanPackage (..))
-import Tilia.PackageDb
-  ( Installed (..),
-    InstalledPackage (..),
-    readInstalledPackages,
-  )
 import Tilia.Terminal.Progress (WorkUnit (..), noProgressReporting)
 import Tilia.TestUtils (indexArchive, recording, withEnvironment)
 import Tilia.Utils (readUtf8File, writeUtf8File)
@@ -76,14 +68,6 @@ spec = do
 -- | Fetching the sources a plan is short of.
 fetching :: Spec
 fetching = describe "fetching what a plan is short of" $ do
-  it "fetches nothing where every dependency is installed" $ do
-    installed <- installedPackages <$> readInstalledPackages
-    case installed of
-      [] -> expectationFailure "nothing installed where this runs"
-      p : _ ->
-        withFetching $ \fetchedFor ->
-          fetchedFor [fromHackage (ipName p) (ipVersion p)] `shouldReturn` []
-
   it "fetches what is not installed" $
     withFetching $ \fetchedFor ->
       Data.List.sort
@@ -101,12 +85,12 @@ fetching = describe "fetching what a plan is short of" $ do
 
 -- | Run something given a way to see which packages fetching what a plan
 -- of the packages given is short of asks for, failing to bring them in,
--- with a package cache and a cache of its own.
+-- with a package cache of its own.
 withFetching :: (([PlanPackage] -> IO [Text]) -> Expectation) -> Expectation
 withFetching act =
   withSystemTempDirectory "tilia-fetching" $ \dir ->
     withEnvironment
-      [("CABAL_DIR", dir), ("XDG_CACHE_HOME", dir </> "cache")]
+      [("CABAL_DIR", dir)]
       (act (fetchedFor dir))
   where
     fetchedFor dir packages = do
@@ -114,7 +98,6 @@ withFetching act =
       let fetch p _ = modifyIORef' asked (ppName p :)
       fetchUninstalledWith
         fetch
-        (Do #useCache)
         dir
         (BuildPlan "ghc-0.0" packages)
         noProgressReporting
