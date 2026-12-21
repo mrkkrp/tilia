@@ -30,7 +30,7 @@ import Prelude hiding (break)
 import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
 import Tilia.Render.Context
-import Tilia.Render.Data (dataDecl)
+import Tilia.Render.Data (binderHead, dataDecl, strategyKeyword)
 import Tilia.Render.Name
 import Tilia.Render.Pragma
 import Tilia.Render.Type
@@ -83,7 +83,10 @@ classDecl
         | printsOnOneLine Flat declaration =
             layoutFrom ctx (wholeHeadSpan <> spansOf members)
         | otherwise = broken
-      declaration = keyword <> layoutFrom ctx wholeHeadSpan head' <> body
+      declaration =
+        keyword
+          <> layoutFrom ctx wholeHeadSpan head'
+          <> classBody ctx keyword whereSpan members
       keyword = refAt (spanOf (acd_class anns)) (txt "class")
       headSpan = spanOf tyCon <> spansOf hsq_explicit
       whereSpan = spanOf (acd_where anns)
@@ -118,25 +121,17 @@ classDecl
                     )
                 )
         | otherwise =
-            typeHead
+            binderHead
               ctx
-              0
               (outerBracketSpans (acd_openp anns) (acd_closep anns))
               fixity
               tyCon
-              spanOf
-              (at_ ctx (tyVarBndr ctx))
               hsq_explicit
 
       tupleParens = case getLoc tyCon of
         EpAnn{anns = NameAnnCommas{nann_adornment = NameParens o c}} ->
           (spanOf o, spanOf c)
         _ -> (Nothing, Nothing)
-
-      body =
-        includeUnless (null members && isNothing whereSpan)
-          . indent 1 (ptr keyword)
-          $ break <> knotDecls (ctxKnot ctx) ctx Associated members
 
       members =
         inSourceOrder
@@ -178,7 +173,9 @@ clsInstDecl ::
   ClsInstDecl GhcPs ->
   Doc
 clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
-  keyword <> layoutFrom ctx headSpan head' <> body
+  keyword
+    <> layoutFrom ctx headSpan head'
+    <> classBody ctx keyword whereSpan members
   where
     keyword = refAt (spanOf (acid_instance anns)) (txt "instance")
     headSpan = foldMap spanOf warning <> typeSpan
@@ -190,10 +187,7 @@ clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
         <> indent
           1
           (ptr keyword)
-          ( foldMap
-              ((<> break) . warningAt ctx)
-              warning
-              <> foldMap (<> break) (overlapMode ctx cid_overlap_mode)
+          ( instancePragmas ctx warning cid_overlap_mode
               <> ( located typeSpan $
                      layoutFrom
                        ctx
@@ -205,11 +199,6 @@ clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
                  )
           )
 
-    body =
-      includeUnless (null members && isNothing whereSpan)
-        . indent 1 (ptr keyword)
-        $ break <> knotDecls (ctxKnot ctx) ctx Associated members
-
     members =
       inSourceOrder
         [ fmap (fmap (SigD NoExtField)) cid_sigs,
@@ -217,6 +206,23 @@ clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
           fmap (fmap (InstD NoExtField . TyFamInstD NoExtField)) cid_tyfam_insts,
           fmap (fmap (InstD NoExtField . DataFamInstD NoExtField)) cid_datafam_insts
         ]
+
+-- | The body of a class or a class instance: its members under its
+-- keyword, or nothing where it has neither members nor a @where@.
+classBody ::
+  -- | The context.
+  Ctx ->
+  -- | Its keyword.
+  Doc ->
+  -- | Where its @where@ was written, if it was.
+  Maybe Span ->
+  -- | Its members.
+  [LHsDecl GhcPs] ->
+  Doc
+classBody ctx keyword whereSpan members =
+  includeUnless (null members && isNothing whereSpan)
+    . indent 1 (ptr keyword)
+    $ break <> knotDecls (ctxKnot ctx) ctx Associated members
 
 -- | A standalone @deriving@ declaration.
 standaloneDerivDecl ::
@@ -237,36 +243,25 @@ standaloneDerivDecl
           <> indent
             1
             (ptr from)
-            ( foldMap
-                ((<> break) . warningAt ctx)
-                warning
-                <> foldMap (<> break) (overlapMode ctx deriv_overlap_mode)
+            ( instancePragmas ctx warning deriv_overlap_mode
                 <> hsSigType ctx (hswc_body deriv_type)
             )
 
-      strategy = case deriv_strategy of
+      strategy = case unLoc <$> deriv_strategy of
         Nothing ->
           indent 1 (ptr keyword) instanceWord <> instanceHead keyword
-        Just (L _ s) -> case s of
-          StockStrategy tok -> named tok "stock"
-          AnyclassStrategy tok -> named tok "anyclass"
-          NewtypeStrategy tok -> named tok "newtype"
-          ViaStrategy (XViaStrategyPs tok sigTy) ->
-            indent 1 (ptr keyword) (keywordAt (spanOf tok) "via")
-              <> break
-              <> indent 1 (ptr keyword) (hsSigType ctx sigTy)
-              <> break
-              <> indent
-                1
-                (ptr keyword)
-                (ref instanceWord <> instanceHead instanceWord)
-        where
-          named tok kw =
-            indent
+        Just s@(ViaStrategy (XViaStrategyPs _ sigTy)) ->
+          indent 1 (ptr keyword) (strategyKeyword s)
+            <> break
+            <> indent 1 (ptr keyword) (hsSigType ctx sigTy)
+            <> break
+            <> indent
               1
               (ptr keyword)
-              (keywordAt (spanOf tok) kw <> space <> instanceWord)
-              <> instanceHead keyword
+              (ref instanceWord <> instanceHead instanceWord)
+        Just s ->
+          indent 1 (ptr keyword) (strategyKeyword s <> space <> instanceWord)
+            <> instanceHead keyword
 
 -- | A type family instance.
 tyFamInstDecl :: Ctx -> FamilyStyle -> TyFamInstDecl GhcPs -> Doc
@@ -349,14 +344,11 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
             closedEqns
 
     familyHead =
-      typeHead
+      binderHead
         ctx
-        0
         (outerBracketSpans (afd_openp fdExt) (afd_closep fdExt))
         fdFixity
         fdLName
-        spanOf
-        (at_ ctx (tyVarBndr ctx))
         hsq_explicit
 
     resultSig = familyResultSig ctx headSpan fdResultSig
