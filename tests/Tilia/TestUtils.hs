@@ -20,6 +20,7 @@ module Tilia.TestUtils
     cabalHeader,
     withIndex,
     indexArchive,
+    signed,
     recording,
 
     -- * Settings
@@ -269,6 +270,20 @@ indexArchive files =
     | (written, text) <- files,
       Right path <- [Tar.toTarPath False written]
     ]
+
+-- | What the repository signs for a release's tarball.
+signed ::
+  -- | The release, as @foo-1.0@.
+  Text ->
+  -- | The SHA-256 of its tarball.
+  Text ->
+  Text
+signed release hash =
+  "{\"signed\":{\"targets\":{\"<repo>/package/"
+    <> release
+    <> ".tar.gz\":{\"hashes\":{\"sha256\":\""
+    <> hash
+    <> "\"}}}}}"
 
 -- | Callbacks that remember what they are told, and what they have been told
 -- so far.

@@ -8,7 +8,6 @@ module Tilia.CorpusSpec (spec) where
 
 import Control.Exception (SomeException, evaluate, try)
 import Control.Monad (foldM, join, unless, (<=<))
-import Data.ByteString qualified as BS
 import Data.Choice (isTrue, pattern Do, pattern Don't)
 import Data.Foldable (for_)
 import Data.Functor ((<&>))
@@ -18,7 +17,6 @@ import Data.Maybe (isJust)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Text.Encoding (decodeUtf8')
 import System.Directory (copyFile, createDirectoryIfMissing, removePathForcibly)
 import System.Environment (lookupEnv)
 import System.FilePath (replaceExtension, takeDirectory, (</>))
@@ -390,7 +388,7 @@ check ::
   Example ->
   IO Result
 check coloration dumpExample primary others example = do
-  source <- readUtf8 (exampleInput example)
+  source <- readAnswer (exampleInput example)
   expected <- join <$> traverse readAnswer (exampleReference example)
   expectedAlternatively <-
     join <$> traverse readAnswer (exampleAlternativeReference example)
@@ -527,7 +525,7 @@ answersWritten ::
   Example ->
   IO Example
 answersWritten mark example =
-  readUtf8 (exampleInput example) >>= \case
+  readAnswer (exampleInput example) >>= \case
     Nothing -> pure example
     Just source -> do
       let format settings =
@@ -558,11 +556,8 @@ answersWritten mark example =
     plain = answerFile mark (exampleInput example)
     primed = answerFile (mark <> "'") (exampleInput example)
 
--- | Read a file that is supposed to be a Haskell module.
-readUtf8 :: FilePath -> IO (Maybe Text)
-readUtf8 path = either (const Nothing) Just . decodeUtf8' <$> BS.readFile path
-
--- | Read what an example is answered with, where it has been written.
+-- | Read an example, or what it is answered with where that has been
+-- written, if it is valid UTF-8.
 readAnswer :: FilePath -> IO (Maybe Text)
 readAnswer = fmap (either (const Nothing) Just) . readUtf8File'
 

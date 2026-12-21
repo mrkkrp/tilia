@@ -32,7 +32,13 @@ import Tilia.Cabal.Solve
   )
 import Tilia.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (noProgressReporting)
-import Tilia.TestUtils (indexArchive, withEnvironment, withFiles, withIndex)
+import Tilia.TestUtils
+  ( indexArchive,
+    signed,
+    withEnvironment,
+    withFiles,
+    withIndex,
+  )
 import Tilia.Utils (readUtf8File, writeUtf8File)
 
 spec :: Spec
@@ -527,12 +533,3 @@ release name version deps =
       "library"
     ]
       <> ["  build-depends: " <> T.intercalate ", " deps | not (null deps)]
-
--- | What the repository signs for a release's tarball.
-signed :: Text -> Text -> Text
-signed identifier hash =
-  "{\"signed\":{\"targets\":{\"<repo>/package/"
-    <> identifier
-    <> ".tar.gz\":{\"hashes\":{\"sha256\":\""
-    <> hash
-    <> "\"}}}}}"
