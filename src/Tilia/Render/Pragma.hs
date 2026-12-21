@@ -10,7 +10,7 @@ module Tilia.Render.Pragma
     activation,
     inlineSpec,
     spelledAsWritten,
-    overlapMode,
+    instancePragmas,
     warnDecls,
     warningAt,
     warningTxt,
@@ -103,6 +103,20 @@ overlapMode ctx mode = do
       Overlaps{} -> Just "OVERLAPS"
       Incoherent{} -> Just "INCOHERENT"
       _ -> Nothing
+
+-- | The pragmas in front of the head of an instance, its warning and its
+-- overlap mode, each followed by a break.
+instancePragmas ::
+  -- | The context.
+  Ctx ->
+  -- | Its warning.
+  Maybe (LWarningTxt GhcPs) ->
+  -- | Its overlap mode.
+  Maybe (LocatedP OverlapMode) ->
+  Doc
+instancePragmas ctx warning mode =
+  foldMap ((<> break) . warningAt ctx) warning
+    <> foldMap (<> break) (overlapMode ctx mode)
 
 -- | A @WARNING@ or @DEPRECATED@ declaration.
 warnDecls ::

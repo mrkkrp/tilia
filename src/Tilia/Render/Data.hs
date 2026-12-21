@@ -9,6 +9,8 @@
 module Tilia.Render.Data
   ( dataDecl,
     synDecl,
+    binderHead,
+    strategyKeyword,
   )
 where
 
@@ -435,28 +437,26 @@ derivingClause ctx HsDerivingClause{..} =
               $ commaSepAligned ctx (fmap (hsSigType ctx) sigTys)
 
     keyword = refAt (spanOf deriv_clause_ext) (txt "deriving")
-    strategy = case deriv_clause_strategy of
+    strategy = case unLoc <$> deriv_clause_strategy of
       Nothing -> break <> indent 1 (ptr keyword) what
-      Just (L _ s) -> case s of
-        StockStrategy tok -> named tok "stock"
-        AnyclassStrategy tok -> named tok "anyclass"
-        NewtypeStrategy tok -> named tok "newtype"
-        ViaStrategy (XViaStrategyPs tok sigTy) ->
-          break
-            <> indent
-              1
-              (ptr keyword)
-              ( what
-                  <> break
-                  <> keywordAt (spanOf tok) "via"
-                  <> space
-                  <> hsSigType ctx sigTy
-              )
-      where
-        named tok kw =
-          indent 1 (ptr keyword) (keywordAt (spanOf tok) kw)
-            <> break
-            <> indent 1 (ptr keyword) what
+      Just s@(ViaStrategy (XViaStrategyPs _ sigTy)) ->
+        break
+          <> indent
+            1
+            (ptr keyword)
+            (what <> break <> strategyKeyword s <> space <> hsSigType ctx sigTy)
+      Just s ->
+        indent 1 (ptr keyword) (strategyKeyword s)
+          <> break
+          <> indent 1 (ptr keyword) what
+
+-- | The keyword of a deriving strategy, where it was written.
+strategyKeyword :: DerivStrategy GhcPs -> Doc
+strategyKeyword = \case
+  StockStrategy tok -> keywordAt (spanOf tok) "stock"
+  AnyclassStrategy tok -> keywordAt (spanOf tok) "anyclass"
+  NewtypeStrategy tok -> keywordAt (spanOf tok) "newtype"
+  ViaStrategy (XViaStrategyPs tok _) -> keywordAt (spanOf tok) "via"
 
 -- | @type T a = …@.
 synDecl ::
@@ -479,14 +479,11 @@ synDecl ctx written tyCon fixity HsQTvs{..} rhs =
       1
       (ptr keyword)
       ( space
-          <> typeHead
+          <> binderHead
             ctx
-            0
             (outerBracketSpans (asd_opens written) (asd_closes written))
             fixity
             tyCon
-            spanOf
-            (at_ ctx (tyVarBndr ctx))
             hsq_explicit
       )
     <> indent
@@ -502,3 +499,20 @@ synDecl ctx written tyCon fixity HsQTvs{..} rhs =
     keyword = refAt (spanOf (asd_type written)) (txt "type")
     headSpan = spanOf tyCon <> spansOf hsq_explicit
     separator = typeBreak (typeIsDocumented (unLoc rhs))
+
+-- | The head of a declaration of a type constructor and the type variables
+-- it binds, as in @type T a@ or @class C a@.
+binderHead ::
+  -- | The context.
+  Ctx ->
+  -- | Where the parentheses around it were written, where there are any.
+  (Maybe Span, Maybe Span) ->
+  -- | Was it written infix?
+  LexicalFixity ->
+  -- | The type constructor.
+  LocatedN RdrName ->
+  -- | The type variables.
+  [LHsTyVarBndr (HsBndrVis GhcPs) GhcPs] ->
+  Doc
+binderHead ctx parensAt fixity tyCon =
+  typeHead ctx 0 parensAt fixity tyCon spanOf (at_ ctx (tyVarBndr ctx))
