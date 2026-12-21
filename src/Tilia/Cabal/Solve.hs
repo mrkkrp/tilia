@@ -82,9 +82,9 @@ import Tilia.Cabal.Package
     parsePackageDescription,
     readPackageDescription,
   )
-import Tilia.Cabal.PackageCache (hackageRepository, indexArchiveFile)
+import Tilia.Cabal.PackageCache (indexArchiveFile)
 import Tilia.Cabal.Plan
-import Tilia.Cabal.Project (cabalFilesIn, projectConfigFiles)
+import Tilia.Cabal.Project (Project (..), cabalFilesIn)
 import Tilia.Cache (openCache)
 import Tilia.Fixity.Cache (withCachedPlan)
 import Tilia.PackageDb (InstalledPackage (..))
@@ -109,22 +109,24 @@ solvePlan ::
   Choice "useCache" ->
   -- | Whether to download the index where there is none.
   Choice "download" ->
-  -- | The project.
+  -- | Every package the compiler can see.
+  [InstalledPackage] ->
+  -- | The repository's directory in the package cache.
   FilePath ->
+  -- | The project.
+  Project ->
   -- | Its packages' @.cabal@ files.
   [FilePath] ->
   -- | Callbacks to report progress.
   ProgressCallbacks ->
   IO BuildPlan
-solvePlan caching downloading projectDir cabalFiles progress = do
+solvePlan caching downloading installed repo project cabalFiles progress = do
   cache <- openCache caching
-  installed <- getInstalledPackages cache
-  repo <- hackageRepository projectDir
   when (isTrue downloading) (fetchIndex repo progress)
-  fields <- concat . rights . fmap snd <$> projectConfigFiles projectDir
-  checkouts <- checkoutsIn fields projectDir
+  let fields = concat (rights (fmap snd (projectConfigFiles project)))
+  checkouts <- checkoutsIn fields (projectPath project)
   stamp <- planStamp installed repo fields (cabalFiles <> checkouts)
-  withCachedPlan cache projectDir stamp parsePlan renderPlan $ do
+  withCachedPlan cache (projectPath project) stamp parsePlan renderPlan $ do
     index <- readPackageIndex repo
     own <- described cabalFiles
     checkedOut <- described checkouts

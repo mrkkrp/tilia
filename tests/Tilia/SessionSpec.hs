@@ -16,7 +16,7 @@ import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
-import Tilia.Cabal.Project (findProjectRoot)
+import Tilia.Cabal.Project (findProject)
 import Tilia.Format (formatSource)
 import Tilia.Format.Error (FormatError, formatErrorExitCode)
 import Tilia.Pragma (Defaults (..))
@@ -130,7 +130,7 @@ planned ::
   FilePath ->
   IO Session
 planned debugFixity project = do
-  Just root <- findProjectRoot project
+  Just root <- findProject project
   Right session <-
     newSession
       root

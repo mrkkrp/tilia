@@ -21,8 +21,13 @@ import Test.Hspec
 
 import Tilia.Cabal.Index (readPackageIndex)
 import Tilia.Cabal.Package (parsePackageDescription)
-import Tilia.Cabal.PackageCache (indexArchiveFile, repositoryIn)
+import Tilia.Cabal.PackageCache
+  ( hackageRepository,
+    indexArchiveFile,
+    repositoryIn,
+  )
 import Tilia.Cabal.Plan
+import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Cabal.Solve
   ( checkoutsIn,
     parsePlan,
@@ -30,6 +35,7 @@ import Tilia.Cabal.Solve
     solvePlan,
     solvePlanWith,
   )
+import Tilia.Cache (openCache)
 import Tilia.PackageDb (InstalledPackage (..))
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils
@@ -343,11 +349,16 @@ remembered dir change = do
 -- cache, for the project in the directory given.
 solvedIn :: FilePath -> IO [(Text, Text)]
 solvedIn dir = do
+  Just project <- findProject dir
+  installed <- getInstalledPackages =<< openCache (Do #useCache)
+  repo <- hackageRepository (projectConfigFiles project)
   plan <-
     solvePlan
       (Do #useCache)
       (Don't #download)
-      dir
+      installed
+      repo
+      project
       [dir </> "project.cabal"]
       noProgressReporting
   pure [(ppName p, ppVersion p) | p <- bpPackages plan, ppName p /= "project"]

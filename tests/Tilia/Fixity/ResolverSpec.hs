@@ -45,8 +45,9 @@ import Test.Hspec
 import Tilia.Cabal.Package (newPackageReader)
 import Tilia.Cabal.PackageCache
 import Tilia.Cabal.Plan
+import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Cabal.Solve (solvePlan)
-import Tilia.Cache (openCacheWithPlanToken)
+import Tilia.Cache (openCache, openCacheWithPlanToken)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
 import Tilia.Fixity.Interface
@@ -527,7 +528,7 @@ gitDependencies = describe "a dependency that arrived as a git checkout" $ do
 
   it "reads a module out of it, fixity and all" $
     withFakeCheckout [("thing-2a9f", "1.0")] $ \dir -> do
-      rs <- newResolver =<< solvedFor dir
+      rs <- newTestResolver =<< solvedFor dir
       fixitiesOf rs "Private.Ops"
         >>= ( `shouldBe`
                 Just
@@ -546,11 +547,16 @@ sourcesOf dir = do
 
 -- | The plan solved for a project in the directory given.
 solvedFor :: FilePath -> IO BuildPlan
-solvedFor dir =
+solvedFor dir = do
+  Just project <- findProject dir
+  installed <- getInstalledPackages =<< openCache (Don't #useCache)
+  repo <- hackageRepository (projectConfigFiles project)
   solvePlan
     (Don't #useCache)
     (Don't #download)
-    dir
+    installed
+    repo
+    project
     [dir </> "project.cabal"]
     noProgressReporting
 
@@ -832,8 +838,8 @@ readBefore =
   describe "a module of the project's own, read by an earlier run" $ do
     it "is answered for as before while its text stays the same" $
       withFakePlan [("src/Ops.hs", declaring "infixl 6")] $ \plan -> do
-        _ <- newResolver plan >>= (`fixitiesOf` "Ops")
-        newResolver plan
+        _ <- newTestResolver plan >>= (`fixitiesOf` "Ops")
+        newTestResolver plan
           >>= (`fixitiesOf` "Ops")
           >>= ( `shouldBe`
                   Just
@@ -842,10 +848,10 @@ readBefore =
 
     it "is read again once its text has changed" $
       withFakePlan [("src/Ops.hs", declaring "infixl 6")] $ \plan -> do
-        _ <- newResolver plan >>= (`fixitiesOf` "Ops")
+        _ <- newTestResolver plan >>= (`fixitiesOf` "Ops")
         for_ (localDirsOf plan) $ \dir ->
           writeUtf8File (dir </> "src" </> "Ops.hs") (declaring "infixr 2")
-        newResolver plan
+        newTestResolver plan
           >>= (`fixitiesOf` "Ops")
           >>= ( `shouldBe`
                   Just
@@ -914,7 +920,7 @@ namedAlike = describe "a module another component names alike" $ do
         `shouldReturn` Just (Fixity RightAssoc 0)
   where
     fixityFrom plan file modName op = do
-      rs <- newResolver plan
+      rs <- newTestResolver plan
       importer <-
         traverse
           canonicalizePath
@@ -1341,7 +1347,7 @@ withProject own fetched act =
               <> installed
     withEnvironment
       [("CABAL_DIR", root), ("XDG_CACHE_HOME", root </> "cache")]
-      (newResolver plan >>= (`act` project))
+      (newTestResolver plan >>= (`act` project))
 
 -- | How many modules the ring has.
 ringSize :: Int
@@ -1448,7 +1454,7 @@ chasedModule source =
 
 withPlan :: BuildPlan -> Spec
 withPlan plan = do
-  resolver <- runIO (newResolver plan)
+  resolver <- runIO (newTestResolver plan)
   let resolve = fixitiesOf resolver
 
   describe "the plan itself" $ do
@@ -2671,7 +2677,7 @@ bundling export =
 -- import here is either a boot module or does not exist.
 withFakeProject :: [(FilePath, Text)] -> (Resolver -> IO a) -> IO a
 withFakeProject sources act =
-  withFakePlan sources (\plan -> newResolver plan >>= act)
+  withFakePlan sources (\plan -> newTestResolver plan >>= act)
 
 withFakePlan :: [(FilePath, Text)] -> (BuildPlan -> IO a) -> IO a
 withFakePlan sources act =
@@ -2722,7 +2728,7 @@ withFakeArchive sources act =
         : [(held </> path, text) | (path, text) <- sources]
     installed <- installedPlanned []
     withEnvironment [("CABAL_DIR", dir), ("XDG_CACHE_HOME", dir </> "cache")] $
-      newResolver
+      newTestResolver
         ( BuildPlan
             "ghc-0.0"
             (PlanPackage name version (RepoPackage Nothing) mempty : installed)

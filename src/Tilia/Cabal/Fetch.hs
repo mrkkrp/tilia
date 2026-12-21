@@ -170,7 +170,7 @@ unpackIndex compressed h progress =
 -- | Fetch the sources of a plan's packages that are neither installed nor
 -- already present.
 fetchUninstalled ::
-  -- | The project the plan is for.
+  -- | The repository's directory in the package cache.
   FilePath ->
   -- | The plan.
   BuildPlan ->
@@ -184,15 +184,15 @@ fetchUninstalled = fetchUninstalledWith fetchTarball
 fetchUninstalledWith ::
   -- | Fetch a package's tarball to the path given.
   (PlanPackage -> FilePath -> IO ()) ->
-  -- | The project the plan is for.
+  -- | The repository's directory in the package cache.
   FilePath ->
   -- | The plan.
   BuildPlan ->
   -- | Callbacks to report progress.
   ProgressCallbacks ->
   IO ()
-fetchUninstalledWith fetch projectDir plan progress = do
-  short <- sourcesShortOf projectDir plan
+fetchUninstalledWith fetch repo plan progress = do
+  short <- sourcesShortOf repo plan
   unless (null short) $ do
     progressInit progress Packages (Just (length short))
     void $

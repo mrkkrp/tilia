@@ -15,7 +15,7 @@ where
 import Data.Choice (Choice)
 import Data.Text (Text)
 
-import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
+import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Format (Outcome (..), formatFile)
 import Tilia.Format.Error (FormatError (NoProject), describeFormatError)
 import Tilia.Ignore (isIgnoredInProject)
@@ -24,7 +24,7 @@ import Tilia.Session
     Session,
     compiledSession,
     newSession,
-    sessionRoot,
+    sessionProject,
   )
 import Tilia.Terminal.Progress (noProgressReporting)
 
@@ -51,11 +51,11 @@ editorSession
   checkAst
   checkIdempotence
   debugFixity =
-    findProjectRoot file >>= \case
+    findProject file >>= \case
       Nothing -> pure (Left (NoProject file))
-      Just root ->
+      Just project ->
         newSession
-          root
+          project
           caching
           downloading
           checkAst
@@ -75,6 +75,6 @@ formatBuffer ::
   Text ->
   IO Outcome
 formatBuffer session file before =
-  isIgnoredInProject (prPath (sessionRoot session)) file >>= \case
+  isIgnoredInProject (projectPath (sessionProject session)) file >>= \case
     True -> pure Unchanged
     False -> formatFile session file before

@@ -15,9 +15,9 @@ import System.FilePath (isPathSeparator, makeRelative, takeFileName, (</>))
 import Test.Hspec
 
 import Tilia.Cabal.Project
-  ( ProjectMarker (..),
-    ProjectRoot (..),
-    findProjectRoot,
+  ( Project (..),
+    ProjectMarker (..),
+    findProject,
   )
 import Tilia.Cabal.Target
 import Tilia.TestUtils (withFiles)
@@ -93,14 +93,14 @@ spec = do
       parseTargets ["src/A.hs", "doc:thing"] `shouldSatisfy` failed
 
   describe "against this very project" $ do
-    root <- runIO (findProjectRoot ".")
+    root <- runIO (findProject ".")
     case root of
       Nothing ->
         it "needs a project" $
           expectationFailure "no project above the working directory"
       Just here -> do
         it "is rooted at the cabal.project, not the .cabal file" $
-          prMarker here `shouldBe` ProjectFile
+          projectMarker here `shouldBe` ProjectFile
 
         it "finds the four components this package declares" $
           componentsOfTarget here Everything >>= \case
@@ -130,12 +130,12 @@ spec = do
               (`shouldSatisfy` null)
 
         it "selects a file named on its own and nothing else" $
-          fmap (fmap (makeRelative (prPath here)))
+          fmap (fmap (makeRelative (projectPath here)))
             <$> filesOfTargets here [File "src/Tilia/Cabal/Target.hs"]
             `shouldReturn` Right ["src/Tilia/Cabal/Target.hs"]
 
         it "selects a file once, however often the targets select it" $
-          fmap (fmap (makeRelative (prPath here)))
+          fmap (fmap (makeRelative (projectPath here)))
             <$> filesOfTargets
               here
               [ Qualified Nothing Exe "tilia",
@@ -198,13 +198,13 @@ spec = do
           Right cs -> sort (fmap componentPackage cs) `shouldBe` ["one", "two"]
 
     it "reads a package an entry goes up to"
-      $ withProject
+      $ withFiles
         [ ("proj/cabal.project", "packages: ../lib\n"),
           ("lib/lib.cabal", packageWith "lib" ["src"] ["L"]),
           ("lib/src/L.hs", "module L where\n")
         ]
-      $ \root -> do
-        let project = ProjectRoot (prPath root </> "proj") ProjectFile
+      $ \directory -> do
+        Just project <- findProject (directory </> "proj")
         filesOfTargets project [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
@@ -212,22 +212,20 @@ spec = do
             fmap takeFileName files `shouldBe` ["L.hs"]
 
     it "reads a package an absolute entry names with forward slashes"
-      $ withProject
+      $ withFiles
         [ ("proj/cabal.project", ""),
           ("lib/lib.cabal", package "lib" "src")
         ]
-      $ \root -> do
-        let entry = T.map forward (T.pack (prPath root </> "lib"))
+      $ \directory -> do
+        let entry = T.map forward (T.pack (directory </> "lib"))
         writeUtf8File
-          (prPath root </> "proj" </> "cabal.project")
+          (directory </> "proj" </> "cabal.project")
           ("packages: " <> entry <> "\n")
-        componentsOfTarget
-          (ProjectRoot (prPath root </> "proj") ProjectFile)
-          Everything
-          >>= \case
-            Left problem ->
-              expectationFailure (T.unpack (describeTargetProblem problem))
-            Right cs -> fmap componentPackage cs `shouldBe` ["lib"]
+        Just project <- findProject (directory </> "proj")
+        componentsOfTarget project Everything >>= \case
+          Left problem ->
+            expectationFailure (T.unpack (describeTargetProblem problem))
+          Right cs -> fmap componentPackage cs `shouldBe` ["lib"]
 
     it "reads a package in a directory whose name begins with a dot"
       $ withProject
@@ -435,7 +433,7 @@ spec = do
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
           Right files ->
-            files `shouldBe` [prPath root </> "A.hs"]
+            files `shouldBe` [projectPath root </> "A.hs"]
 
     it "names a file once even when two components reach it"
       $ withProject
@@ -466,7 +464,7 @@ spec = do
           Right files ->
             files
               `shouldBe` fmap
-                (prPath root </>)
+                (projectPath root </>)
                 ["one/shared/Common.hs", "one/src/A.hs", "two/src/B.hs"]
 
     it "leaves out files no component declares"
@@ -525,7 +523,7 @@ spec = do
           Right files ->
             files
               `shouldBe` fmap
-                (prPath root </>)
+                (projectPath root </>)
                 ["src/A.hs", "unix/B.hs", "windows/B.hs"]
 
     it "passes over a declared module with no source, such as a generated one"
@@ -600,7 +598,7 @@ spec = do
 
     it "refuses a file that does not exist" $
       withProject [("only.cabal", package "only" "src")] $ \root -> do
-        let missing = prPath root </> "src" </> "Missing.hs"
+        let missing = projectPath root </> "src" </> "Missing.hs"
         filesOfTargets root [File missing]
           `shouldReturn` Left (NoSuchFile missing)
 
@@ -609,7 +607,7 @@ spec = do
         withFiles [("B.hs", "module B where\n")] $ \elsewhere -> do
           let outside = elsewhere </> "B.hs"
           filesOfTargets root [File outside]
-            `shouldReturn` Left (NotInProject outside (prPath root))
+            `shouldReturn` Left (NotInProject outside (projectPath root))
 
     it "leaves out a file named on its own that .tiliaignore ignores"
       $ withProject
@@ -618,7 +616,7 @@ spec = do
           ("src/A.hs", "module A where\n")
         ]
       $ \root ->
-        filesOfTargets root [File (prPath root </> "src" </> "A.hs")]
+        filesOfTargets root [File (projectPath root </> "src" </> "A.hs")]
           `shouldReturn` Right []
 
     it "can exclude every file of an explicitly selected component"
@@ -772,7 +770,7 @@ spec = do
 
     it "reads a .cabal file again once it has been modified" $
       withProject [("one.cabal", packageWith "one" ["src"] ["A"])] $ \root -> do
-        let file = prPath root </> "one.cabal"
+        let file = projectPath root </> "one.cabal"
         projectModulesOf root `shouldReturn` Right (Map.fromList [("A", one)])
         modified <- getModificationTime file
         writeUtf8File file (packageWith "one" ["src"] ["A", "B"])
@@ -828,15 +826,10 @@ packageWith name dirs modules =
     ]
 
 -- | Lay out a project in a temporary directory and hand over its root.
-withProject :: [(FilePath, Text)] -> (ProjectRoot -> IO a) -> IO a
+withProject :: [(FilePath, Text)] -> (Project -> IO a) -> IO a
 withProject files act =
-  withFiles files $ \directory -> act (ProjectRoot directory (marker files))
-  where
-    marker fs
-      | any ((== "cabal.project") . fst) fs = ProjectFile
-      | (named : _) <- [p | (p, _) <- fs, ".cabal" `isSuffixOf` p] =
-          PackageFile named
-      | otherwise = ProjectFile
+  withFiles files $ \directory ->
+    findProject directory >>= maybe (fail "The files hold no project.") act
 
 -- | A package with two executables that share a module.
 twoComponents :: Text

@@ -27,15 +27,22 @@ import System.IO.Unsafe (unsafePerformIO)
 import Test.Hspec (Spec)
 
 import Tilia.Cabal.Fetch (fetchTarball)
+import Tilia.Cabal.PackageCache (hackageRepository)
 import Tilia.Cabal.Plan
   ( BuildPlan (..),
     PackageSource (..),
     PlanPackage (..),
+    getInstalledPackages,
     plannedTarballs,
   )
-import Tilia.Cabal.Project (findProjectRoot)
+import Tilia.Cabal.Project
+  ( Project (..),
+    findProject,
+    projectConfigFiles,
+  )
 import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target (describeProjectProblem, packageFilesOf)
+import Tilia.Cache (openCache)
 import Tilia.PackageDb
   ( Installed (..),
     InstalledPackage (..),
@@ -62,32 +69,41 @@ prepared = unsafePerformIO prepare
 -- | Find the project, solve its plan, and fetch the sources the specs read.
 prepare :: IO (Either Text BuildPlan)
 prepare =
-  findProjectRoot "." >>= \case
+  findProject "." >>= \case
     Nothing ->
       pure (Left "no cabal.project or .cabal file above this directory")
     Just root ->
       packageFilesOf root >>= \case
         Left problem -> pure (Left (describeProjectProblem problem))
         Right packages -> do
+          installed <- getInstalledPackages =<< openCache (Do #useCache)
+          repo <- hackageRepository (projectConfigFiles root)
           plan <-
             solvePlan
               (Do #useCache)
               (Do #download)
-              "."
+              installed
+              repo
+              root
               packages
               noProgressReporting
-          Right plan <$ fetchMissingSources plan
+          Right plan <$ fetchMissingSources repo plan
 
 -- | Fetch the source of every planned package the specs read that is not
 -- already here, installed ones included.
-fetchMissingSources :: BuildPlan -> IO ()
-fetchMissingSources plan = do
+fetchMissingSources ::
+  -- | The repository's directory in the package cache.
+  FilePath ->
+  -- | The plan.
+  BuildPlan ->
+  IO ()
+fetchMissingSources repo plan = do
   installed <- readInstalledPackages
   let unread = modulelessIn installed
   absent <-
     filterM (fmap not . doesFileExist . snd)
       . filter (not . (`Set.member` unread) . ppName . fst)
-      =<< plannedTarballs "." plan
+      $ plannedTarballs repo plan
   unless (null absent) $ do
     putStrLn
       ("fetching the source of " <> show (length absent) <> " package(s)")

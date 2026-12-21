@@ -10,7 +10,7 @@
 module Tilia.Fixity.Resolver
   ( Route (..),
     Resolver (..),
-    newResolver,
+    newTestResolver,
     newResolverVia,
     newResolverWith,
     newResolverFrom,
@@ -67,8 +67,9 @@ import Tilia.Cabal.Package
     renamedModules,
     sourceDirsOf,
   )
+import Tilia.Cabal.PackageCache (hackageRepository)
 import Tilia.Cabal.Plan
-import Tilia.Cabal.Project (cabalFilesIn)
+import Tilia.Cabal.Project (Project (..), cabalFilesIn, findProject)
 import Tilia.Cabal.Tarball
   ( ModuleText (..),
     Tarball (..),
@@ -140,23 +141,28 @@ data Whereabouts
     -- given, by its name.
     Elsewhere (Maybe Text) Text
 
--- | Build a new 'Resolver' for the project in the current directory.
+-- | Build a new 'Resolver' for the project in the current directory, for the
+-- tests: the formatter builds its resolver with 'newResolverVia' from what
+-- its session has read already.
 --
 -- Answers are remembered on disk between runs by "Tilia.Fixity.Cache", so a
 -- package is decompressed and parsed once per machine rather than once per
 -- file.
-newResolver :: BuildPlan -> IO Resolver
-newResolver plan = do
+newTestResolver :: BuildPlan -> IO Resolver
+newTestResolver plan = do
   packageReader <-
     newPackageReader (plannedCompiler plan) (plannedFlags plan) []
+  installed <- getInstalledPackages =<< openCache (Do #useCache)
+  repo <- hackageRepository . maybe [] projectConfigFiles =<< findProject "."
   newResolverVia
     (Do #useCache)
     [FromInterface, FromSource]
     packageReader
-    "."
+    installed
+    repo
     plan
 
--- | 'newResolver', restricted to the routes given.
+-- | Build a new 'Resolver' for a plan, reading modules by the routes given.
 newResolverVia ::
   -- | Whether to use the cache.
   Choice "useCache" ->
@@ -164,18 +170,17 @@ newResolverVia ::
   [Route] ->
   -- | What the package of each of the project's own modules puts in force.
   PackageReader ->
-  -- | The project the plan is for.
+  -- | Every package the compiler can see.
+  [InstalledPackage] ->
+  -- | The repository's directory in the package cache.
   FilePath ->
   -- | The build plan to use.
   BuildPlan ->
   IO Resolver
-newResolverVia caching routes packageReader projectDir plan = do
+newResolverVia caching routes packageReader installed repo plan = do
   cache <- openCacheWithPlanToken caching =<< tokenForBuildPlan plan
-  tarballs <-
-    if FromSource `elem` routes
-      then plannedTarballs projectDir plan
-      else pure []
-  installed <- getInstalledPackages cache
+  let tarballs =
+        if FromSource `elem` routes then plannedTarballs repo plan else []
   newResolverWith routes cache installed tarballs packageReader plan
 
 -- | 'newResolverVia', given what it would find out from the machine.

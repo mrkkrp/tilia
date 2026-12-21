@@ -53,7 +53,7 @@ import System.FilePath (splitDirectories, takeDirectory, (</>))
 
 import Tilia.Cabal.Fetch (tarballUrl)
 import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
-import Tilia.Cabal.Project (ProjectRoot (..), findProjectRoot)
+import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Cabal.Target
   ( describeProjectProblem,
     packageFilesOf,
@@ -913,10 +913,10 @@ ownModulesReaderFor corpus
   | otherwise = do
       known <- newIORef Map.empty
       pure $ \f ->
-        findProjectRoot f >>= \case
+        findProject f >>= \case
           Nothing -> pure Map.empty
           Just root ->
-            Map.lookup (prPath root) <$> readIORef known >>= \case
+            Map.lookup (projectPath root) <$> readIORef known >>= \case
               Just modules -> pure modules
               Nothing -> do
                 modules <-
@@ -924,7 +924,7 @@ ownModulesReaderFor corpus
                     =<< either (pure . Left) projectModules
                     =<< packageFilesOf root
                 atomicModifyIORef' known $
-                  (,()) . Map.insert (prPath root) modules
+                  (,()) . Map.insert (projectPath root) modules
                 pure modules
 
 -- | What each of a corpus's examples has in force before its own pragmas.

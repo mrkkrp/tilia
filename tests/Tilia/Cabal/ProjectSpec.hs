@@ -13,45 +13,46 @@ spec :: Spec
 spec = do
   describe "in this repository" $ do
     it "finds the root from the root" $ do
-      root <- findProjectRoot "."
-      (prMarker <$> root) `shouldBe` Just ProjectFile
+      root <- findProject "."
+      (projectMarker <$> root) `shouldBe` Just ProjectFile
 
     it "finds the root from a nested source directory" $ do
-      root <- findProjectRoot "src/Tilia/Doc"
-      (prMarker <$> root) `shouldBe` Just ProjectFile
+      root <- findProject "src/Tilia/Doc"
+      (projectMarker <$> root) `shouldBe` Just ProjectFile
 
     it "finds the root from a file rather than a directory" $ do
-      root <- findProjectRoot "src/Tilia/Fixity.hs"
-      (prMarker <$> root) `shouldBe` Just ProjectFile
+      root <- findProject "src/Tilia/Fixity.hs"
+      (projectMarker <$> root) `shouldBe` Just ProjectFile
 
     it "returns the same directory however it is reached" $ do
-      a <- findProjectRoot "."
-      b <- findProjectRoot "tests/Tilia"
-      c <- findProjectRoot "src/Tilia/Doc/Internal.hs"
-      (prPath <$> a, prPath <$> b) `shouldBe` (prPath <$> a, prPath <$> c)
-      (prPath <$> b) `shouldBe` (prPath <$> c)
+      a <- findProject "."
+      b <- findProject "tests/Tilia"
+      c <- findProject "src/Tilia/Doc/Internal.hs"
+      (projectPath <$> a, projectPath <$> b)
+        `shouldBe` (projectPath <$> a, projectPath <$> c)
+      (projectPath <$> b) `shouldBe` (projectPath <$> c)
 
   describe "marker precedence" $ do
     it "prefers cabal.project to a bare .cabal file" $
       withFiles [("cabal.project", ""), ("thing.cabal", "")] $ \dir -> do
-        root <- findProjectRoot dir
-        (prMarker <$> root) `shouldBe` Just ProjectFile
+        root <- findProject dir
+        (projectMarker <$> root) `shouldBe` Just ProjectFile
 
     it "accepts a bare .cabal file when there is no project" $
       withFiles [("thing.cabal", "")] $ \dir -> do
-        root <- findProjectRoot dir
-        (prMarker <$> root) `shouldBe` Just (PackageFile "thing.cabal")
+        root <- findProject dir
+        (projectMarker <$> root) `shouldBe` Just (PackageFile "thing.cabal")
 
     it "passes over a stack.yaml, which cabal does not read" $
       withFiles [("stack.yaml", ""), ("thing.cabal", "")] $ \dir -> do
-        root <- findProjectRoot dir
-        (prMarker <$> root) `shouldBe` Just (PackageFile "thing.cabal")
+        root <- findProject dir
+        (projectMarker <$> root) `shouldBe` Just (PackageFile "thing.cabal")
 
     it "climbs out of a stack project to the package it is asked about" $
       withFiles [("stack.yaml", ""), ("packages/inner/inner.cabal", "")] $
         \dir -> do
-          root <- findProjectRoot (dir </> "packages" </> "inner")
-          prPath <$> root `shouldBe` Just (dir </> "packages" </> "inner")
+          root <- findProject (dir </> "packages" </> "inner")
+          projectPath <$> root `shouldBe` Just (dir </> "packages" </> "inner")
 
     it "climbs past a package to the project that contains it"
       $ withFiles
@@ -59,8 +60,8 @@ spec = do
           ("packages/inner/placeholder", "")
         ]
       $ \dir -> do
-        root <- findProjectRoot (dir </> "packages" </> "inner")
-        (prMarker <$> root) `shouldBe` Just ProjectFile
+        root <- findProject (dir </> "packages" </> "inner")
+        (projectMarker <$> root) `shouldBe` Just ProjectFile
 
     it "climbs past a package that has its own .cabal"
       $ withFiles
@@ -68,9 +69,9 @@ spec = do
           ("packages/inner/inner.cabal", "")
         ]
       $ \dir -> do
-        root <- findProjectRoot (dir </> "packages" </> "inner")
-        (prPath <$> root) `shouldBe` Just dir
-        (prMarker <$> root) `shouldBe` Just ProjectFile
+        root <- findProject (dir </> "packages" </> "inner")
+        (projectPath <$> root) `shouldBe` Just dir
+        (projectMarker <$> root) `shouldBe` Just ProjectFile
 
     it "takes the nearest project of the ones above"
       $ withFiles
@@ -79,8 +80,8 @@ spec = do
           ("packages/inner/inner.cabal", "")
         ]
       $ \dir -> do
-        root <- findProjectRoot (dir </> "packages" </> "inner")
-        prPath <$> root `shouldBe` Just (dir </> "packages" </> "inner")
+        root <- findProject (dir </> "packages" </> "inner")
+        projectPath <$> root `shouldBe` Just (dir </> "packages" </> "inner")
 
     it "takes the nearest package when no project is above either"
       $ withFiles
@@ -88,8 +89,8 @@ spec = do
           ("packages/inner/inner.cabal", "")
         ]
       $ \dir -> do
-        root <- findProjectRoot (dir </> "packages" </> "inner")
-        (prMarker <$> root) `shouldBe` Just (PackageFile "inner.cabal")
+        root <- findProject (dir </> "packages" </> "inner")
+        (projectMarker <$> root) `shouldBe` Just (PackageFile "inner.cabal")
 
     it "climbs to a project past a package that is not the one asked about"
       $ withFiles
@@ -98,15 +99,15 @@ spec = do
           ("packages/inner/inner.cabal", "")
         ]
       $ \dir -> do
-        root <- findProjectRoot (dir </> "packages" </> "inner")
-        (prMarker <$> root) `shouldBe` Just ProjectFile
+        root <- findProject (dir </> "packages" </> "inner")
+        (projectMarker <$> root) `shouldBe` Just ProjectFile
 
   describe "a file that does not exist yet" $
     it "belongs to the project of the directory it would be in" $
       withFiles [("cabal.project", ""), ("src/A.hs", "module A where\n")] $
         \dir -> do
-          root <- findProjectRoot (dir </> "src" </> "New.hs")
-          (prPath <$> root) `shouldBe` Just dir
+          root <- findProject (dir </> "src" </> "New.hs")
+          (projectPath <$> root) `shouldBe` Just dir
 
   describe "the configuration files of a project"
     $ it "pass over an import that cannot be read, absent or a URL"
@@ -120,15 +121,15 @@ spec = do
         ("more.config", "packages: two\n")
       ]
     $ \dir -> do
-      files <- projectConfigFiles dir
-      fmap fst files
+      Just project <- findProject dir
+      fmap fst (projectConfigFiles project)
         `shouldBe` [dir </> "cabal.project", dir </> "more.config"]
 
   describe "no project" $
     it "gives up rather than guessing" $
       withFiles [("lonely/Thing.hs", "module Thing where")] $ \dir -> do
-        root <- findProjectRoot (dir </> "lonely")
+        root <- findProject (dir </> "lonely")
         case root of
           Nothing -> pure ()
           Just found ->
-            prPath found `shouldNotBe` (dir </> "lonely")
+            projectPath found `shouldNotBe` (dir </> "lonely")
