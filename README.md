@@ -20,14 +20,12 @@
 Tilia is a formatter for Haskell source code. Its primary design choices
 are:
 
-* Use `ghc-lib-parser` for parsing, thus achieving correct parsing at all
-  times.
+* Use `ghc-lib-parser` for parsing.
 * Let single vs multiline layout be influenced by the input.
 * Admit as little configuration as possible.
 * Ensure high-quality formatting of comments.
 * Provide first-class support for CPP.
-* Guarantee inference of operator fixity with absolute precision at all
-  times.
+* Guarantee inference of operator fixity with absolute precision.
 * Support automatic line wrapping controlled by a column limit setting
   without introducing any idempotence problems.
 
