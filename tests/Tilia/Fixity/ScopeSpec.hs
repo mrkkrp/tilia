@@ -17,7 +17,7 @@ import GHC.Hs (HsModule)
 import GHC.Hs.Extension (GhcPs)
 import Test.Hspec
 
-import Tilia.Cpp (blankCpp, branchLeaves)
+import Tilia.Cpp.Directives (blankCpp, branchLeaves)
 import Tilia.Fixity
 import Tilia.Fixity.Scope
 import Tilia.Fixity.Source

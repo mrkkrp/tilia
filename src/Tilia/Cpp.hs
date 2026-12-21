@@ -8,7 +8,6 @@ module Tilia.Cpp
   ( -- * Formatting
     formatWithCpp,
     usesCpp,
-    blankCpp,
     withoutRuledOut,
     everyBranch,
     joinedByCpp,
@@ -17,9 +16,6 @@ module Tilia.Cpp
     describeCppError,
 
     -- * Splitting
-    Guard (..),
-    Split (..),
-    branchLeaves,
     correspondingBranches,
     countLeaves,
     answeredLeaves,
