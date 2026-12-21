@@ -23,6 +23,7 @@ import Data.List (minimumBy, partition, sortOn)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
 import Data.Ord (Down (..), comparing)
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -304,9 +305,7 @@ placeComments regions leads elsewhere openings gaps fences comments =
 
     gapsByEnd = Map.fromList [(endPoint a, a) | a <- gaps]
 
-    emptyLineUnder x =
-      commentGapBelow x
-        && any ((> spanEndLine (commentSpan x) + 1) . fst) (commentNextLine x)
+    emptyLineUnder x = commentGapBelow x && isJust (commentNextLine x)
 
     endsItsLine c =
       not (commentFollowed c)

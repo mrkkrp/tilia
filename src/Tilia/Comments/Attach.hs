@@ -446,10 +446,7 @@ writtenAs margin atTheEnd position c = commentDoc c $ case placement of
         (commentGapBelow c && not atTheEnd)
         (declDelimiter DeclSeparate)
     gapLeft =
-      not (commentTrailing c)
-        && not (commentJoined c)
-        && commentGapBelow c
-        && all ((> spanEndLine (commentSpan c) + 1) . fst) (commentNextLine c)
+      not (commentTrailing c) && not (commentJoined c) && commentGapBelow c
 
 -- | A comment on lines of its own, with the empty lines its author left
 -- around it.
