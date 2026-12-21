@@ -99,7 +99,7 @@ go env = \case
   DNewline -> onPage endLine
   DVerbatimBreak lineStart trailing -> onPage (verbatimBreak lineStart trailing)
   d@(DCat _ _)
-    | runsInto d -> run env (concatenated d)
+    | runsInto d -> run env (spine d)
     | otherwise -> along d
   DReferent k d -> referent (envNest env) k (go env d)
   DIndented n ptr d -> indented (envNest env) n ptr (within d)
@@ -252,10 +252,3 @@ glued xs = zipWith (||) (above xs) (drop 1 (reverse (above (reverse xs))))
       DDeclDelimiter style -> style == DeclJoined
       DDeclarationsStart -> False
       _ -> g
-
--- | The things a document concatenates.
-concatenated :: Doc -> [Doc]
-concatenated = \case
-  DCat a b -> concatenated a <> concatenated b
-  DEmpty -> []
-  d -> [d]

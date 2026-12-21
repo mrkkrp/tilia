@@ -63,7 +63,9 @@ import Tilia.Doc.Internal
     Wrapper (..),
     conditionalRange,
     layoutInside,
+    mapChildren,
     printsNothing,
+    spine,
     unwrap,
     wrap,
   )
@@ -109,22 +111,6 @@ foldlChildren' f z = \case
   d -> maybe z (f z . snd) (unwrap d)
 {-# INLINE foldlChildren' #-}
 
--- | Rewrite the documents directly inside this one, both documents of a
--- variant or a preference included.
-mapChildren ::
-  -- | How to rewrite each document inside.
-  (Doc -> Doc) ->
-  -- | The document.
-  Doc ->
-  Doc
-mapChildren f = \case
-  DCat a b -> f a <> f b
-  DVariant a b -> DVariant (f a) (f b)
-  DPrefer a b -> DPrefer (f a) (f b)
-  DCppChoice cs bs e -> DCppChoice cs [(g, f d) | (g, d) <- bs] (f e)
-  d -> maybe d (\(w, x) -> wrap w (f x)) (unwrap d)
-{-# INLINE mapChildren #-}
-
 -- | Fold the regions a document records, giving each its span, what it
 -- holds, and what the fold made of the regions inside it.
 foldRegions ::
@@ -145,13 +131,6 @@ foldRegions f = go
 -- | The smallest span covering the outermost regions a document records.
 regionOf :: Doc -> Maybe Span
 regionOf = foldRegions (\s _ _ -> Just s)
-
--- | A document as the sequence of things it concatenates.
-spine :: Doc -> [Doc]
-spine = \case
-  DEmpty -> []
-  DCat a b -> spine a <> spine b
-  d -> [d]
 
 -- | 'spine', with the variants resolved the way this layout will print them
 -- and the preferences to their first document.

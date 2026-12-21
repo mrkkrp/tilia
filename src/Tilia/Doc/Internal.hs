@@ -21,6 +21,8 @@ module Tilia.Doc.Internal
     unwrap,
     wrap,
     layoutInside,
+    mapChildren,
+    spine,
   )
 where
 
@@ -336,3 +338,26 @@ layoutInside ::
 layoutInside layout = \case
   WGroup l -> l
   _ -> layout
+
+-- | Rewrite the documents directly inside this one, both documents of a
+-- variant or a preference included.
+mapChildren ::
+  -- | How to rewrite each document inside.
+  (Doc -> Doc) ->
+  -- | The document.
+  Doc ->
+  Doc
+mapChildren f = \case
+  DCat a b -> f a <> f b
+  DVariant a b -> DVariant (f a) (f b)
+  DPrefer a b -> DPrefer (f a) (f b)
+  DCppChoice cs bs e -> DCppChoice cs [(g, f d) | (g, d) <- bs] (f e)
+  d -> maybe d (\(w, x) -> wrap w (f x)) (unwrap d)
+{-# INLINE mapChildren #-}
+
+-- | A document as the sequence of things it concatenates.
+spine :: Doc -> [Doc]
+spine = \case
+  DEmpty -> []
+  DCat a b -> spine a <> spine b
+  d -> [d]
