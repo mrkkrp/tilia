@@ -211,21 +211,14 @@ macrosOf plan =
 -- | The packages the plan expects to fetch whose sources are not here, with
 -- where each would be.
 sourcesShortOf ::
-  Cache t -> FilePath -> BuildPlan -> IO [(PlanPackage, FilePath)]
-sourcesShortOf cache projectDir plan = do
+  -- | The project the plan is for.
+  FilePath ->
+  -- | The plan.
+  BuildPlan ->
+  IO [(PlanPackage, FilePath)]
+sourcesShortOf projectDir plan = do
   tarballs <- filter (isFetchable . fst) <$> plannedTarballs projectDir plan
-  absent <- filterM (fmap not . doesFileExist . snd) tarballs
-  if null absent
-    then pure []
-    else do
-      installed <- getInstalledPackages cache
-      pure (filter (not . builtAlready installed . fst) absent)
-
--- | Has the compiler got this package already?
-builtAlready :: [InstalledPackage] -> PlanPackage -> Bool
-builtAlready installed p = any matches installed
-  where
-    matches i = ipName i == ppName p && ipVersion i == ppVersion p
+  filterM (fmap not . doesFileExist . snd) tarballs
 
 -- | Every planned package whose source could be in the package cache, with
 -- where that would be.
