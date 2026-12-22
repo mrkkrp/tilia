@@ -44,7 +44,7 @@ import System.Directory
   ( createDirectoryIfMissing,
     doesFileExist,
   )
-import System.FilePath (takeFileName, (</>))
+import System.FilePath (takeDirectory, takeFileName, (</>))
 import System.IO
   ( Handle,
     IOMode (ReadMode, ReadWriteMode),
@@ -196,8 +196,9 @@ fetchTarball p tarball =
   try get >>= \case
     Left (_ :: HttpException) -> pure ()
     Right bytes ->
-      withFallback () . void $
-        writeByRename tarball (`BL.hPut` bytes) $ \written -> do
+      withFallback () $ do
+        createDirectoryIfMissing True (takeDirectory tarball)
+        void . writeByRename tarball (`BL.hPut` bytes) $ \written -> do
           actual <- sha256OfFile written
           pure (all ((== actual) . T.toLower) (sourceHashOf p))
   where
