@@ -1,29 +1,53 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
 -- | Downloading the index of Hackage and the sources of a plan's packages
--- into the package cache, where @cabal@ finds them as well.
+-- into the package cache, where @cabal@ finds them as well, in a build with
+-- the @downloads@ flag; a build without it downloads nothing.
 module Tilia.Cabal.Fetch
   ( fetchIndex,
     unpackIndex,
     fetchUninstalled,
     fetchUninstalledWith,
     fetchTarball,
+#if defined(TILIA_DOWNLOADS)
     tarballUrl,
+#endif
   )
 where
 
 import Codec.Compression.Zlib.Internal qualified as Zlib
-import Control.Exception (bracket_, throwIO, try)
+import Control.Exception (bracket_, throwIO)
 import Control.Monad (unless, void)
 import Data.ByteString qualified as BS
-import Data.ByteString.Char8 qualified as BS8
 import Data.ByteString.Lazy qualified as BL
-import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.IO.Handle.Lock (LockMode (ExclusiveLock), hLock, hUnlock)
+import System.Directory
+  ( createDirectoryIfMissing,
+    doesFileExist,
+  )
+import System.FilePath (takeDirectory, takeFileName, (</>))
+import System.IO
+  ( Handle,
+    IOMode (ReadMode, ReadWriteMode),
+    hFileSize,
+    withBinaryFile,
+  )
+
+import Tilia.Cabal.Index (indexTable)
+import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
+import Tilia.Cabal.Plan
+import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
+import Tilia.Utils (inParallel, sha256OfFile, withFallback, writeByRename)
+
+#if defined(TILIA_DOWNLOADS)
+import Control.Exception (try)
+import Data.ByteString.Char8 qualified as BS8
+import Data.Text (Text)
 import Network.HTTP.Client qualified as HTTP
 import Network.HTTP.Req
   ( GET (..),
@@ -40,24 +64,8 @@ import Network.HTTP.Req
     runReq,
     (/:),
   )
-import System.Directory
-  ( createDirectoryIfMissing,
-    doesFileExist,
-  )
-import System.FilePath (takeDirectory, takeFileName, (</>))
-import System.IO
-  ( Handle,
-    IOMode (ReadMode, ReadWriteMode),
-    hFileSize,
-    withBinaryFile,
-  )
 import Text.Read (readMaybe)
-
-import Tilia.Cabal.Index (indexTable)
-import Tilia.Cabal.PackageCache (indexArchiveFile, indexTableFile)
-import Tilia.Cabal.Plan
-import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit (..))
-import Tilia.Utils (inParallel, sha256OfFile, withFallback, writeByRename)
+#endif
 
 -- | Download the index of Hackage into a repository's directory of the
 -- package cache where it holds none, as @cabal update@ does, unpacked and
@@ -83,8 +91,8 @@ fetchIndex repo progress =
   where
     whereAbsent act = doesFileExist archive >>= (`unless` act)
     fetch =
-      (try download :: IO (Either HttpException Bool)) >>= \case
-        Right True ->
+      download >>= \case
+        True ->
           void $
             writeByRename
               archive
@@ -96,11 +104,14 @@ fetchIndex repo progress =
                     (`BS.hPut` table)
                     (const (pure True))
               )
-        _ -> pure ()
+        False -> pure ()
     archive = repo </> indexArchiveFile
     compressed = repo </> gzipped
     gzipped = indexArchiveFile <> ".gz"
+#if defined(TILIA_DOWNLOADS)
     download =
+      either (\(_ :: HttpException) -> False) id <$> try downloaded
+    downloaded =
       runReq defaultHttpConfig $
         reqBr
           GET
@@ -123,6 +134,9 @@ fetchIndex repo progress =
         BS.hPut h chunk
         progressUpdate progress (BS.length chunk) (T.pack gzipped)
         copied h body
+#else
+    download = pure False
+#endif
 
 -- | Unpack the gzipped archive of an index into a handle, saying how far it
 -- has got in the archive.
@@ -193,20 +207,27 @@ fetchUninstalledWith fetch projectDir plan progress = do
 -- keeps it, where it hashes to what the plan expects.
 fetchTarball :: PlanPackage -> FilePath -> IO ()
 fetchTarball p tarball =
-  try get >>= \case
-    Left (_ :: HttpException) -> pure ()
-    Right bytes ->
+  downloaded >>= \case
+    Nothing -> pure ()
+    Just bytes ->
       withFallback () $ do
         createDirectoryIfMissing True (takeDirectory tarball)
         void . writeByRename tarball (`BL.hPut` bytes) $ \written -> do
           actual <- sha256OfFile written
           pure (all ((== actual) . T.toLower) (sourceHashOf p))
   where
+#if defined(TILIA_DOWNLOADS)
+    downloaded =
+      either (\(_ :: HttpException) -> Nothing) Just <$> try get
     release = ppName p <> "-" <> ppVersion p
     get =
       runReq defaultHttpConfig . fmap responseBody $
         req GET (tarballUrl release) NoReqBody lbsResponse mempty
+#else
+    downloaded = pure Nothing
+#endif
 
+#if defined(TILIA_DOWNLOADS)
 -- | Where Hackage serves the tarball of a release, such as @foo-1.0@.
 tarballUrl :: Text -> Url 'Https
 tarballUrl release = hackage /: "package" /: release /: (release <> ".tar.gz")
@@ -214,3 +235,4 @@ tarballUrl release = hackage /: "package" /: release /: (release <> ".tar.gz")
 -- | Where Hackage is.
 hackage :: Url 'Https
 hackage = https "hackage.haskell.org"
+#endif

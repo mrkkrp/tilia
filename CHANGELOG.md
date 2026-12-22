@@ -48,10 +48,13 @@
   hspec-discover or hsx2hs do, and which does not parse as written is
   declined with a reason that names the program, rather than reported as
   a parse error. Under `--must-not-decline` it exits with 30. [PR 672].
-* A module whose `#elif` chain covers every case without an `#else`, such
-  as `#if __GLASGOW_HASKELL__ < 908` … `#elif __GLASGOW_HASKELL__ >= 908`,
-  is no longer declined over the configuration that takes none of its
-  branches, which no build takes. [PR 673].
+* A module whose `#elif` chain covers every case without an `#else`, such as
+  `#if __GLASGOW_HASKELL__ < 908` … `#elif __GLASGOW_HASKELL__ >= 908`, is
+  no longer declined over the configuration that takes none of its branches,
+  which no build takes. [PR 673].
+* A `downloads` Cabal flag, on by default, can be turned off to build Tilia
+  without `req` and the network stack under it. A build without it downloads
+  nothing, as if every run had `--no-downloads`. [Issue 681].
 
 [PR 662]: https://github.com/mrkkrp/tilia/pull/662
 [PR 663]: https://github.com/mrkkrp/tilia/pull/663
@@ -63,6 +66,7 @@
 [PR 671]: https://github.com/mrkkrp/tilia/pull/671
 [PR 672]: https://github.com/mrkkrp/tilia/pull/672
 [PR 673]: https://github.com/mrkkrp/tilia/pull/673
+[Issue 681]: https://github.com/mrkkrp/tilia/issues/681
 
 ## Tilia 0.3.1.0
 
