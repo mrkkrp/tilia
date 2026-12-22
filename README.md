@@ -218,16 +218,16 @@ compared with other solutions. The [setup][hackage-scan] I use reguarly is:
 * 80,187 modules in total
 * 629 MB of Haskell source code
 
-Which currently gives the following comparison for Tilia 0.3.1.0 vs Ormolu
+Which currently gives the following comparison for Tilia 0.3.2.0 vs Ormolu
 0.9.0.0 vs Fourmolu 0.21.1.0:
 
 | Metric                                      | Tilia   | Ormolu | Fourmolu |
 |---------------------------------------------|--------:|-------:|---------:|
-| Modules formatted                           | 99.38%  | 96.65% | 95.57%   |
-| Modules declined                            | 0.54%   | —      | —        |
-| Modules that resulted in an error           | 0.06%   | 2.76%  | 2.78%    |
+| Modules formatted                           | 99.43%  | 96.65% | 95.57%   |
+| Modules declined                            | 0.53%   | —      | —        |
+| Modules that resulted in an error           | 0.03%   | 2.76%  | 2.78%    |
 | Modules broken (AST check failed)           | 0.00%   | 0.54%  | 1.31%    |
-| Modules non-idempotent                      | 0.01%   | 0.05%  | 0.35%    |
+| Modules non-idempotent                      | 0.00%   | 0.05%  | 0.35%    |
 | Modules with comment defects                | 0.02%   | 0.37%  | 0.41%    |
 
 *For more information, see this [blog post][second-blog-post].*
