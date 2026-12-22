@@ -1,4 +1,4 @@
-## Unreleased
+## Tilia 0.3.2.0
 
 * A conditional whose branches differ only in an `UNPACK` or `NOUNPACK`
   pragma, or in the safety of a foreign import, is no longer written again
