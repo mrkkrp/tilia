@@ -41,6 +41,15 @@ flag dev
   default: False
   manual: True
 
+flag downloads
+  description:
+    Download the sources and the index that fixities are read from. Without
+    it Tilia downloads nothing, as if every run had --no-downloads, and
+    depends on neither req nor http-client.
+
+  default: True
+  manual: True
+
 common shared
   default-language: GHC2021
   build-depends:
@@ -173,15 +182,19 @@ library
     deepseq >=1.4 && <1.6,
     filepath >=1.4 && <1.6,
     hashable >=1.4 && <1.6,
-    http-client >=0.7 && <0.8,
     process >=1.6 && <1.7,
-    req >=3.13 && <5,
     syb >=0.7 && <0.8,
     tar >=0.6 && <0.8,
     time >=1.9 && <1.16,
     transformers >=0.5 && <0.7,
     unordered-containers >=0.2.19 && <0.3,
     zlib >=0.6 && <0.8,
+
+  if flag(downloads)
+    cpp-options: -DTILIA_DOWNLOADS
+    build-depends:
+      http-client >=0.7 && <0.8,
+      req >=3.13 && <5,
 
 executable tilia
   import: shared
@@ -215,6 +228,9 @@ test-suite tests
   import: shared
   import: ghc-lib-parser
   type: exitcode-stdio-1.0
+
+  if !flag(downloads)
+    buildable: False
   main-is: Main.hs
   build-tool-depends: hspec-discover:hspec-discover >=2 && <3
   hs-source-dirs: tests
@@ -307,6 +323,9 @@ benchmark bench
   import: shared
   import: ghc-lib-parser
   type: exitcode-stdio-1.0
+
+  if !flag(downloads)
+    buildable: False
   main-is: Main.hs
   hs-source-dirs:
     bench
