@@ -139,7 +139,10 @@ dataDecl
         DataTypeCons _ cs -> cs
 
       constructors = case cons of
-        [] -> mempty
+        [] ->
+          emptyBody
+            keywords
+            (spanOf (andd_openc dd_ext), spanOf (andd_closec dd_ext))
         (firstCon : _)
           | ConDeclGADT{} <- unLoc firstCon ->
               indent 1 (ptr keywords) $

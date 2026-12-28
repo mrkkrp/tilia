@@ -1101,10 +1101,13 @@ whereKeywordSpan =
     HsIPBinds EpAnn{anns = AnnList{al_rest}} _ -> locA al_rest
     EmptyLocalBinds _ -> noSrcSpan
 
--- | Is this a @where@ written with nothing under it?
+-- | Is this a @where@ written with nothing under it, not even braces?
 isEmptyLocalBinds :: HsLocalBinds GhcPs -> Bool
 isEmptyLocalBinds = \case
-  HsValBinds _ (ValBinds _ binds sigs) -> null binds && null sigs
+  HsValBinds ann (ValBinds _ binds sigs) ->
+    null binds
+      && null sigs
+      && isNothing (bracketsSpan (al_brackets (anns ann)))
   _ -> False
 
 -- | An arrow-notation command.
