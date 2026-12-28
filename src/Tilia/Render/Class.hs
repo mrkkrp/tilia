@@ -29,6 +29,7 @@ import Prelude hiding (break)
 
 import Tilia.Doc (printsOnOneLine)
 import Tilia.Doc.Combinators
+import Tilia.Render.Block (emptyBody)
 import Tilia.Render.Context
 import Tilia.Render.Data (binderHead, dataDecl, strategyKeyword)
 import Tilia.Render.Name
@@ -81,15 +82,18 @@ classDecl
     where
       grouped
         | printsOnOneLine Flat declaration =
-            layoutFrom ctx (wholeHeadSpan <> spansOf members)
+            layoutFrom
+              ctx
+              (wholeHeadSpan <> uncurry (<>) braces <> spansOf members)
         | otherwise = broken
       declaration =
         keyword
           <> layoutFrom ctx wholeHeadSpan head'
-          <> classBody ctx keyword whereSpan members
+          <> classBody ctx keyword whereSpan braces members
       keyword = refAt (spanOf (acd_class anns)) (txt "class")
       headSpan = spanOf tyCon <> spansOf hsq_explicit
       whereSpan = spanOf (acd_where anns)
+      braces = (spanOf (acd_openc anns), spanOf (acd_closec anns))
       wholeHeadSpan = foldMap spanOf ctxt <> headSpan <> spansOf fdeps
 
       head' =
@@ -175,7 +179,12 @@ clsInstDecl ::
 clsInstDecl ctx ClsInstDecl{cid_ext = (warning, anns, _), ..} =
   keyword
     <> layoutFrom ctx headSpan head'
-    <> classBody ctx keyword whereSpan members
+    <> classBody
+      ctx
+      keyword
+      whereSpan
+      (spanOf (acid_openc anns), spanOf (acid_closec anns))
+      members
   where
     keyword = refAt (spanOf (acid_instance anns)) (txt "instance")
     headSpan = foldMap spanOf warning <> typeSpan
@@ -216,13 +225,17 @@ classBody ::
   Doc ->
   -- | Where its @where@ was written, if it was.
   Maybe Span ->
+  -- | Where its braces were written, if they were.
+  (Maybe Span, Maybe Span) ->
   -- | Its members.
   [LHsDecl GhcPs] ->
   Doc
-classBody ctx keyword whereSpan members =
-  includeUnless (null members && isNothing whereSpan)
-    . indent 1 (ptr keyword)
-    $ break <> knotDecls (ctxKnot ctx) ctx Associated members
+classBody ctx keyword whereSpan braces members
+  | null members && isJust (fst braces) = emptyBody keyword braces
+  | otherwise =
+      includeUnless (null members && isNothing whereSpan)
+        . indent 1 (ptr keyword)
+        $ break <> knotDecls (ctxKnot ctx) ctx Associated members
 
 -- | A standalone @deriving@ declaration.
 standaloneDerivDecl ::
@@ -358,16 +371,19 @@ famDecl ctx style FamilyDecl{fdTyVars = HsQTvs{..}, ..} =
       Just eqs ->
         case eqs of
           Nothing -> space <> txt ".."
+          Just [] ->
+            emptyBody
+              keywords
+              (spanOf (afd_openc fdExt), spanOf (afd_closec fdExt))
           Just given ->
-            includeUnless (null given) $
-              newline
-                <> indent
-                  1
-                  (ptr keywords)
-                  ( sepBy
-                      newline
-                      (fmap (at_ ctx (tyFamInstEqn ctx)) given)
-                  )
+            newline
+              <> indent
+                1
+                (ptr keywords)
+                ( sepBy
+                    newline
+                    (fmap (at_ ctx (tyFamInstEqn ctx)) given)
+                )
 
 -- | What the head of a family says of its result, a kind or a variable
 -- naming it, if anything.

@@ -2,8 +2,15 @@
 
 * Fixities are no longer read from the test suites, benchmarks and
   executables of dependencies. [PR 680].
+* The braces of a class, an instance, a GADT, a closed type family or a
+  `where` with nothing between them now stay, as those of an empty `let {}`
+  do. A line that uses a macro, such as `METH(1)`, or a comment, written
+  alone between them stays there too; the first used to come out as a
+  declaration of its own, and the second above the next declaration.
+  [Issue 545].
 
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
+[Issue 545]: https://github.com/mrkkrp/tilia/issues/545
 
 ## Tilia 0.3.2.0
 

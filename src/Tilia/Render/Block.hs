@@ -9,6 +9,7 @@ module Tilia.Render.Block
   ( Bracing (..),
     items,
     braced,
+    emptyBody,
     itemsSepBy,
     keepBlanks,
     Rank (..),
@@ -17,6 +18,7 @@ module Tilia.Render.Block
 where
 
 import Data.Choice (Choice, isTrue, pattern Without)
+import Data.Maybe (isJust)
 import Prelude hiding (break)
 
 import Tilia.Doc.Combinators
@@ -82,6 +84,19 @@ braced (o, c) blank = \case
   where
     closing = foldMap (emptyAnchor . endOf) c <> closingAt c "}"
     led (here, d) = (here, separatingSemicolon <> d)
+
+-- | The body of a declaration written with nothing in it: the braces it was
+-- written between, as the region they enclose, or nothing where it was
+-- written without.
+emptyBody ::
+  -- | The keyword of the declaration.
+  Doc ->
+  -- | Where the braces were written, if they were.
+  (Maybe Span, Maybe Span) ->
+  Doc
+emptyBody keyword braces@(o, c) =
+  includeWhen (isJust o) . indent 1 (ptr keyword) $
+    break <> located (o <> c) (braced braces (\_ _ -> False) [])
 
 -- | Put back the empty lines the author left between items.
 keepBlanks ::
