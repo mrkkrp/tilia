@@ -6,9 +6,12 @@
   once, so `for-editor` answers a few milliseconds sooner. [PR 676].
 * Braces written around the guards of a multi-way if are kept, so an
   operator or a `::` after them no longer joins the last guard. [PR 690].
+* A chain of `let`s with `in` ending each line no longer comes out
+  unparsable where its first `let` begins a statement. [PR 688].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
+[PR 688]: https://github.com/mrkkrp/tilia/pull/688
 [PR 690]: https://github.com/mrkkrp/tilia/pull/690
 
 ## Tilia 0.3.2.0
