@@ -135,7 +135,7 @@ exprBody ctx site here = \case
         guardedRhs ctx Normal (siteBracing site) (ExprBody ctx) RightArrow
           <$> NE.toList guards
   HsLet tokens binds e ->
-    letIn ctx (ExprBody ctx (bodySite site)) nested tokens binds e
+    letIn ctx site (ExprBody ctx) nested tokens binds e
     where
       nested = case unLoc e of
         HsLet{} -> True
@@ -1003,13 +1003,16 @@ ifThenElse ctx bodyOf AnnsIf{aiIf, aiThen, aiElse} condition thenBody elseBody =
         keywordSpan = spanOf written
 
 -- | A @let@ expression or command, with @in@ ending its line where it is
--- one of a chain written that way, and the next on the line under it.
+-- one of a chain written that way, and the next on the line under it,
+-- unless it begins an item of a layout block, which that line would end.
 letIn ::
   Body b =>
   -- | The context.
   Ctx ->
+  -- | Where it stands.
+  Site ->
   -- | How to print the body.
-  (LocatedA body -> b) ->
+  BodyOf body b ->
   -- | Whether the body is another @let@.
   Bool ->
   -- | Where its @let@ and its @in@ were written.
@@ -1019,7 +1022,7 @@ letIn ::
   -- | The body.
   LocatedA body ->
   Doc
-letIn ctx bodyOf nested (letToken, inToken) binds body =
+letIn ctx site bodyOf nested (letToken, inToken) binds body =
   align $
     locatedLet
       ( txt "let"
@@ -1032,9 +1035,12 @@ letIn ctx bodyOf nested (letToken, inToken) binds body =
       <> separator
       <> written (spanOf inToken) "in"
       <> (if chained then break else space)
-      <> align (printBody (bodyOf body))
+      <> align (printBody (bodyOf (bodySite site) body))
   where
-    chained = nested && not (followsOnLine (spanOf inToken) (spanOf body))
+    chained =
+      nested
+        && not (siteInBlock site)
+        && not (followsOnLine (spanOf inToken) (spanOf body))
     separator = if chained then space else variant space (newline <> txt " ")
     written s = if chained then keywordAt s else txt
     locatedLet
@@ -1178,7 +1184,7 @@ cmdBody ctx site here = \case
   HsCmdIf anns _ c t e ->
     ifThenElse ctx (CmdBody ctx (bodySite site)) anns c t e
   HsCmdLet tokens binds c ->
-    letIn ctx (CmdBody ctx (bodySite site)) nested tokens binds c
+    letIn ctx site (CmdBody ctx) nested tokens binds c
     where
       nested = case unLoc c of
         HsCmdLet{} -> True
