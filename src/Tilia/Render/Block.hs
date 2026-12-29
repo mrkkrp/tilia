@@ -57,10 +57,11 @@ itemsSepBy semisWhenBroken bracing xs = case (bracing, xs) of
     brokenForm =
       sepBy (includeWhen (isTrue semisWhenBroken) semicolon <> newline) xs
 
--- | A block written between braces, which keeps them: its items separated
--- by semicolons on one line, and across lines each after the first led by
--- one under the opening brace.
+-- | A block written between braces, which keeps them: its items lined up
+-- after the opening brace, each after the first led by the separator.
 braced ::
+  -- | The separator, such as 'separatingSemicolon'.
+  Doc ->
   -- | Where the braces were written.
   (Maybe Span, Maybe Span) ->
   -- | Was there an empty line between two items?
@@ -68,7 +69,7 @@ braced ::
   -- | Where each item was, and what it prints as.
   [(Maybe Span, Doc)] ->
   Doc
-braced (o, c) blank = \case
+braced separator (o, c) blank = \case
   [] -> openingAt o "{" <> closing
   x : xs ->
     openingAt o "{"
@@ -81,7 +82,7 @@ braced (o, c) blank = \case
       <> closing
   where
     closing = foldMap (emptyAnchor . endOf) c <> closingAt c "}"
-    led (here, d) = (here, separatingSemicolon <> d)
+    led (here, d) = (here, separator <> d)
 
 -- | Put back the empty lines the author left between items.
 keepBlanks ::

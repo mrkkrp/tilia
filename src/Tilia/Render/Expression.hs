@@ -121,17 +121,19 @@ exprBody ctx site here = \case
   HsCase anns e mg -> caseOf ctx site (ExprBody ctx) anns e mg
   HsIf anns c t e ->
     ifThenElse ctx (ExprBody ctx (bodySite site)) anns c t e
-  HsMultiIf (ifToken, _, _) guards ->
-    brokenWhen (siteFollowed site) $
-      ref keyword
-        <> underKeyword
-          site
-          (ptr keyword)
-          (sepBy break (fmap alternative (NE.toList guards)))
+  HsMultiIf (ifToken, open, close) guards ->
+    brokenWhen (siteFollowed site && isNothing (spanOf open)) $
+      ref keyword <> underKeyword site (ptr keyword) block
     where
       keyword = keywordAt (spanOf ifToken) "if"
-      alternative =
+      block = case pairSpans (open, close) of
+        (Nothing, _) -> sepBy break guarded
+        braces ->
+          located (uncurry (<>) braces) $
+            braced break braces (\_ _ -> False) (fmap (Nothing,) guarded)
+      guarded =
         guardedRhs ctx Normal (siteBracing site) (ExprBody ctx) RightArrow
+          <$> NE.toList guards
   HsLet tokens binds e ->
     letIn ctx (ExprBody ctx (bodySite site)) nested tokens binds e
     where
@@ -1813,7 +1815,7 @@ itemsOrBraces ::
 itemsOrBraces ann bracing blank = case al_brackets (anns ann) of
   brackets@ListBraces{} ->
     located (bracketsSpan brackets)
-      . braced (bracketSpans brackets) blank
+      . braced separatingSemicolon (bracketSpans brackets) blank
   _ -> items bracing . keepBlanks blank
 
 -- | Print an item of a block braced by its rank: the last one keeps
