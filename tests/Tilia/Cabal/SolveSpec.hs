@@ -349,7 +349,7 @@ remembered dir change = do
 -- cache, for the project in the directory given.
 solvedIn :: FilePath -> IO [(Text, Text)]
 solvedIn dir = do
-  Just project <- findProject dir
+  Just (Right project) <- findProject dir
   installed <- getInstalledPackages =<< openCache (Do #useCache)
   repo <- hackageRepository (projectConfigFiles project)
   plan <-

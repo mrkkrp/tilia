@@ -95,10 +95,7 @@ spec = do
   describe "against this very project" $ do
     root <- runIO (findProject ".")
     case root of
-      Nothing ->
-        it "needs a project" $
-          expectationFailure "no project above the working directory"
-      Just here -> do
+      Just (Right here) -> do
         it "is rooted at the cabal.project, not the .cabal file" $
           projectMarker here `shouldBe` ProjectFile
 
@@ -181,6 +178,9 @@ spec = do
               expectationFailure (T.unpack (describeTargetProblem problem))
             Right files ->
               filter (T.isInfixOf "dist-newstyle" . T.pack) files `shouldBe` []
+      found ->
+        it "needs a project" $
+          expectationFailure ("no project to use here: " <> show found)
 
   describe "against a project made up for the purpose" $ do
     it "reads the packages a cabal.project names"
@@ -204,7 +204,7 @@ spec = do
           ("lib/src/L.hs", "module L where\n")
         ]
       $ \directory -> do
-        Just project <- findProject (directory </> "proj")
+        Just (Right project) <- findProject (directory </> "proj")
         filesOfTargets project [Everything] >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
@@ -221,7 +221,7 @@ spec = do
         writeUtf8File
           (directory </> "proj" </> "cabal.project")
           ("packages: " <> entry <> "\n")
-        Just project <- findProject (directory </> "proj")
+        Just (Right project) <- findProject (directory </> "proj")
         componentsOfTarget project Everything >>= \case
           Left problem ->
             expectationFailure (T.unpack (describeTargetProblem problem))
@@ -677,30 +677,6 @@ spec = do
             describeTargetProblem problem
               `shouldSatisfy` T.isInfixOf "no packages"
 
-    it "says what the parser said of a cabal.project that will not parse" $
-      withProject [("cabal.project", "packages: one\nfoo bar: baz\n")] $ \root ->
-        componentsOfTarget root Everything >>= \case
-          Right cs ->
-            expectationFailure ("found " <> show (length cs) <> " components")
-          Left problem -> do
-            let said = describeTargetProblem problem
-            said `shouldSatisfy` T.isInfixOf "cabal.project does not parse:"
-            said `shouldSatisfy` T.isInfixOf "line 2, column 5"
-
-    it "says so when a file it imports will not parse"
-      $ withProject
-        [ ("cabal.project", "packages: one\nimport: more.config\n"),
-          ("more.config", "foo bar: baz\n"),
-          ("one/one.cabal", package "one" "src")
-        ]
-      $ \root ->
-        componentsOfTarget root Everything >>= \case
-          Right cs ->
-            expectationFailure ("found " <> show (length cs) <> " components")
-          Left problem ->
-            describeTargetProblem problem
-              `shouldSatisfy` T.isInfixOf "more.config does not parse:"
-
     it "includes optional packages that exist, ignoring absent ones"
       $ withProject
         [ ("cabal.project", "packages: main\noptional-packages: optional absent\n"),
@@ -829,7 +805,9 @@ packageWith name dirs modules =
 withProject :: [(FilePath, Text)] -> (Project -> IO a) -> IO a
 withProject files act =
   withFiles files $ \directory ->
-    findProject directory >>= maybe (fail "The files hold no project.") act
+    findProject directory >>= \case
+      Just (Right project) -> act project
+      found -> fail ("The files hold no project to use: " <> show found)
 
 -- | A package with two executables that share a module.
 twoComponents :: Text

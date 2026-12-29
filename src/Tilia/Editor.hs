@@ -17,7 +17,11 @@ import Data.Text (Text)
 
 import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Format (Outcome (..), formatFile)
-import Tilia.Format.Error (FormatError (NoProject), describeFormatError)
+import Tilia.Format.Error
+  ( FormatError,
+    describeFormatError,
+    projectOrFormatError,
+  )
 import Tilia.Ignore (isIgnoredInProject)
 import Tilia.Session
   ( Compiled (..),
@@ -51,9 +55,9 @@ editorSession
   checkAst
   checkIdempotence
   debugFixity =
-    findProject file >>= \case
-      Nothing -> pure (Left (NoProject file))
-      Just project ->
+    projectOrFormatError file <$> findProject file >>= \case
+      Left e -> pure (Left e)
+      Right project ->
         newSession
           project
           caching

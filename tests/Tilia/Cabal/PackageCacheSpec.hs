@@ -52,7 +52,9 @@ packageCache = describe "where the package cache is looked for" $ do
       writeUtf8File (dir </> "thing.cabal") $
         "cabal-version: 3.0\nname: thing\nversion: 1.0\n\nlibrary\n"
       withEnvironment [("CABAL_CONFIG", dir </> "absent")] $
-        (hackageRepository . maybe [] projectConfigFiles =<< findProject dir)
+        ( hackageRepository . foldMap (foldMap projectConfigFiles)
+            =<< findProject dir
+        )
           `shouldReturn` (dir </> "packages" </> "hackage.haskell.org")
 
   it "is the one the user's configuration names, where the project's does not" $
@@ -72,7 +74,9 @@ packageCache = describe "where the package cache is looked for" $ do
       writeUtf8File config . T.pack $
         "remote-repo-cache: " <> (dir </> "user") <> "\n"
       withEnvironment [("CABAL_CONFIG", config)] $
-        (hackageRepository . maybe [] projectConfigFiles =<< findProject dir)
+        ( hackageRepository . foldMap (foldMap projectConfigFiles)
+            =<< findProject dir
+        )
           `shouldReturn` (dir </> "project" </> "hackage.haskell.org")
 
   describe "and where it is guessed, where no configuration names it" $ do

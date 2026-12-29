@@ -77,7 +77,10 @@ withPlan plan = do
         Set.fromList (fmap depPackage dependencies)
           `Set.difference` shippedPackages
   repo <-
-    runIO (hackageRepository . maybe [] projectConfigFiles =<< findProject ".")
+    runIO
+      ( hackageRepository . foldMap (foldMap projectConfigFiles)
+          =<< findProject "."
+      )
   missing <-
     runIO
       . filterM (fmap not . doesFileExist . snd)

@@ -4,13 +4,14 @@
 module Tilia.Cabal.Project
   ( Project (..),
     ProjectMarker (..),
+    MalformedProject (..),
     findProject,
     cabalFilesIn,
   )
 where
 
 import Control.Monad (filterM)
-import Data.Bifunctor (first)
+import Data.Bifunctor (bimap, first)
 import Data.ByteString qualified as BS
 import Data.Either (fromRight)
 import Data.List (isSuffixOf, sort)
@@ -19,6 +20,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
+import Data.Traversable (for)
 import Distribution.Fields.Field
   ( Field (..),
     FieldLine (..),
@@ -44,8 +46,8 @@ data Project = Project
     -- | What identified it.
     projectMarker :: ProjectMarker,
     -- | The configuration files @cabal@ reads in its directory and the
-    -- files they import, each with its fields or why they do not parse.
-    projectConfigFiles :: [(FilePath, Either Text [Field Position])]
+    -- files they import, each with its fields.
+    projectConfigFiles :: [(FilePath, [Field Position])]
   }
   deriving (Eq, Show)
 
@@ -57,18 +59,26 @@ data ProjectMarker
     PackageFile FilePath
   deriving (Eq, Show)
 
+-- | A project one of whose configuration files does not parse: its
+-- directory, the file, and why.
+data MalformedProject = MalformedProject FilePath FilePath Text
+  deriving (Eq, Show)
+
 -- | Walk upwards from a file or directory looking for a project, and read
 -- its configuration.
-findProject :: FilePath -> IO (Maybe Project)
+findProject :: FilePath -> IO (Maybe (Either MalformedProject Project))
 findProject start = do
   found <- withFallback Nothing $ do
     from <- startingDirectory =<< canonicalizePath start
     marked <- traverse markersIn (from : ancestorsOf from)
     pure (listToMaybe (concatMap fst marked <> concatMap snd marked))
-  traverse
-    (\(path, marker) -> Project path marker <$> readConfigFiles path)
-    found
+  for found $ \(path, marker) -> do
+    configs <- readConfigFiles path
+    pure $ case traverse parsed configs of
+      Left (file, why) -> Left (MalformedProject path file why)
+      Right fields -> Right (Project path marker fields)
   where
+    parsed (file, fields) = bimap (file,) (file,) fields
     ancestorsOf directory =
       let parent = takeDirectory directory
        in if parent == directory then [] else parent : ancestorsOf parent

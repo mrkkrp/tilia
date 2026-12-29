@@ -419,7 +419,8 @@ routedResolver routes plan = do
   packageReader <-
     newPackageReader (plannedCompiler plan) (plannedFlags plan) []
   installed <- getInstalledPackages =<< openCache (Do #useCache)
-  repo <- hackageRepository . maybe [] projectConfigFiles =<< findProject "."
+  repo <-
+    hackageRepository . foldMap (foldMap projectConfigFiles) =<< findProject "."
   newResolverVia (Do #useCache) routes packageReader installed repo plan
 
 -- | The line @ghc --show-iface@ begins its account of a module's interface

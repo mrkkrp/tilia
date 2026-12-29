@@ -335,26 +335,22 @@ filesOfComponents project components = do
         (withFallback False . doesFileExist)
         [directory </> entry | entry <- entries, admits wanted entry]
 
--- | The @.cabal@ files the project is made of, or why there are none: which
--- of its configuration files does not parse, or that they name none.
+-- | The @.cabal@ files the project is made of, or that its configuration
+-- files name none.
 --
 -- Its configuration files name them, possibly through globs, and where the
 -- walk upwards found a @.cabal@ file rather than a @cabal.project@, that
 -- file is one of them too.
 packageFilesOf :: Project -> IO (Either ProjectProblem [FilePath])
-packageFilesOf project =
-  case traverse (uncurry (first . ProjectMalformed)) configs of
-    Left problem -> pure (Left problem)
-    Right parsed -> do
-      found <-
-        traverse
-          (packageToCabalFile (projectPath project))
-          (concatMap packagesInProjectConfig parsed)
-      pure $ case Set.toList (Set.fromList (marked <> concat found)) of
-        [] -> Left (NoPackages (projectPath project </> markerFile))
-        files -> Right files
+packageFilesOf project = do
+  found <-
+    traverse
+      (packageToCabalFile (projectPath project))
+      (concatMap (packagesInProjectConfig . snd) (projectConfigFiles project))
+  pure $ case Set.toList (Set.fromList (marked <> concat found)) of
+    [] -> Left (NoPackages (projectPath project </> markerFile))
+    files -> Right files
   where
-    configs = projectConfigFiles project
     (marked, markerFile) = case projectMarker project of
       PackageFile named -> ([projectPath project </> named], named)
       ProjectFile -> ([], "cabal.project")

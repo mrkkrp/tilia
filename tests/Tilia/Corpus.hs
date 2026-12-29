@@ -915,7 +915,8 @@ ownModulesReaderFor corpus
       pure $ \f ->
         findProject f >>= \case
           Nothing -> pure Map.empty
-          Just root ->
+          Just (Left malformed) -> fail (show malformed)
+          Just (Right root) ->
             Map.lookup (projectPath root) <$> readIORef known >>= \case
               Just modules -> pure modules
               Nothing -> do
