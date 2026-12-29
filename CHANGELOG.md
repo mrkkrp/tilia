@@ -11,9 +11,13 @@
 * An or-pattern broken across lines between braces keeps its semicolons,
   so it no longer comes out as a constructor applied to its items.
   [PR 689].
+* A type family equation written with an empty `forall.` is indented
+  under it when it breaks, so a closed family with such an equation no
+  longer comes out unparsable. [PR 687].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
+[PR 687]: https://github.com/mrkkrp/tilia/pull/687
 [PR 688]: https://github.com/mrkkrp/tilia/pull/688
 [PR 689]: https://github.com/mrkkrp/tilia/pull/689
 [PR 690]: https://github.com/mrkkrp/tilia/pull/690
