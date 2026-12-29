@@ -406,14 +406,12 @@ tyFamInstEqn ::
   -- | The equation.
   TyFamInstEqn GhcPs ->
   Doc
-tyFamInstEqn ctx eqn@FamEqn{..} =
-  if hasBinders then binders >+> lhs >+> rhs else binders <> (lhs >+> rhs)
+tyFamInstEqn ctx eqn@FamEqn{..} = case feqn_bndrs of
+  HsOuterImplicit _ -> lhs >+> rhs
+  HsOuterExplicit{} -> binders >+> lhs >+> rhs
   where
     binders = outerBndrs ctx break headSpan feqn_bndrs
     headSpan = eqnHeadSpan eqn
-    hasBinders = case feqn_bndrs of
-      HsOuterExplicit _ (_ : _) -> True
-      _ -> False
 
     lhs =
       typeHead
