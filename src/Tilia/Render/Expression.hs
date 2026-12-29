@@ -928,7 +928,7 @@ caseOf ctx site mkBody EpAnnHsCase{..} scrutinee mg =
     <> underKeyword
       site
       (ptr keyword)
-      (matchGroup ctx (siteBracing site) mkBody CaseStyle mg)
+      (matchGroup ctx (siteBracing site) mkBody (CaseStyle (semisOf mg)) mg)
   where
     caseHead =
       keyword
@@ -966,7 +966,13 @@ lambda ctx site ann variant' mkBody mg = case keyword of
           <> underKeyword
             site
             (ptr written)
-            (matchGroup ctx (siteBracing site) mkBody LambdaCaseStyle mg)
+            ( matchGroup
+                ctx
+                (siteBracing site)
+                mkBody
+                (LambdaCaseStyle (semisOf mg))
+                mg
+            )
   where
     keyword = case variant' of
       LamSingle -> Nothing
@@ -1249,12 +1255,24 @@ data MatchStyle
     FunctionStyle (LocatedN RdrName)
   | -- | @(x, y) = …@
     PatternBindStyle
-  | -- | An alternative of a @case@
-    CaseStyle
+  | -- | An alternative of a @case@, and whether semicolons go between the
+    -- items of an or-pattern heading it where they break
+    CaseStyle (Choice "semisWhenBroken")
   | -- | The body of a @\\@
     LambdaStyle
-  | -- | An alternative of a @\\case@ or @\\cases@
-    LambdaCaseStyle
+  | -- | An alternative of a @\\case@ or @\\cases@, and whether semicolons
+    -- go between the items of an or-pattern heading it where they break
+    LambdaCaseStyle (Choice "semisWhenBroken")
+
+-- | Whether semicolons go between the items of an or-pattern heading one of
+-- these alternatives where they break, as they must between braces.
+semisOf ::
+  Anno [LMatch GhcPs (LocatedA body)] ~ SrcSpanAnnLW =>
+  MatchGroup GhcPs (LocatedA body) ->
+  Choice "semisWhenBroken"
+semisOf MG{mg_alts} = case al_brackets (anns (getLoc mg_alts)) of
+  ListBraces{} -> Is #semisWhenBroken
+  _ -> Isn't #semisWhenBroken
 
 -- | What separates a guard from what it guards.
 data GuardStyle
@@ -1424,11 +1442,11 @@ match ctx bracing mkBody style isInfix multAnn strict parensAt pats GRHSs{..} =
                 pats
             )
         PatternBindStyle -> sepBy break rendered
-        CaseStyle -> sepBy break rendered
+        CaseStyle semisWhenBroken -> alternativePat ctx semisWhenBroken headPat
         LambdaStyle ->
           txt "\\" <> patterns
-        LambdaCaseStyle
-          | null tailPats -> hsPat ctx headPat
+        LambdaCaseStyle semisWhenBroken
+          | null tailPats -> alternativePat ctx semisWhenBroken headPat
           | otherwise ->
               hsPat ctx headPat
                 >+> break
@@ -1515,8 +1533,8 @@ separatorSpanOf (L _ (GRHS EpAnn{anns = GrhsAnn{ga_sep}} _ _)) =
 -- | Is this an alternative of a @case@ or a @\\case@?
 isCaseStyle :: MatchStyle -> Bool
 isCaseStyle = \case
-  CaseStyle -> True
-  LambdaCaseStyle -> True
+  CaseStyle{} -> True
+  LambdaCaseStyle{} -> True
   _ -> False
 
 -- | Where an alternative was written, guards and all.
