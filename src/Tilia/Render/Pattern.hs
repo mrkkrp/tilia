@@ -10,13 +10,14 @@
 module Tilia.Render.Pattern
   ( hsPat,
     hsPatClosing,
+    alternativePat,
     patArguments,
     fieldOcc,
     unboxedSum,
   )
 where
 
-import Data.Choice (Choice, fromBool, isTrue, pattern Is, pattern Isn't)
+import Data.Choice (Choice, pattern Is, pattern Isn't)
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (fromMaybe, isJust)
 import GHC.Hs
@@ -40,28 +41,40 @@ hsPat ctx = hsPatClosing ctx 1
 
 -- | A pattern whose outermost bracket closes where it is told to.
 hsPatClosing :: Ctx -> Int -> LPat GhcPs -> Doc
-hsPatClosing ctx = hsPatIn ctx (Isn't #inParens)
+hsPatClosing ctx = hsPatIn ctx (Isn't #semisWhenBroken)
+
+-- | The pattern of a @case@ or @\\case@ alternative, where an or-pattern
+-- stands without parentheses.
+alternativePat ::
+  -- | The context.
+  Ctx ->
+  -- | Semicolons between the items of an or-pattern broken across lines?
+  Choice "semisWhenBroken" ->
+  -- | The pattern.
+  LPat GhcPs ->
+  Doc
+alternativePat ctx semisWhenBroken = hsPatIn ctx semisWhenBroken 1
 
 -- | A pattern that knows where it stands.
 hsPatIn ::
   -- | The context.
   Ctx ->
-  -- | Is this inside parentheses?
-  Choice "inParens" ->
+  -- | Semicolons between the items of an or-pattern broken across lines?
+  Choice "semisWhenBroken" ->
   -- | How many steps in from its opening bracket its outermost one closes.
   Int ->
   -- | The pattern.
   LPat GhcPs ->
   Doc
-hsPatIn ctx inParens closing l =
-  at ctx l (patBody ctx inParens closing (spanOf l))
+hsPatIn ctx semisWhenBroken closing l =
+  at ctx l (patBody ctx semisWhenBroken closing (spanOf l))
 
 -- | Every shape a pattern can take.
 patBody ::
   -- | The context.
   Ctx ->
-  -- | Is this inside parentheses?
-  Choice "inParens" ->
+  -- | Semicolons between the items of an or-pattern broken across lines?
+  Choice "semisWhenBroken" ->
   -- | How many steps in from its opening bracket its outermost one closes.
   Int ->
   -- | Where the pattern was written.
@@ -69,7 +82,7 @@ patBody ::
   -- | The pattern.
   Pat GhcPs ->
   Doc
-patBody ctx inParens closing here = \case
+patBody ctx semisWhenBroken closing here = \case
   WildPat _ -> txt "_"
   VarPat _ n -> name ctx n
   LazyPat tok p -> keywordAt (spanOf tok) "~" <> recur p
@@ -77,7 +90,7 @@ patBody ctx inParens closing here = \case
   ParPat parens' p ->
     inside
       (bracketWith closing (pairSpans parens') "(" ")")
-      (hsPatIn ctx (Is #inParens) 1 p)
+      (hsPatIn ctx (Is #semisWhenBroken) 1 p)
   BangPat tok p -> keywordAt (spanOf tok) "!" <> recur p
   ListPat ann ps ->
     inside
@@ -98,12 +111,11 @@ patBody ctx inParens closing here = \case
           (pairSpans brackets)
       )
       (separated ps)
-  OrPat _ ps ->
-    itemsSepBy (fromBool (isTrue inParens)) NoBrace (fmap recur (NE.toList ps))
+  OrPat _ ps -> itemsSepBy semisWhenBroken NoBrace (fmap recur (NE.toList ps))
   SumPat ann p tag arity ->
     unboxedSum closing (pairSpans (sumPatParens ann)) tag arity (ref (recur p))
   ConPat braces con details ->
-    conPattern ctx inParens closing here (pairSpans braces) con details
+    conPattern ctx closing here (pairSpans braces) con details
   ViewPat _ e p ->
     align $
       knotExpr (ctxKnot ctx) ctx e
@@ -128,7 +140,7 @@ patBody ctx inParens closing here = \case
   InvisPat (tok, _) (HsTP _ ty) ->
     keywordAt (spanOf tok) "@" <> hsType ctx ty
   where
-    recur = hsPatIn ctx inParens 1
+    recur = hsPatIn ctx semisWhenBroken 1
     inside brackets = brackets . insideBrackets here . ref
     separated = commaSepAligned ctx . fmap recur
 
@@ -136,8 +148,6 @@ patBody ctx inParens closing here = \case
 conPattern ::
   -- | The context.
   Ctx ->
-  -- | Is this inside parentheses?
-  Choice "inParens" ->
   -- | How many steps in from its opening bracket the closing one of a
   -- constructor written as @()@ or @[]@ goes.
   Int ->
@@ -150,16 +160,16 @@ conPattern ::
   -- | What it was applied to.
   HsConPatDetails GhcPs ->
   Doc
-conPattern ctx inParens closing here braces con details = case details of
+conPattern ctx closing here braces con details = case details of
   PrefixCon [] -> align (nameClosing ctx closing con)
   PrefixCon _ ->
     align (name ctx con >+> break <> ref (align arguments))
   RecCon _ -> name ctx con >+> break' <> ref arguments
   InfixCon l r ->
     layoutFrom ctx (spanOf l <> spanOf r) $
-      hsPatIn ctx inParens 1 l >+> ref arguments
+      hsPat ctx l >+> ref arguments
   where
-    arguments = conArguments ctx inParens here braces con details
+    arguments = conArguments ctx here braces con details
 
 -- | What a constructor of a pattern is applied to, as a part that what
 -- follows the pattern is placed relative to, before it is lined up: its
@@ -168,8 +178,6 @@ conPattern ctx inParens closing here braces con details = case details of
 conArguments ::
   -- | The context.
   Ctx ->
-  -- | Is this inside parentheses?
-  Choice "inParens" ->
   -- | Where the pattern was written.
   Maybe Span ->
   -- | Where the braces around its fields were written, if it has them.
@@ -179,7 +187,7 @@ conArguments ::
   -- | What it was applied to.
   HsConPatDetails GhcPs ->
   Doc
-conArguments ctx inParens here braces con = \case
+conArguments ctx here braces con = \case
   PrefixCon args -> sepBy break (fmap (align . recur) args)
   RecCon (HsRecFields _ fields dotdot) ->
     bracketWith
@@ -204,7 +212,7 @@ conArguments ctx inParens here braces con = \case
       (name ctx con)
       (recur r)
   where
-    recur = hsPatIn ctx inParens 1
+    recur = hsPat ctx
     field = either wildcard (at_ ctx (patFieldBind ctx))
     wildcard l = at ctx l (const (txt ".."))
     visibleFields dotdot fields = case dotdot of
@@ -226,14 +234,7 @@ patArguments ctx p = fromMaybe (hsPat ctx p) (arguments p)
       ConPat _ _ (PrefixCon []) -> Nothing
       ConPat braces con details ->
         Just
-          ( conArguments
-              ctx
-              (Isn't #inParens)
-              (spanOf q)
-              (pairSpans braces)
-              con
-              details
-          )
+          (conArguments ctx (spanOf q) (pairSpans braces) con details)
       AsPat _ _ q' -> arguments q'
       BangPat _ q' -> arguments q'
       LazyPat _ q' -> arguments q'
