@@ -153,7 +153,9 @@ newTestResolver plan = do
   packageReader <-
     newPackageReader (plannedCompiler plan) (plannedFlags plan) []
   installed <- getInstalledPackages =<< openCache (Do #useCache)
-  repo <- hackageRepository . maybe [] projectConfigFiles =<< findProject "."
+  repo <-
+    hackageRepository . foldMap (foldMap projectConfigFiles)
+      =<< findProject "."
   newResolverVia
     (Do #useCache)
     [FromInterface, FromSource]

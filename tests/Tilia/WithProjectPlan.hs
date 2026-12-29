@@ -36,9 +36,9 @@ import Tilia.Cabal.Plan
     plannedTarballs,
   )
 import Tilia.Cabal.Project
-  ( Project (..),
+  ( MalformedProject (..),
+    Project (..),
     findProject,
-    projectConfigFiles,
   )
 import Tilia.Cabal.Solve (solvePlan)
 import Tilia.Cabal.Target (describeProjectProblem, packageFilesOf)
@@ -72,7 +72,9 @@ prepare =
   findProject "." >>= \case
     Nothing ->
       pure (Left "no cabal.project or .cabal file above this directory")
-    Just root ->
+    Just (Left (MalformedProject _ file why)) ->
+      pure (Left (T.pack file <> " does not parse: " <> why))
+    Just (Right root) ->
       packageFilesOf root >>= \case
         Left problem -> pure (Left (describeProjectProblem problem))
         Right packages -> do

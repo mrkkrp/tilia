@@ -14,7 +14,7 @@ where
 
 import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
-import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
+import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
 import Data.Bifunctor (first)
 import Data.Choice (Choice, isTrue)
 import Data.IORef (IORef, newIORef, readIORef)
@@ -50,7 +50,7 @@ import Tilia.Fixity.Resolver
     newResolverFrom,
     newResolverVia,
   )
-import Tilia.Format.Error (FormatError (..))
+import Tilia.Format.Error (FormatError (..), projectOrFormatError)
 import Tilia.Pragma (defaultsOf)
 import Tilia.Settings (Settings (..), readSettings, settingsFile)
 import Tilia.Terminal.Progress (ProgressCallbacks)
@@ -192,8 +192,7 @@ compiledSession ::
   Choice "checkIdempotence" ->
   IO (Either FormatError Session)
 compiledSession file Compiled{..} checkAst checkIdempotence = runExceptT $ do
-  project <-
-    maybe (throwE (NoProject file)) pure =<< liftIO (findProject file)
+  project <- ExceptT (projectOrFormatError file <$> findProject file)
   (settings, _, ownModules) <- fromProject project
   resolver <- liftIO (newResolverFrom compiledInterface)
   pure

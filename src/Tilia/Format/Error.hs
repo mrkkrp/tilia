@@ -4,6 +4,7 @@
 -- | Why a file could not be formatted, and what that means for a run.
 module Tilia.Format.Error
   ( FormatError (..),
+    projectOrFormatError,
     describeFormatError,
     formatErrorExitCode,
     declines,
@@ -15,7 +16,8 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import Tilia.Cabal.Package (PackageProblem (..), describePackageProblem)
-import Tilia.Cabal.Target (ProjectProblem, describeProjectProblem)
+import Tilia.Cabal.Project (MalformedProject (..), Project)
+import Tilia.Cabal.Target (ProjectProblem (..), describeProjectProblem)
 import Tilia.Cpp (CppError (..), describeCppError)
 import Tilia.Fixity (OpName)
 import Tilia.Fixity.Scope (Unknown, describeUnknown)
@@ -67,6 +69,21 @@ data FormatError
   | -- | The file does not parse as written, and GHC reads it as translated
     -- by a program.
     Translated FilePath Text
+
+-- | Turn what 'Tilia.Cabal.Project.findProject' found around a path into
+-- the project, or into the error that there is none or that its
+-- configuration does not parse makes.
+projectOrFormatError ::
+  -- | The path.
+  FilePath ->
+  -- | What was found around it.
+  Maybe (Either MalformedProject Project) ->
+  Either FormatError Project
+projectOrFormatError path = \case
+  Nothing -> Left (NoProject path)
+  Just (Left (MalformedProject root file why)) ->
+    Left (NoOwnModules root (ProjectMalformed file why))
+  Just (Right project) -> Right project
 
 -- | Say what went wrong.
 describeFormatError :: Coloration -> FormatError -> Text

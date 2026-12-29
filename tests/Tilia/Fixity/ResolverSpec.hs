@@ -548,7 +548,7 @@ sourcesOf dir = do
 -- | The plan solved for a project in the directory given.
 solvedFor :: FilePath -> IO BuildPlan
 solvedFor dir = do
-  Just project <- findProject dir
+  Just (Right project) <- findProject dir
   installed <- getInstalledPackages =<< openCache (Don't #useCache)
   repo <- hackageRepository (projectConfigFiles project)
   solvePlan

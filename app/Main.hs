@@ -52,9 +52,10 @@ import Tilia.Format
     writeBack,
   )
 import Tilia.Format.Error
-  ( FormatError (NoOwnModules, NoProject, Unreadable),
+  ( FormatError (NoOwnModules, Unreadable),
     describeFormatError,
     formatErrorExitCode,
+    projectOrFormatError,
   )
 import Tilia.Ignore (isIgnoredInProject)
 import Tilia.Parser (ghcLibParserVersion)
@@ -141,9 +142,9 @@ formatStdin palette opts@Opts{..} file = do
     Left why -> pure ("", [(file, Failed (Unreadable file why))])
     Right before -> do
       outcomes <-
-        findProject file >>= \case
-          Nothing -> pure [(file, Failed (NoProject file))]
-          Just project -> do
+        projectOrFormatError file <$> findProject file >>= \case
+          Left e -> pure [(file, Failed e)]
+          Right project -> do
             excluded <- isIgnoredInProject (projectPath project) file
             if excluded
               then pure [(file, Unchanged)]
@@ -241,10 +242,10 @@ putUtf8 = BS.putStr . T.encodeUtf8
 -- | The project the current directory is in, which is where the run's
 -- settings are read from as well.
 currentProject :: Palette -> IO Project
-currentProject palette =
-  findProject "." >>= \case
-    Nothing -> dieFormatting palette . NoProject =<< getCurrentDirectory
-    Just project -> pure project
+currentProject palette = do
+  directory <- getCurrentDirectory
+  either (dieFormatting palette) pure . projectOrFormatError directory
+    =<< findProject directory
 
 -- | What @sysexits.h@ has called a usage error since 4.3BSD, and well clear
 -- of the codes 'formatErrorExitCode' returns.

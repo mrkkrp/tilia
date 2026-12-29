@@ -42,6 +42,11 @@ spec = do
         failedWith <$> compiled (Don't #checkAst) (project </> opsFile)
           `shouldReturn` Just 4
 
+    it "fails where the project's cabal.project does not parse" $
+      withOpsProject [("cabal.project", "packages: {\n")] $ \project ->
+        failedWith <$> compiled (Don't #checkAst) (project </> opsFile)
+          `shouldReturn` Just 4
+
     it "fails where the project's tilia.toml cannot be used" $
       withOpsProject [("tilia.toml", "column-limit = 0\n")] $ \project ->
         failedWith <$> compiled (Don't #checkAst) (project </> opsFile)
@@ -130,7 +135,7 @@ planned ::
   FilePath ->
   IO Session
 planned debugFixity project = do
-  Just root <- findProject project
+  Just (Right root) <- findProject project
   Right session <-
     newSession
       root

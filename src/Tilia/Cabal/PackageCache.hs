@@ -15,7 +15,7 @@ where
 
 import Control.Monad (filterM)
 import Data.ByteString qualified as BS
-import Data.Either (fromRight, rights)
+import Data.Either (fromRight)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty ((:|)))
 import Data.List.NonEmpty qualified as NE
@@ -41,10 +41,9 @@ import Tilia.Utils (withFallback)
 -- it for a project with the configuration files given: in the package cache
 -- the project's configuration or the user's names, or else where it keeps
 -- it by default.
-hackageRepository ::
-  [(FilePath, Either Text [Field Position])] -> IO FilePath
+hackageRepository :: [(FilePath, [Field Position])] -> IO FilePath
 hackageRepository configs = do
-  let project = concat (rights (fmap snd configs))
+  let project = concatMap snd configs
   user <- userConfiguration
   maybe guessedHackageRepository (pure . (</> hackageDir)) . listToMaybe $
     [ T.unpack (T.strip (T.decodeUtf8Lenient value))
