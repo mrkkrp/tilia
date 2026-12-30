@@ -35,9 +35,11 @@ import Tilia.Fixity
     OpName (..),
   )
 import Tilia.Fixity.Resolver (Resolver (..))
+import Tilia.Ignore (nothingIgnored)
 import Tilia.Pragma (Defaults, defaultsOf, editionExtensions)
 import Tilia.Session (AstCheck (..), Session (..))
 import Tilia.Settings (Settings)
+import Tilia.Syntagma (Syntagma (..))
 import Tilia.TestUtils (inBothNamespaces)
 
 ----------------------------------------------------------------------------
@@ -58,9 +60,14 @@ exampleSession ::
   Session
 exampleSession checking settings package ownModules =
   Session
-    { sessionProject = Project "." ProjectFile [],
-      sessionOwnModules = ownModules,
-      sessionSettings = settings,
+    { sessionSyntagma =
+        Syntagma
+          { syntagmaProject = Project "." ProjectFile [] [],
+            syntagmaComponents = [],
+            syntagmaOwnModules = ownModules,
+            syntagmaSettings = settings,
+            syntagmaIgnored = nothingIgnored
+          },
       sessionResolver =
         Resolver $ \_ (_, name) ->
           pure mempty{exportsFixities = exportsOf name},

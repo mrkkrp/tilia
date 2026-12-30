@@ -16,12 +16,12 @@ import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
-import Tilia.Cabal.Project (findProject)
 import Tilia.Format (formatSource)
 import Tilia.Format.Error (FormatError, formatErrorExitCode)
 import Tilia.Pragma (Defaults (..))
 import Tilia.Session
 import Tilia.Settings (Settings (..))
+import Tilia.Syntagma (Syntagma (..), readSyntagma)
 import Tilia.Terminal.Progress (noProgressReporting)
 import Tilia.TestUtils (withOpsProject)
 import Tilia.Utils (writeUtf8File)
@@ -55,12 +55,13 @@ spec = do
     it "reads the project's tilia.toml" $
       withOpsProject [("tilia.toml", "column-limit = 20\n")] $ \project -> do
         Right session <- compiled (Don't #checkAst) (project </> opsFile)
-        settingsColumnLimit (sessionSettings session) `shouldBe` 20
+        settingsColumnLimit (syntagmaSettings (sessionSyntagma session))
+          `shouldBe` 20
 
     it "knows which of the project's packages declares each of its modules" $
       withOpsProject [] $ \project -> do
         Right session <- compiled (Don't #checkAst) (project </> opsFile)
-        sessionOwnModules session
+        syntagmaOwnModules (sessionSyntagma session)
           `shouldBe` Map.singleton "Ops" (Set.singleton "fake")
 
     it "puts the extensions it is given in force in every file" $
@@ -135,10 +136,10 @@ planned ::
   FilePath ->
   IO Session
 planned debugFixity project = do
-  Just (Right root) <- findProject project
+  Right syntagma <- readSyntagma project
   Right session <-
     newSession
-      root
+      syntagma
       (Don't #useCache)
       (Don't #download)
       (Don't #checkAst)

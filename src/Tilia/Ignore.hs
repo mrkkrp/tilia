@@ -1,20 +1,22 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | @.tiliaignore@ files.
+-- | What a project ignores, as its @.tiliaignore@ files say.
 module Tilia.Ignore
-  ( IgnoreFile,
-    parseIgnoreFile,
-    isIgnored,
-    isIgnoredInProject,
+  ( Ignored,
+    newIgnored,
+    nothingIgnored,
+    ignores,
     withoutIgnored,
   )
 where
 
+import Control.Monad (filterM)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (inits, tails)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes, mapMaybe)
-import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import System.Directory (canonicalizePath)
@@ -44,14 +46,14 @@ parseIgnoreFile =
     withoutReturn = T.dropWhileEnd (== '\r')
 
 -- | Whether a file is ignored.
-isIgnored ::
+isIgnoredByFilesAbove ::
   -- | The ignore files found in the directories above it, each by its
   -- directory's segments relative to the project root.
   Map [FilePath] IgnoreFile ->
   -- | The file, as segments relative to the project root.
   [FilePath] ->
   Bool
-isIgnored files path =
+isIgnoredByFilesAbove files path =
   any (\n -> excluded (take n path) True) [1 .. length path - 1]
     || excluded path False
   where
@@ -66,52 +68,55 @@ isIgnored files path =
               ]
         )
 
--- | Whether the @.tiliaignore@ files of a project ignore a file, which need
--- not exist.
-isIgnoredInProject ::
+-- | What a project ignores, its @.tiliaignore@ files each read the first
+-- time a file under it is asked about, and kept for the rest of the run.
+newtype Ignored = Ignored (FilePath -> IO Bool)
+
+-- | What the @.tiliaignore@ files of a project ignore.
+newIgnored ::
   -- | The project root, canonical.
   FilePath ->
+  IO Ignored
+newIgnored root = do
+  known <- newIORef Map.empty
+  let ignoreFileIn directory =
+        Map.lookup directory <$> readIORef known >>= \case
+          Just found -> pure found
+          Nothing -> do
+            found <-
+              fmap parseIgnoreFile
+                <$> readUtf8File
+                  (joinPath (root : directory) </> ".tiliaignore")
+            atomicModifyIORef' known ((,()) . Map.insert directory found)
+            pure found
+  pure . Ignored $ \file -> case pathSegmentsUnder root file of
+    Nothing -> pure False
+    Just path -> do
+      found <-
+        traverse
+          (\directory -> fmap (directory,) <$> ignoreFileIn directory)
+          [take n path | n <- [0 .. length path - 1]]
+      pure (isIgnoredByFilesAbove (Map.fromList (catMaybes found)) path)
+
+-- | What ignores nothing.
+nothingIgnored :: Ignored
+nothingIgnored = Ignored (const (pure False))
+
+-- | Whether a project ignores a file, which need not exist.
+ignores ::
+  -- | What the project ignores.
+  Ignored ->
   -- | The file.
   FilePath ->
   IO Bool
-isIgnoredInProject root path = withFallback False $ do
-  file <- canonicalizePath path
-  null <$> withoutIgnored root [file]
+ignores (Ignored ignored) path =
+  withFallback False (ignored =<< canonicalizePath path)
 
--- | The files the @.tiliaignore@ files of a project do not ignore, in the
--- order given.
+-- | The files a project does not ignore, in the order given.
 withoutIgnored ::
-  -- | The project root, canonical.
-  FilePath ->
+  -- | What the project ignores.
+  Ignored ->
   -- | The files, canonical.
   [FilePath] ->
   IO [FilePath]
-withoutIgnored root files = do
-  ignoreFiles <- ignoreFilesAbove root (Map.elems below)
-  pure
-    [ file
-    | file <- files,
-      maybe True (not . isIgnored ignoreFiles) (Map.lookup file below)
-    ]
-  where
-    below =
-      Map.fromList
-        [(file, b) | file <- files, Just b <- [pathSegmentsUnder root file]]
-
--- | The @.tiliaignore@ files in the project root and in every directory
--- between it and the given files, each by its directory's segments relative
--- to the root.
-ignoreFilesAbove ::
-  -- | The project root.
-  FilePath ->
-  -- | The files, as segments relative to the project root.
-  [[FilePath]] ->
-  IO (Map [FilePath] IgnoreFile)
-ignoreFilesAbove root paths =
-  Map.fromList . catMaybes <$> traverse read' (Set.toList directories)
-  where
-    directories =
-      Set.fromList [take n path | path <- paths, n <- [0 .. length path - 1]]
-    read' directory =
-      fmap ((directory,) . parseIgnoreFile)
-        <$> readUtf8File (joinPath (root : directory) </> ".tiliaignore")
+withoutIgnored (Ignored ignored) = filterM (fmap not . ignored)

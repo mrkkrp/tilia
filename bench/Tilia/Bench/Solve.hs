@@ -69,8 +69,12 @@ solveBenchmarks dir = do
           (Don't #download)
           found
           repo
-          (Project (dir </> "project") (PackageFile "project.cabal") [])
-          [cabalFile dir]
+          ( Project
+              (dir </> "project")
+              (PackageFile "project.cabal")
+              []
+              [cabalFile dir]
+          )
           noProgressReporting
       recalling = do
         tool <- prepare

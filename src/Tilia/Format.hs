@@ -77,6 +77,7 @@ import Tilia.Pragma
   )
 import Tilia.Render (RenderConfig (..), defaultRenderConfig, renderModule)
 import Tilia.Session (Session (..))
+import Tilia.Syntagma (Syntagma (..))
 import Tilia.Utils
   ( attempted,
     byteOrderMark,
@@ -124,7 +125,8 @@ formatTurnedOn session path source = runExceptT $ do
   package <- ExceptT (first (NoPackage path) <$> sessionPackage session path)
   importer <- liftIO (canonicalizePath path)
   let resolver = sessionResolver session
-      settings = sessionSettings session
+      syntagma = sessionSyntagma session
+      settings = syntagmaSettings syntagma
       misplaced (n, why) = throwE (MisplacedMagicComment path n why)
       notParsed e = maybe (NotParsed e) (Translated path) (translator source)
       extensionsAndCpp text =
@@ -132,7 +134,7 @@ formatTurnedOn session path source = runExceptT $ do
          in (declared, usesCpp declared text)
       renderConfig =
         defaultRenderConfig
-          { rcOwnModules = sessionOwnModules session,
+          { rcOwnModules = syntagmaOwnModules syntagma,
             rcSettings = settings
           }
       renderConfigFor extensions parsed = do

@@ -359,7 +359,6 @@ solvedIn dir = do
       installed
       repo
       project
-      [dir </> "project.cabal"]
       noProgressReporting
   pure [(ppName p, ppVersion p) | p <- bpPackages plan, ppName p /= "project"]
 
