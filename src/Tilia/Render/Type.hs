@@ -38,7 +38,14 @@ module Tilia.Render.Type
   )
 where
 
-import Data.Choice (Choice, fromBool, isTrue, pattern Don't)
+import Data.Choice
+  ( Choice,
+    fromBool,
+    isTrue,
+    pattern Do,
+    pattern Don't,
+    pattern Isn't,
+  )
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NE
 import Data.Maybe (mapMaybe)
@@ -535,6 +542,8 @@ quantifier ::
   TyVarBndrFlag flag =>
   -- | The context.
   Ctx ->
+  -- | Does a dot that begins a line go a step in from the @forall@?
+  Choice "stepped" ->
   -- | Where the line may break.
   Doc ->
   -- | Does it bind visibly?
@@ -544,15 +553,13 @@ quantifier ::
   -- | The variables it binds.
   [LHsTyVarBndr flag GhcPs] ->
   Doc
-quantifier ctx separator visibility after bndrs =
+quantifier ctx stepped separator visibility after bndrs =
   case (ctxArrowStyle ctx, visibility) of
     (TrailingArrows, _) ->
       forallBndrs ctx visibility (tyVarBndr ctx) bndrs <> separator
-    (LeadingArrows, Invisible) ->
-      unclosed
-        <> variant
-          (forallClose ctx Invisible <> space)
-          (separator <> lineLed (spansOf bndrs) after <> leadingDot)
+    (LeadingArrows, Invisible)
+      | isTrue stepped -> unclosed >+> closing (Do #leadingForallDot)
+      | otherwise -> unclosed <> closing (Don't #leadingForallDot)
     (LeadingArrows, Visible) ->
       unclosed
         <> joinedByArrow
@@ -563,6 +570,13 @@ quantifier ctx separator visibility after bndrs =
           "->"
   where
     unclosed = forallOver ctx (tyVarBndr ctx) bndrs mempty
+    closing atIndentation =
+      variant
+        (forallClose ctx Invisible <> space)
+        ( separator
+            <> lineLed (spansOf bndrs) after
+            <> leadingForallDot atIndentation
+        )
 
 -- | Where the arrow of a function type is written.
 arrowSpan :: HsMultAnnOf mult GhcPs -> Maybe Span
@@ -589,8 +603,10 @@ forallTelescope ::
   HsForAllTelescope GhcPs ->
   Doc
 forallTelescope ctx separator after = \case
-  HsForAllInvis _ bndrs -> quantifier ctx separator Invisible after bndrs
-  HsForAllVis _ bndrs -> quantifier ctx separator Visible after bndrs
+  HsForAllInvis _ bndrs ->
+    quantifier ctx (Isn't #stepped) separator Invisible after bndrs
+  HsForAllVis _ bndrs ->
+    quantifier ctx (Isn't #stepped) separator Visible after bndrs
 
 -- | The binders a signature or an equation quantifies over, where it names
 -- them, with the break between them and what they scope over.
@@ -607,7 +623,8 @@ outerBndrs ::
   Doc
 outerBndrs ctx separator after = \case
   HsOuterImplicit _ -> mempty
-  HsOuterExplicit _ bndrs -> quantifier ctx separator Invisible after bndrs
+  HsOuterExplicit _ bndrs ->
+    quantifier ctx (Isn't #stepped) separator Invisible after bndrs
 
 -- | A type together with whatever it quantifies over.
 hsSigType :: Ctx -> LHsSigType GhcPs -> Doc

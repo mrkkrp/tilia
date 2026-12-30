@@ -14,6 +14,9 @@
 * A type family equation written with an empty `forall.` is indented
   under it when it breaks, so a closed family with such an equation no
   longer comes out unparsable. [PR 687].
+* With `leading-arrows`, the dot after the `forall` of a broken type
+  family equation goes a step in from the `forall` rather than a column.
+  [PR 687].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
