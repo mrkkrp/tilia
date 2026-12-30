@@ -39,6 +39,40 @@ spec = do
         "import Data.Map\n"
         >>= (`shouldContain'` "· Data.Map: 1 fixity")
 
+    it "counts only what an import list brings in" $
+      notesFor twoOperators "import Data.Map ((!), empty)\n"
+        >>= (`shouldContain'` "· Data.Map: 1 fixity")
+
+    it "leaves out what a hiding list hides" $
+      notesFor twoOperators "import Data.Map hiding ((!))\n"
+        >>= (`shouldContain'` "· Data.Map: 1 fixity")
+
+    it "counts what the list of a qualified import brings in" $
+      notesFor twoOperators "import qualified Data.Map as M ((!))\n"
+        >>= (`shouldContain'` "· Data.Map qualified as M: 1 fixity")
+
+    it "counts no fixities for an empty import list" $
+      notesFor twoOperators "import Data.Map ()\n"
+        >>= (`shouldContain'` "· Data.Map: 0 fixities")
+
+    it "counts the members a T(..) brings in" $
+      let answerOf = \case
+            "Ops" ->
+              mempty
+                { exportsFixities =
+                    Map.fromList
+                      [ ((InTerms, OpName ":+"), Fixity NoAssoc 6),
+                        ((InTerms, OpName "<+>"), infixl' 6)
+                      ],
+                  exportsMembers =
+                    Map.singleton
+                      (OpName "T")
+                      (Set.singleton (InTerms, OpName ":+"))
+                }
+            _ -> mempty
+       in notesAgainst answerOf (pure "import Ops (T (..))\n")
+            >>= (`shouldContain'` "· Ops: 1 fixity")
+
     it "says so when a module could not be read" $
       notesFor [("Prelude", Just [])] "import Criterion.Main\n"
         >>= (`shouldContain'` "· Criterion.Main: could not be read")
@@ -327,6 +361,13 @@ notesAgainst answerOf sources =
         (answerOf . snd)
         (fmap pmModule configurations)
     configurations = fmap (parsed . ("module M where\n" <>)) sources
+
+-- | A world where Data.Map exports two operators.
+twoOperators :: [(Text, Maybe [(Text, Fixity)])]
+twoOperators =
+  [ ("Prelude", Just []),
+    ("Data.Map", Just [("!", infixl' 9), ("\\\\", infixl' 9)])
+  ]
 
 infixl' :: Int -> Fixity
 infixl' = Fixity LeftAssoc

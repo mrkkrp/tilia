@@ -6,6 +6,7 @@
 -- that can be settled.
 module Tilia.Fixity.Scope
   ( -- * What an import brings
+    mayBring,
     maySupply,
     certainlyBrings,
     decides,

@@ -44,6 +44,9 @@
 * A lambda command whose patterns take several lines goes on the line
   after what it follows, as a lambda expression does, rather than staying
   beside it. [PR 700].
+* `--debug-fixity` counts beside an import only the fixities its import
+  list or hiding list lets in, rather than all its module exports, so
+  `import Data.List (sort)` now shows `Data.List: 0 fixities`. [PR 699].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
@@ -56,6 +59,7 @@
 [PR 695]: https://github.com/mrkkrp/tilia/pull/695
 [PR 696]: https://github.com/mrkkrp/tilia/pull/696
 [PR 698]: https://github.com/mrkkrp/tilia/pull/698
+[PR 699]: https://github.com/mrkkrp/tilia/pull/699
 [PR 700]: https://github.com/mrkkrp/tilia/pull/700
 
 ## Tilia 0.3.2.0
