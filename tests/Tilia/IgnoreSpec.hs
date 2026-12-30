@@ -10,69 +10,12 @@ import System.FilePath (splitDirectories, takeDirectory, (</>))
 import Test.Hspec
 
 import Tilia.Ignore
-import Tilia.TestUtils (underAsciiLocale, withFiles)
+import Tilia.TestUtils (butNot, underAsciiLocale, withFiles)
 import Tilia.Utils (writeUtf8File)
 
 spec :: Spec
 spec = do
-  describe "a pattern" $ do
-    it "without a slash matches a name at any depth" $
-      "*.hs" `ignores` ["A.hs", "src/A.hs", "src/x/B.hs"] `butNot` ["A.hsc"]
-
-    it
-      "with a slash at the start or in the middle matches from the file's directory"
-      $ do
-        "/foo" `ignores` ["foo/a.hs"] `butNot` ["a/foo/b.hs"]
-        "doc/*" `ignores` ["doc/x", "doc/y/x"] `butNot` ["a/doc/x"]
-
-    it "with a slash at the end matches directories alone" $
-      "foo/" `ignores` ["foo/a.hs", "a/foo/b.hs"] `butNot` ["foo", "a/foo"]
-
-    it "with * and ? does not match a slash" $ do
-      "a/*/b" `ignores` ["a/x/b"] `butNot` ["a/b", "a/x/y/b"]
-      "?.hs" `ignores` ["a.hs"] `butNot` ["ab.hs"]
-
-    it "with **/ at the start matches in every directory" $
-      "**/gen/" `ignores` ["gen/G.hs", "q/gen/G.hs"] `butNot` ["gen"]
-
-    it "with /**/ matches any number of directories, none included" $
-      "a/**/b" `ignores` ["a/b", "a/x/b", "a/x/y/b"] `butNot` ["b"]
-
-    it "with /** at the end matches everything inside" $
-      "deep/**" `ignores` ["deep/1/2/3/f.hs"] `butNot` ["deep"]
-
-    it "with a bracket matches the characters it lists, or all others" $ do
-      "[ab].hs" `ignores` ["a.hs", "b.hs"] `butNot` ["c.hs"]
-      "[!a].hs" `ignores` ["b.hs"] `butNot` ["a.hs"]
-      "[^a].hs" `ignores` ["b.hs"] `butNot` ["a.hs"]
-      "[a-c]x" `ignores` ["bx"] `butNot` ["dx"]
-      "x[[:digit:]]" `ignores` ["x1"] `butNot` ["xa"]
-
-    it "with a bracket takes a ] first, a - last, and what is escaped as is" $ do
-      "[]a].hs" `ignores` ["].hs", "a.hs"] `butNot` ["b.hs"]
-      "[a-].hs" `ignores` ["a.hs", "-.hs"] `butNot` ["b.hs"]
-      "[a\\-c]x" `ignores` ["-x", "ax", "cx"] `butNot` ["bx"]
-
-    it "with ** inside a name matches as * does" $
-      "x/a**b" `ignores` ["x/axyb"] `butNot` ["x/a/b"]
-
-    it "with an unclosed bracket matches nothing" $
-      "[ab.hs" `ignores` [] `butNot` ["[ab.hs", "a.hs"]
-
-    it "can escape what is special with a backslash" $ do
-      "\\#x" `ignores` ["#x"] `butNot` []
-      "\\!x" `ignores` ["!x"] `butNot` []
-      "t/a\\*b" `ignores` ["t/a*b"] `butNot` ["t/axb"]
-      "foo\\ " `ignores` ["foo "] `butNot` ["foo"]
-
-    it "loses the spaces it ends in but not the ones it begins with" $ do
-      "foo  " `ignores` ["foo"] `butNot` []
-      " foo" `ignores` [" foo"] `butNot` ["foo"]
-
   describe "an ignore file" $ do
-    it "says nothing on a blank line or a comment" $
-      "# *.hs\n\n" `ignores` [] `butNot` ["A.hs"]
-
     it "lets a later pattern win, and ! re-include" $ do
       "*.hs\n!keep.hs\n" `ignores` ["a.hs"] `butNot` ["keep.hs"]
       "!keep.hs\n*.hs\n" `ignores` ["a.hs", "keep.hs"] `butNot` []
@@ -164,10 +107,6 @@ withProject =
 -- | Check which of the paths a single ignore file at the root ignores.
 ignores :: Text -> [FilePath] -> [FilePath] -> Expectation
 ignores content = nested [([], content)]
-
--- | Read the paths that follow as the ones the pattern should not ignore.
-butNot :: ([FilePath] -> Expectation) -> [FilePath] -> Expectation
-butNot = ($)
 
 -- | Check which paths ignore files in several directories ignore.
 nested :: [([FilePath], Text)] -> [FilePath] -> [FilePath] -> Expectation

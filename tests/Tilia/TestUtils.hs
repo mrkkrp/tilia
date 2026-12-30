@@ -49,6 +49,9 @@ module Tilia.TestUtils
 
     -- * Sampling
     fingerprint,
+
+    -- * Expectations
+    butNot,
   )
 where
 
@@ -85,7 +88,7 @@ import System.Environment.Blank (setEnv, unsetEnv)
 import System.FilePath (takeBaseName, takeDirectory, takeExtension, (</>))
 import System.IO (Handle, hClose, mkTextEncoding, stderr, stdout)
 import System.IO.Temp (withSystemTempDirectory)
-import Test.Hspec (Spec, describe, runIO)
+import Test.Hspec (Expectation, Spec, describe, runIO)
 
 import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
 import Tilia.Cabal.PackageCache (hackageRepository, indexArchiveFile)
@@ -452,3 +455,10 @@ fingerprint :: String -> Word64
 fingerprint = foldl' step 14695981039346656037
   where
     step h c = (h `xor` fromIntegral (ord c)) * 1099511628211
+
+----------------------------------------------------------------------------
+-- Expectations
+
+-- | Read the paths that follow as the ones a check should find otherwise.
+butNot :: ([FilePath] -> Expectation) -> [FilePath] -> Expectation
+butNot = ($)

@@ -141,6 +141,7 @@ library
     Tilia.PackageDb
     Tilia.Parser
     Tilia.Parser.AstNodes
+    Tilia.Pattern
     Tilia.Pragma
     Tilia.Pragma.Ghc
     Tilia.Process
@@ -284,6 +285,7 @@ test-suite tests
     Tilia.NewlineSpec
     Tilia.PackageDbSpec
     Tilia.ParserSpec
+    Tilia.PatternSpec
     Tilia.PragmaSpec
     Tilia.ProcessSpec
     Tilia.Render.OperatorSpec
