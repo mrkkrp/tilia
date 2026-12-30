@@ -6,4 +6,4 @@ type family Outer c
 
 type instance
     forall e i
-     . Outer (Indexed i e) = (i, e)
+        . Outer (Indexed i e) = (i, e)

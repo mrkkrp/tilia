@@ -388,6 +388,7 @@ conDecl ctx ConDeclH98{..} = case con_args of
               con_forall
               ( quantifier
                   ctx
+                  (Isn't #stepped)
                   break
                   Invisible
                   (maybe (spanOf con_name) spanOf con_mb_cxt)

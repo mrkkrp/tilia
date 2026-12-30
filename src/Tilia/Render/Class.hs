@@ -16,7 +16,7 @@ module Tilia.Render.Class
   )
 where
 
-import Data.Choice (fromBool)
+import Data.Choice (fromBool, pattern Is)
 import Data.Foldable (fold)
 import Data.Maybe (isJust, isNothing)
 import GHC.Builtin.Types (cTupleTyConName, isCTupleTyConName)
@@ -408,9 +408,11 @@ tyFamInstEqn ::
   Doc
 tyFamInstEqn ctx eqn@FamEqn{..} = case feqn_bndrs of
   HsOuterImplicit _ -> lhs >+> rhs
-  HsOuterExplicit{} -> binders >+> lhs >+> rhs
+  HsOuterExplicit _ bndrs ->
+    quantifier ctx (Is #stepped) break Invisible headSpan bndrs
+      >+> lhs
+      >+> rhs
   where
-    binders = outerBndrs ctx break headSpan feqn_bndrs
     headSpan = eqnHeadSpan eqn
 
     lhs =

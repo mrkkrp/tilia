@@ -1,3 +1,4 @@
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -72,7 +73,7 @@ module Tilia.Doc.Combinators
     trailing,
     leading,
     leadingBar,
-    leadingDot,
+    leadingForallDot,
     leadingOperator,
     separatingComma,
     separatingSemicolon,
@@ -87,6 +88,7 @@ module Tilia.Doc.Combinators
   )
 where
 
+import Data.Choice (Choice, isTrue)
 import Data.List (intersperse)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
@@ -555,11 +557,15 @@ leadingOperator d = DSeparator LeadingSeparator d (space <> d)
 leadingBar :: Doc
 leadingBar = leading (txt "|")
 
--- | The dot of a @forall@ leading the part after it, a column right of the
--- indentation where it begins a line.
-leadingDot :: Doc
-leadingDot =
-  DSeparator LeadingSeparator (DAligned 1 (txt ".") <> space) (txt ".")
+-- | The dot of a @forall@ leading the part after it, which where it begins
+-- a line goes at the indentation if chosen and a column right of it
+-- otherwise.
+leadingForallDot :: Choice "leadingForallDot" -> Doc
+leadingForallDot atIndentation =
+  DSeparator
+    LeadingSeparator
+    (DAligned (if isTrue atIndentation then 0 else 1) (txt ".") <> space)
+    (txt ".")
 
 -- | A comma between two items, with the place the line may break: after
 -- it, or, with 'LeadingCommas', before it, hung left of the indentation by
