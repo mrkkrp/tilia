@@ -52,6 +52,9 @@
 * A primitive operation a module hands on by name from `GHC.Prim`, such
   as `+#`, now gets its fixity, so the modules that use it are no longer
   declined. [PR 701].
+* Where reading a module for its fixities throws, the files that import
+  it later in the run are declined rather than given `infixl 9` for the
+  operators it may declare. [PR 706].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
@@ -67,6 +70,7 @@
 [PR 699]: https://github.com/mrkkrp/tilia/pull/699
 [PR 700]: https://github.com/mrkkrp/tilia/pull/700
 [PR 701]: https://github.com/mrkkrp/tilia/pull/701
+[PR 706]: https://github.com/mrkkrp/tilia/pull/706
 
 ## Tilia 0.3.2.0
 

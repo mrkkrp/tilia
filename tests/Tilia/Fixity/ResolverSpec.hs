@@ -17,6 +17,7 @@ module Tilia.Fixity.ResolverSpec (spec) where
 import Codec.Archive.Tar qualified as Tar
 import Codec.Archive.Tar.Entry qualified as Tar
 import Codec.Compression.GZip qualified as GZip
+import Control.Exception (throwIO)
 import Control.Monad (forM_)
 import Data.ByteString.Lazy qualified as BL
 import Data.Choice (pattern Don't, pattern Is)
@@ -87,6 +88,7 @@ spec = do
   includingModules
   generatedModuleSpec
   askedAtOnce
+  readingThrew
   givenInterfaces
   shownInterfaces
   readBefore
@@ -679,6 +681,30 @@ askedAtOnce = describe "modules asked about from several threads at once" $
             forM_ (zip [0 ..] found) $ \(i, fixities) ->
               (Map.lookup (InTerms, ringOperator i) =<< fixities)
                 `shouldBe` Just (Fixity RightAssoc (i `mod` 10))
+
+-- | A module whose reading threw, asked about again.
+readingThrew :: Spec
+readingThrew = describe "a module whose reading threw" $
+  it "leaves an operator a later importer takes from it unsettled" $
+    withFakePlan [("src/Ops.hs", ops)] $ \plan -> do
+      cache <-
+        openCacheWithPlanToken (Don't #useCache) =<< tokenForBuildPlan plan
+      rs <- newResolverWith [] cache [] [] throwing plan
+      askModule rs Nothing (Nothing, "Ops") `shouldThrow` anyIOException
+      scope <-
+        scopeFor rs Nothing (Don't #implicitPrelude) . pure . pmModule $
+          parsed "module M where\nimport Ops\n"
+      lookupFixity scope InTerms Nothing (OpName "<+>")
+        `shouldBe` Unresolved (unreadOnly "Ops")
+  where
+    ops =
+      T.unlines
+        [ "module Ops ((<+>)) where",
+          "infixr 5 <+>",
+          "(<+>) :: Int -> Int -> Int",
+          "a <+> _ = a"
+        ]
+    throwing _ = throwIO (userError "gone")
 
 -- | A resolver over interfaces handed to it, as an editor that has compiled
 -- the project holds them.

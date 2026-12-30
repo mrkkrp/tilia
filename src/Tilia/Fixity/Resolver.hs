@@ -237,7 +237,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
       reach visiting local target
         | key `Set.member` visiting = pure mempty
         | otherwise =
-            memoized answersRead mempty key $
+            memoized answersRead mempty unreadable key $
               resolveModule (Set.insert key visiting) found
         where
           -- The first package to hold a module is named, so that the
@@ -352,6 +352,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
             <$> memoized
               extensionsRead
               Nothing
+              Nothing
               key
               ( fmap moduleDefaults . (tarballCabal =<<)
                   <$> tarballOf tarball
@@ -359,6 +360,7 @@ newResolverWith routes cache everything tarballs packageReader plan = do
       tarballOf tarball =
         memoized
           tarballsRead
+          Nothing
           Nothing
           (T.pack tarball)
           (readTarball tarball)
@@ -393,7 +395,7 @@ interfaceMemo ::
 interfaceMemo flights read' = do
   interfacesRead <- newMemo flights
   pure $ \target@(package, modName) ->
-    memoized interfacesRead Nothing (keyOf package modName) $
+    memoized interfacesRead Nothing Nothing (keyOf package modName) $
       case Map.lookup modName primopExports of
         Just (names, declared) -> pure (Just (asSummary names declared))
         Nothing -> read' target
@@ -434,7 +436,7 @@ newResolverFrom given = do
   pure
     Resolver
       { askModule = \_ (_, modName) ->
-          memoized answersRead unreadable modName $
+          memoized answersRead unreadable unreadable modName $
             fromInterface interfaceOf (Nothing, modName)
       }
 

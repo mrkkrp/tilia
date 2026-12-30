@@ -57,15 +57,16 @@ newMemo flights = Memo flights <$> newUnique <*> newIORef Map.empty
 memoized ::
   -- | Where the answers are filed.
   Memo v ->
-  -- | The answer for a thread that would wait on itself, and the one filed
-  -- where the work throws.
+  -- | The answer for a thread that would wait on itself.
+  v ->
+  -- | The answer filed where the work throws.
   v ->
   -- | The key.
   Text ->
   -- | The work that gives the answer.
   IO v ->
   IO v
-memoized (Memo (Flights flights) table answers) standIn key work =
+memoized (Memo (Flights flights) table answers) standIn fallback key work =
   Map.lookup key <$> readIORef answers >>= \case
     Just slot -> tryReadMVar slot >>= maybe (waitFor slot) pure
     Nothing -> do
@@ -84,7 +85,7 @@ memoized (Memo (Flights flights) table answers) standIn key work =
       case claimed of
         Left slot -> waitFor slot
         Right slot -> do
-          answer <- work `onException` file slot standIn
+          answer <- work `onException` file slot fallback
           answer <$ file slot answer
   where
     file slot answer = modifyMVar_ flights $ \fl -> do
