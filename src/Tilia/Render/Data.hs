@@ -58,8 +58,8 @@ dataDecl ::
   -- | Where the parentheses around the head were written, where there are
   -- any.
   (Maybe Span, Maybe Span) ->
-  -- | The @forall@ a family instance may bind its variables with, which an
-  -- ordinary declaration does not have and passes as 'mempty'.
+  -- | What goes between the keywords and the head: a break, or a space and
+  -- the @forall@ a family instance binds its variables with.
   Doc ->
   -- | The rest of the declaration.
   HsDataDefn GhcPs ->
@@ -73,7 +73,7 @@ dataDecl
   renderTyVar
   fixity
   headParens
-  outerBinders
+  beforeHead
   HsDataDefn{..} =
     brokenWhen (not (printsOnOneLine Flat declaration)) declaration
     where
@@ -102,8 +102,7 @@ dataDecl
       header =
         layoutFrom ctx wholeHeadSpan . indent 1 (ptr keywords) $
           foreignType
-            <> break
-            <> outerBinders
+            <> beforeHead
             <> foldMap (leftContext ctx headSpan) dd_ctxt
             <> kinded
               ( typeHead

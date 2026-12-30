@@ -608,8 +608,8 @@ forallTelescope ctx separator after = \case
   HsForAllVis _ bndrs ->
     quantifier ctx (Isn't #stepped) separator Visible after bndrs
 
--- | The binders a signature or an equation quantifies over, where it names
--- them, with the break between them and what they scope over.
+-- | The binders a signature quantifies over, where it names them, with the
+-- break between them and what they scope over.
 outerBndrs ::
   TyVarBndrFlag flag =>
   -- | The context.

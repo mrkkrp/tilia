@@ -11,17 +11,14 @@ type family Inner c where
 
 type family Outer c
 
-type instance
-  forall.
-    Outer (Indexed Int Bool) = (Int, Bool)
+type instance forall.
+  Outer (Indexed Int Bool) = (Int, Bool)
 
 class Store s where
   type Key s
-  type
-    forall.
-      Key [s] = Int
+  type forall.
+    Key [s] = Int
 
 instance Store Bag where
-  type
-    forall.
-      Key Bag = Word
+  type forall.
+    Key Bag = Word

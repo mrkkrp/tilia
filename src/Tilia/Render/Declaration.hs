@@ -442,7 +442,7 @@ tyClDecl ctx style = \case
           (andd_openp (dd_ext tcdDataDefn))
           (andd_closep (dd_ext tcdDataDefn))
       )
-      mempty
+      break
       tcdDataDefn
   ClassDecl{tcdCExt = (anns, _, _), ..} ->
     classDecl
