@@ -49,6 +49,9 @@
   `import Data.List (sort)` now shows `Data.List: 0 fixities`. [PR 699].
 * The `tilia` executable is 2.8 MB (5%) smaller, as the names GHC writes
   into interface files as keys are kept as text. [PR 701].
+* A primitive operation a module hands on by name from `GHC.Prim`, such
+  as `+#`, now gets its fixity, so the modules that use it are no longer
+  declined. [PR 701].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680

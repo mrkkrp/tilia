@@ -214,7 +214,8 @@ primops :: Spec
 primops =
   describe "the fixities of the primitive operations"
     $ it "give seq its fixity under the name each series gives the module"
-    $ [ Map.lookup (InTerms, OpName "seq") =<< Map.lookup m primopFixities
+    $ [ Map.lookup (InTerms, OpName "seq") . snd
+          =<< Map.lookup m primopExports
       | m <- ["GHC.Prim", "GHC.Internal.Prim"]
       ]
       `shouldBe` replicate 2 (Just (Fixity RightAssoc 0))
@@ -225,7 +226,8 @@ withPlan plan = do
   dependencies <- runIO (dependenciesOf (const True) plan installed)
   let modules = concatMap depModules dependencies
   declaredIn <- runIO (Map.fromList . concat <$> traverse declarations modules)
-  let declared m = Map.lookup m declaredIn <|> Map.lookup m primopFixities
+  let declared m =
+        Map.lookup m declaredIn <|> snd <$> Map.lookup m primopExports
   describe "interface files read directly" $ do
     it "are there to read" $
       length modules `shouldSatisfy` (>= 500)

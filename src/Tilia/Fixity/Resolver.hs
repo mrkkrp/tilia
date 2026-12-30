@@ -91,7 +91,7 @@ import Tilia.Cpp.Expansion (cppExpansion)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Fixity
 import Tilia.Fixity.Cache
-import Tilia.Fixity.Interface (Interface, primopFixities, readInterface)
+import Tilia.Fixity.Interface (Interface, primopExports, readInterface)
 import Tilia.Fixity.Interface.Summary
 import Tilia.Fixity.Scope
 import Tilia.Fixity.Source
@@ -381,8 +381,8 @@ nextTo including name =
   where
     file = takeDirectory including </> name
 
--- | A module's interface, read once, with the primops' fixities standing
--- in for that of @GHC.Prim@, which has no file.
+-- | A module's interface, read once, with the primops' exports and
+-- fixities standing in for that of @GHC.Prim@, which has no file.
 interfaceMemo ::
   -- | Who is working out what, across the resolver's tables.
   Flights ->
@@ -394,8 +394,8 @@ interfaceMemo flights read' = do
   interfacesRead <- newMemo flights
   pure $ \target@(package, modName) ->
     memoized interfacesRead Nothing (keyOf package modName) $
-      case Map.lookup modName primopFixities of
-        Just declared -> pure (Just (asSummary declared))
+      case Map.lookup modName primopExports of
+        Just (names, declared) -> pure (Just (asSummary names declared))
         Nothing -> read' target
 
 -- | The key a module of a package, or of whichever package holds one of
@@ -521,13 +521,19 @@ interfaceIndex installed =
 digestOf :: Text -> Text
 digestOf = T.take 24 . sha256Of
 
--- | Present a fixity map as an 'InterfaceSummary'.
-asSummary :: Fixities -> InterfaceSummary
-asSummary fixities =
+-- | Present the names a module exports and the fixities it declares as an
+-- 'InterfaceSummary'.
+asSummary ::
+  -- | The names.
+  Set (Namespace, OpName) ->
+  -- | The fixities.
+  Fixities ->
+  InterfaceSummary
+asSummary names fixities =
   InterfaceSummary
     { summaryDeclares = fixities,
       summaryReexports = [],
-      summaryCertainNames = Set.empty,
+      summaryCertainNames = names,
       summaryCertainMembers = Map.empty
     }
 

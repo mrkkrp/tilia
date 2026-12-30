@@ -12,9 +12,9 @@ GHC writes some names into interface files as keys rather than spelling them
 out, and only its own tables say which name a key stands for. This script
 builds a small program against the compiler's own `ghc` package, which prints
 every key and the name it stands for, and writes them out for the series that
-compiler belongs to. It writes out the fixities of the primitive operations
-too, which GHC keeps in a module it has no interface file for, as GHCi
-reports them.
+compiler belongs to. It writes out what the module of primitive operations
+exports too, which GHC has no interface file for, and the fixities declared
+there, as GHCi reports them.
 """
 
 from __future__ import annotations
@@ -32,10 +32,9 @@ module Main (main) where
 
 import Data.Char (ord)
 import Data.List (isPrefixOf)
-import GHC.Builtin.PrimOps (allThePrimOps, primOpOcc)
-import GHC.Builtin.Utils (knownKeyNames)
-import GHC.Types.Id.Make (seqId)
-import GHC.Types.Name (Name, getName, getOccName, nameModule_maybe, nameOccName, nameUnique)
+import GHC.Builtin.Utils (ghcPrimExports, knownKeyNames)
+import GHC.Types.Avail (availNames)
+import GHC.Types.Name (Name, nameModule_maybe, nameOccName, nameUnique)
 import GHC.Types.Name.Occurrence (isTcClsNameSpace, isTvNameSpace, occNameSpace, occNameString)
 import GHC.Types.Unique (unpkUnique)
 import GHC.Unit.Module (moduleName, moduleNameString)
@@ -44,9 +43,14 @@ import GHC.Utils.Outputable (alwaysQualify, mkDumpStyle, ppr, showSDocUnsafe, wi
 main :: IO ()
 main = do
   mapM_ key knownKeyNames
-  let prim = maybe "" (moduleNameString . moduleName) (nameModule_maybe (getName seqId))
-  mapM_ (\o -> putStrLn ("prim\t" <> prim <> "\t" <> occNameString o)) $
-    getOccName seqId : fmap primOpOcc allThePrimOps
+  mapM_ prim (concatMap availNames ghcPrimExports)
+
+prim :: Name -> IO ()
+prim n = case nameModule_maybe n of
+  Nothing -> pure ()
+  Just m ->
+    putStrLn . concat $
+      ["prim\t", moduleNameString (moduleName m), "\t", namespace n, "\t", occNameString (nameOccName n)]
 
 key :: Name -> IO ()
 key n = case nameModule_maybe n of
@@ -63,7 +67,7 @@ key n = case nameModule_maybe n of
             "\t",
             moduleNameString (moduleName m),
             "\t",
-            if isTcClsNameSpace space || isTvNameSpace space then "t" else "v",
+            namespace n,
             "\t",
             if qualified then "q" else "u",
             "\t",
@@ -71,6 +75,12 @@ key n = case nameModule_maybe n of
           ]
   where
     (tag, index) = unpkUnique (nameUnique n)
+
+namespace :: Name -> String
+namespace n
+  | isTcClsNameSpace space || isTvNameSpace space = "t"
+  | otherwise = "v"
+  where
     space = occNameSpace (nameOccName n)
 """
 
@@ -96,9 +106,10 @@ def series_of(ghc: Path) -> tuple[str, str]:
     return f"{major}{int(minor):02d}", version
 
 
-def dump(ghc: Path) -> tuple[list[Key], str, list[str]]:
+def dump(ghc: Path) -> tuple[list[Key], str, list[tuple[str, str]]]:
     """Every key the compiler knows with the name it stands for, the module
-    of primitive operations, and the names in it."""
+    of primitive operations, and the names it exports with their
+    namespaces."""
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "Dump.hs"
         source.write_text(DUMPER)
@@ -129,14 +140,14 @@ def dump(ghc: Path) -> tuple[list[Key], str, list[str]]:
             _, tag, index, module, namespace, qualified, name = fields
             keys.add((int(tag), int(index), module, namespace, qualified == "q", name))
         elif fields[0] == "prim":
-            _, prim_module, name = fields
-            prim.append(name)
+            _, prim_module, namespace, name = fields
+            prim.append((namespace, name))
     seen: dict[tuple[int, int], Key] = {}
     for entry in keys:
         known = seen.setdefault(entry[:2], entry)
         if known != entry:
             sys.exit(f"key {chr(entry[0])} {entry[1]} stands for both {known} and {entry}")
-    return sorted(keys), prim_module, prim
+    return sorted(keys), prim_module, sorted(prim)
 
 
 def prim_fixities(ghc: Path, module: str, names: list[str]) -> list[tuple[str, str, int]]:
@@ -197,6 +208,7 @@ def render(
     version: str,
     entries: list[Key],
     prim_module: str,
+    prim: list[tuple[str, str]],
     fixities: list[tuple[str, str, int]],
 ) -> str:
     body = haskell_lines(
@@ -206,6 +218,7 @@ def render(
         ],
         "  ",
     )
+    exported = haskell_lines([f"{namespace} {name}" for namespace, name in prim], "    ")
     declared = "\n".join(
         ("    [ " if i == 0 else "      ")
         + f"({haskell_string(name)}, Fixity {DIRECTION[direction]} {precedence})"
@@ -216,7 +229,7 @@ def render(
     return f"""{{-# LANGUAGE OverloadedStrings #-}}
 
 -- | The names GHC {dotted} writes into interface files as keys, and the
--- fixities of its primitive operations.
+-- exports and fixities of the module of its primitive operations.
 --
 -- Generated by @generate-known-keys.py@ in the root of the repository, from
 -- GHC {version}. Run that script again to update this table.
@@ -238,10 +251,12 @@ knownKeys =
 {body}
 
 -- | The module GHC keeps the primitive operations in, which has no
--- interface file, and the fixities declared there.
-primops :: (Text, [(Text, Fixity)])
+-- interface file, the names it exports, one a line after its namespace,
+-- @t@ or @v@, and the fixities declared there.
+primops :: (Text, Text, [(Text, Fixity)])
 primops =
   ( {haskell_string(prim_module)},
+{exported},
 {declared}
     ]
   )
@@ -257,10 +272,10 @@ def main() -> None:
     ghc = Path(shutil.which(args.ghc) or args.ghc)
     series, version = series_of(ghc)
     entries, prim_module, prim = dump(ghc)
-    fixities = prim_fixities(ghc, prim_module, prim)
+    fixities = prim_fixities(ghc, prim_module, [name for namespace, name in prim if namespace == "v"])
     target = Path(__file__).resolve().parent / "src" / "Tilia" / "Fixity" / "Interface" / "KnownKeys" / f"Ghc{series}.hs"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(render(series, version, entries, prim_module, fixities))
+    target.write_text(render(series, version, entries, prim_module, prim, fixities))
     print(f"wrote {len(entries)} names and {len(fixities)} fixities for GHC {version} to {target}")
 
 
