@@ -112,9 +112,6 @@ leading-commas = true
 leading-arrows = true
 ```
 
-The file is TOML, restricted to lines of `key = value` where a value is
-`true`, `false`, or a whole number, and to `#` comments.
-
 | Setting          | Values                 | Default |
 | ---------------- | ---------------------- | ------- |
 | `indentation`    | 2 or 4                 | 2       |

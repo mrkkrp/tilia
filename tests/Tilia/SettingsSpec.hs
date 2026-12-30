@@ -60,6 +60,9 @@ spec = do
       parseSettings "leading-arrows = false\n"
         `shouldBe` Right nothingSet{settingsArrowStyle = TrailingArrows}
 
+    it "takes a key in quotes" $
+      "\"column-limit\" = 100\n" `limitsAt` 100
+
     it "sets several settings" $
       parseSettings
         "column-limit = 100\nindentation = 4\nleading-commas = true\n\
@@ -93,31 +96,35 @@ spec = do
     it "leading arrows are neither true nor false" $
       "leading-arrows = 1" `fails` (1, "leading-arrows is true or false")
 
-    it "a value is a string" $
+    it "a whole number is written as a string" $
       "column-limit = \"100\""
-        `fails` (1, "a value is true, false or a whole number")
+        `fails` (1, "column-limit is a whole number greater than 0")
 
     it "a number begins with a zero" $
       "column-limit = 0100"
-        `fails` (1, "a value is true, false or a whole number")
+        `fails` (1, "lexical error: leading zero prohibited")
 
     it "a setting is given twice" $
       "column-limit = 100\n\ncolumn-limit = 90\n"
-        `fails` (3, "column-limit is already set on line 1")
+        `fails` (3, "column-limit is already set")
 
-    it "a setting is unknown" $
+    it "a setting is unknown" $ do
       "# A comment.\nwidth = 80\n" `fails` (2, "there is no setting width")
+      "[tilia]\ncolumn-limit = 100\n" `fails` (1, "there is no setting tilia")
 
-    it "a line is not key = value" $ do
-      "[tilia]" `fails` (1, "expected a line of key = value")
-      "column-limit" `fails` (1, "expected a line of key = value")
-      "\"column-limit\" = 100" `fails` (1, "expected a line of key = value")
+    it "it is not TOML" $ do
+      "column-limit" `fails` (1, "parse error: unexpected end-of-input")
+      "column-limit = " `fails` (1, "parse error: unexpected end-of-input")
 
     it "several lines are wrong, at the first of them" $ do
-      "width = 80\ncolumn-limit = 0100\n"
+      "width = 80\ncolumn-limit = 0\n"
         `fails` (1, "there is no setting width")
       "column-limit = 0\n[tilia]\n"
         `fails` (1, "column-limit is a whole number greater than 0")
+
+    it "a line is not TOML, before any setting is looked at" $
+      "width = 80\ncolumn-limit = 0100\n"
+        `fails` (2, "lexical error: leading zero prohibited")
 
   describe "saying what is wrong with a settings file" $ do
     it "names the line that is wrong" $
