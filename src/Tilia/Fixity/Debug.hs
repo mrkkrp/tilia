@@ -36,6 +36,7 @@ import Tilia.Fixity.Scope
     disagreement,
     fixityInScope,
     lookupFixity,
+    mayBring,
     operatorSpelling,
     operatorsUsed,
     reachIn,
@@ -149,7 +150,11 @@ fixityNotes implicitPrelude resolve scope configurations = do
             noteFixityCount =
               if readNothing
                 then Nothing
-                else Just (Set.size (Set.map snd (Map.keysSet fixities))),
+                else
+                  Just . Set.size . Set.map snd $
+                    Set.filter
+                      (\name -> mayBring (exportsMembers answer) name i)
+                      (Map.keysSet fixities),
             noteUnsettled =
               Set.toList
                 ( Map.keysSet (exportsUnknownFixities answer)
