@@ -11,7 +11,7 @@ import Data.Functor.Identity (Identity (..))
 import Data.List (sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust, maybeToList)
+import Data.Maybe (isJust, listToMaybe, maybeToList)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -25,7 +25,8 @@ import Tilia.Cpp.Directives
     branchLeaves,
     coveringLeaves,
     implied,
-    split,
+    scanConditionals,
+    splitOn,
     withIncluded,
   )
 import Tilia.Cpp.Macros (Guard (..), guardOf)
@@ -117,17 +118,6 @@ spec = do
     it "finds every directive of an #elif chain, in order" $
       fmap guardText . splitGuards <$> split withElif
         `shouldBe` Just ["if A", "elif B"]
-
-    it "takes only the outermost conditional, leaving the nested one alone" $
-      fmap guardText . splitGuards <$> split nested
-        `shouldBe` Just ["if OUTER"]
-
-    it "takes only the first of two conditionals side by side" $
-      fmap guardText . splitGuards <$> split twoConditionals
-        `shouldBe` Just ["if FIRST"]
-
-    it "declines a module with no conditional at all" $
-      split "module M where\nf = 1\n" `shouldBe` Nothing
 
   describe "the regions the conditional does not touch" $ do
     it "are most of the module, so the comparison is not vacuous" $
@@ -344,21 +334,20 @@ spec = do
     it "has nothing where no branch leaf parses" $
       branchesParsed noAlternativeParses `shouldBe` Nothing
 
-  describe "varying one conditional at a time" $ do
-    it "is the baseline and one configuration per further branch" $
-      said (length <$> linearLeaves (sideBySide 63)) `shouldBe` Right 64
+  describe "comparing past the limit" $ do
+    it "compares the branches of a conditional inside an #else" $
+      changedWithin 1 nestedInElse (T.replace "b = 2" "b = 3" nestedInElse)
+        `shouldSatisfy` isJust
 
-    it "agrees with enumerating them where a module has one conditional" $
-      (said (linearLeaves atDeclarations), said (leaves atDeclarations))
-        `shouldSatisfy` uncurry (==)
+    it "compares the branch the answers settle where the first is ruled out" $
+      changedWithin
+        1
+        askedThenNegated
+        (T.replace "b = 2" "b = 3" askedThenNegated)
+        `shouldSatisfy` isJust
 
     it "leaves out a configuration that aborts with #error" $
-      said
-        ( (\every -> all (`elem` every))
-            <$> answeredLeaves abortingBranches
-            <*> answeredLinearLeaves abortingBranches
-        )
-        `shouldBe` Right True
+      changedWithin 1 abortingBranches abortingBranches `shouldBe` Nothing
 
   describe "directives it cannot read" $ do
     it "refuses an #endif with no conditional to close" $
@@ -430,11 +419,23 @@ changedBy ::
   -- | What was printed.
   Text ->
   Maybe Text
-changedBy input output =
+changedBy = changedWithin 64
+
+-- | What the AST check finds formatting changed, in every configuration up
+-- to as many as given, and past that in one for each branch.
+changedWithin ::
+  -- | How many configurations to compare every one of.
+  Int ->
+  -- | What was read.
+  Text ->
+  -- | What was printed.
+  Text ->
+  Maybe Text
+changedWithin limit input output =
   fst
     ( programDifference
         ghc2021Defaults
-        (EachCppConfiguration 64)
+        (EachCppConfiguration limit)
         (Set.singleton Cpp)
         "example.hs"
         input
@@ -856,6 +857,41 @@ nested =
       "after = 4"
     ]
 
+-- | A conditional inside the @#else@ of another.
+nestedInElse :: Text
+nestedInElse =
+  T.unlines
+    [ "module M where",
+      "#if OUTER",
+      "a = 1",
+      "#else",
+      "a = 2",
+      "#if INNER",
+      "b = 1",
+      "#else",
+      "b = 2",
+      "#endif",
+      "#endif"
+    ]
+
+-- | A question, the same question negated, and another question.
+askedThenNegated :: Text
+askedThenNegated =
+  T.unlines
+    [ "module M where",
+      "#if defined(A)",
+      "a = 1",
+      "#endif",
+      "#if !defined(A)",
+      "a = 2",
+      "#endif",
+      "#if B",
+      "b = 1",
+      "#else",
+      "b = 2",
+      "#endif"
+    ]
+
 -- | Two conditionals with a declaration between them, neither inside the
 -- other.
 twoConditionals :: Text
@@ -1207,6 +1243,14 @@ disagreements = fmap (Map.keys . Map.filter not) . agreement
 overlap :: Text -> Either String Int
 overlap = fmap Map.size . agreement
 
+-- | A module split on its first conditional, and on every other one
+-- written behind the same directives.
+split :: Text -> Maybe Split
+split source = do
+  forest <- scanConditionals source
+  gs <- listToMaybe forest
+  pure (splitOn gs forest source)
+
 -- | The spans every configuration of a module's first conditional printed,
 -- and whether they all printed them alike.
 agreement :: Text -> Either String (Map.Map Span Bool)
@@ -1238,7 +1282,3 @@ regions =
 -- | Every configuration of a module, with every conditional resolved.
 leaves :: Text -> Either CppError [Text]
 leaves = fmap (fmap snd) . answeredLeaves
-
--- | The configurations reached by varying one conditional at a time.
-linearLeaves :: Text -> Either CppError [Text]
-linearLeaves = fmap (fmap snd) . answeredLinearLeaves
