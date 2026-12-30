@@ -47,6 +47,8 @@
 * `--debug-fixity` counts beside an import only the fixities its import
   list or hiding list lets in, rather than all its module exports, so
   `import Data.List (sort)` now shows `Data.List: 0 fixities`. [PR 699].
+* The `tilia` executable is 2.8 MB (5%) smaller, as the names GHC writes
+  into interface files as keys are kept as text. [PR 701].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
@@ -61,6 +63,7 @@
 [PR 698]: https://github.com/mrkkrp/tilia/pull/698
 [PR 699]: https://github.com/mrkkrp/tilia/pull/699
 [PR 700]: https://github.com/mrkkrp/tilia/pull/700
+[PR 701]: https://github.com/mrkkrp/tilia/pull/701
 
 ## Tilia 0.3.2.0
 

@@ -172,12 +172,21 @@ def prim_fixities(ghc: Path, module: str, names: list[str]) -> list[tuple[str, s
     return sorted((name, direction, precedence) for name, (direction, precedence) in found.items())
 
 
+def escaped(s: str) -> str:
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def haskell_string(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return '"' + escaped(s) + '"'
 
 
-def haskell_char(c: str) -> str:
-    return "'\\''" if c == "'" else "'\\\\'" if c == "\\" else f"'{c}'"
+def haskell_lines(rows: list[str], indent: str) -> str:
+    """The rows as the lines of one string literal, each on a line of its
+    own."""
+    return "\n".join(
+        indent + ('"' if i == 0 else "\\") + escaped(row) + ("\\n\\" if i < len(rows) - 1 else '\\n"')
+        for i, row in enumerate(rows)
+    )
 
 
 DIRECTION = {"l": "LeftAssoc", "r": "RightAssoc", "": "NoAssoc"}
@@ -190,14 +199,12 @@ def render(
     prim_module: str,
     fixities: list[tuple[str, str, int]],
 ) -> str:
-    rows = []
-    for tag, index, module, namespace, qualified, name in entries:
-        space = "InTypes" if namespace == "t" else "InTerms"
-        printed = f"Just {haskell_string(module)}" if qualified else "Nothing"
-        rows.append(f"({haskell_char(chr(tag))}, {index}, {space}, {printed}, {haskell_string(name)})")
-    body = "\n".join(
-        ("  [ " if i == 0 else "    ") + row + ("," if i < len(rows) - 1 else "")
-        for i, row in enumerate(rows)
+    body = haskell_lines(
+        [
+            " ".join([chr(tag), str(index), namespace, *([module] if qualified else []), name])
+            for tag, index, module, namespace, qualified, name in entries
+        ],
+        "  ",
     )
     declared = "\n".join(
         ("    [ " if i == 0 else "      ")
@@ -221,14 +228,14 @@ where
 
 import Data.Text (Text)
 
-import Tilia.Fixity (Direction (..), Fixity (..), Namespace (..))
+import Tilia.Fixity (Direction (..), Fixity (..))
 
--- | Every name a key stands for: the tag and index of its key, its
--- namespace, the module GHC prints it with, if it prints one, and its name.
-knownKeys :: [(Char, Int, Namespace, Maybe Text, Text)]
+-- | Every name a key stands for, one a line: the tag and index of its key,
+-- its namespace, @t@ or @v@, the module GHC prints it with, if it prints
+-- one, and the name.
+knownKeys :: Text
 knownKeys =
 {body}
-  ]
 
 -- | The module GHC keeps the primitive operations in, which has no
 -- interface file, and the fixities declared there.
