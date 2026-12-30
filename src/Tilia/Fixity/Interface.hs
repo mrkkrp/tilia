@@ -37,6 +37,7 @@ import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
+import Data.Text.Read qualified as T
 import Data.Word (Word32, Word8)
 
 import Tilia.Fixity
@@ -237,23 +238,31 @@ fastString strings i
 -- | The names a series writes as keys.
 keyedNames :: Series -> Map Word32 InterfaceName
 keyedNames = \case
-  Series910 -> keyed Ghc910.knownKeys
-  Series912 -> keyed Ghc912.knownKeys
-  Series914 -> keyed Ghc914.knownKeys
-  where
-    keyed entries =
-      Map.fromList
-        [ ( 0x80000000
-              .|. (fromIntegral (ord tag) `shiftL` 22)
-              .|. fromIntegral index,
-            maybe
-              (BuiltInSyntax namespace)
-              (`InterfaceName` namespace)
-              printedWith
-              (OpName n)
-          )
-        | (tag, index, namespace, printedWith, n) <- entries
-        ]
+  Series910 -> keyed910
+  Series912 -> keyed912
+  Series914 -> keyed914
+
+-- | The names each series writes as keys, read out of its table once a
+-- run.
+keyed910, keyed912, keyed914 :: Map Word32 InterfaceName
+keyed910 = keyed Ghc910.knownKeys
+keyed912 = keyed Ghc912.knownKeys
+keyed914 = keyed Ghc914.knownKeys
+
+-- | Read a table of the names a series writes as keys.
+keyed :: Text -> Map Word32 InterfaceName
+keyed table =
+  Map.fromList
+    [ (0x80000000 .|. (fromIntegral (ord tag) `shiftL` 22) .|. index, named)
+    | tag' : index' : space : written <- T.words <$> T.lines table,
+      Just (tag, _) <- [T.uncons tag'],
+      Right (index, _) <- [T.decimal index'],
+      let namespace = if space == "t" then InTypes else InTerms,
+      named <- case written of
+        [n] -> [BuiltInSyntax namespace (OpName n)]
+        [m, n] -> [InterfaceName m namespace (OpName n)]
+        _ -> []
+    ]
 
 -- | A unit, which must be a real one: instantiated units come of Backpack.
 unit :: Get ()
