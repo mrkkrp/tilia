@@ -5,7 +5,7 @@ module Container where
 type family Inner c where
     forall
         . Inner (Indexed Int Bool Char Double Float Word Integer Ordering) =
-        Maybe Int
+            Maybe Int
     forall a
         . Inner [a] = a
     Inner c = c

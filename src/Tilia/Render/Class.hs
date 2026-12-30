@@ -410,8 +410,7 @@ tyFamInstEqn ctx eqn@FamEqn{..} = case feqn_bndrs of
   HsOuterImplicit _ -> lhs >+> rhs
   HsOuterExplicit _ bndrs ->
     quantifier ctx (Is #stepped) break Invisible headSpan bndrs
-      >+> lhs
-      >+> rhs
+      >+> align (lhs >+> rhs)
   where
     headSpan = eqnHeadSpan eqn
 

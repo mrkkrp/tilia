@@ -17,6 +17,9 @@
 * With `leading-arrows`, the dot after the `forall` of a broken type
   family equation goes a step in from the `forall` rather than a column.
   [PR 687].
+* With `leading-arrows`, the right-hand side of a type family equation
+  broken after its `forall` goes a step in from the left-hand side rather
+  than a column. [PR 687].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
