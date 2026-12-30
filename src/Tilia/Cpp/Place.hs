@@ -443,11 +443,22 @@ beforeWrittenAfter point body = go
 
 -- | Make sure a conditional is in the document, putting it where it was
 -- written if the merge left it out.
-restoreConditional :: Lines -> Doc -> GroupSpec -> Doc
+restoreConditional ::
+  -- | The module as written.
+  Lines ->
+  -- | The document.
+  Doc ->
+  -- | The conditional.
+  GroupSpec ->
+  Doc
 restoreConditional written doc gs =
   placeAt realized' (Just written) opening shell (const id) doc
   where
-    realized' ctx = any (all (`elem` ctx)) (realizations c doc)
+    realized' ctx =
+      any (all (\a -> a `elem` ctx || holding a)) (realizations c doc)
+    holding (cs, k) = case alternativeAt opening cs of
+      Only j -> j == k
+      _ -> False
     c = gsConditional gs
     (opening, closing) = gsWhole gs
     guards = fmap guardText (gsGuards gs)
