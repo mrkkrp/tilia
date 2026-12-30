@@ -300,9 +300,9 @@ formatted       b448d6b5727b  Agda-2.8.0/src/full/Agda/TypeChecking/ReconstructP
 formatted       60f51fcd65c2  Agda-2.8.0/src/full/Agda/TypeChecking/RecordPatterns.hs
 formatted       3adcf08c0066  Agda-2.8.0/src/full/Agda/TypeChecking/Records.hs
 formatted       edf05f239f0e  Agda-2.8.0/src/full/Agda/TypeChecking/Records.hs-boot
-formatted       701c1fa38fa5  Agda-2.8.0/src/full/Agda/TypeChecking/Reduce.hs
+formatted       7ca463800f57  Agda-2.8.0/src/full/Agda/TypeChecking/Reduce.hs
 formatted       82cb10489996  Agda-2.8.0/src/full/Agda/TypeChecking/Reduce.hs-boot
-formatted       7cba68a0ddcd  Agda-2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs
+formatted       80dfdc2332f4  Agda-2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs
 formatted       2158647025d5  Agda-2.8.0/src/full/Agda/TypeChecking/Reduce/Fast.hs-boot
 formatted       a8b672f9dcf4  Agda-2.8.0/src/full/Agda/TypeChecking/Reduce/Monad.hs
 formatted       6c920c505cd6  Agda-2.8.0/src/full/Agda/TypeChecking/Rewriting.hs
@@ -641,7 +641,7 @@ formatted       931d8cfd1883  attoparsec-0.14.4/Data/Attoparsec/Text/Internal.hs
 formatted       dc2147229105  attoparsec-0.14.4/Data/Attoparsec/Text/Lazy.hs
 formatted       5466ea3c9e37  attoparsec-0.14.4/Data/Attoparsec/Types.hs
 formatted       d2ad2b470598  attoparsec-0.14.4/Data/Attoparsec/Zepto.hs
-formatted       9e009ed08298  attoparsec-0.14.4/benchmarks/Aeson.hs
+formatted       c866562bbdda  attoparsec-0.14.4/benchmarks/Aeson.hs
 formatted       1575fd0781ec  attoparsec-0.14.4/benchmarks/Benchmarks.hs
 formatted       00bb02e6dc8c  attoparsec-0.14.4/benchmarks/Common.hs
 formatted       794146be1299  attoparsec-0.14.4/benchmarks/Genome.hs
@@ -677,7 +677,7 @@ formatted       0f1affe6b4a3  attoparsec-0.14.4/tests/QC/Text.hs
 formatted       5dad1112b824  attoparsec-0.14.4/tests/QC/Text/FastSet.hs
 formatted       9be8bfdcdb15  attoparsec-0.14.4/tests/QC/Text/Regressions.hs
 formatted       07d6a645978e  aws-0.25.3/Aws.hs
-formatted       22bcd23f0ce1  aws-0.25.3/Aws/Aws.hs
+formatted       8897123f14ae  aws-0.25.3/Aws/Aws.hs
 formatted       0bafad0c04b8  aws-0.25.3/Aws/Core.hs
 formatted       9415118d5c88  aws-0.25.3/Aws/DynamoDb.hs
 formatted       f6cbaeab7a2c  aws-0.25.3/Aws/DynamoDb/Commands.hs
@@ -786,7 +786,7 @@ formatted       064ae472b8b8  aws-0.25.3/tests/S3/Main.hs
 formatted       23f18fa75118  aws-0.25.3/tests/Sqs/Main.hs
 formatted       d0215a0fd4f7  aws-0.25.3/tests/Utils.hs
 formatted       9bdbb4d08b85  base64-bytestring-1.2.1.0/Data/ByteString/Base64.hs
-formatted       f9bc05abaf2d  base64-bytestring-1.2.1.0/Data/ByteString/Base64/Internal.hs
+formatted       ab09fe338544  base64-bytestring-1.2.1.0/Data/ByteString/Base64/Internal.hs
 formatted       4ee401e659a5  base64-bytestring-1.2.1.0/Data/ByteString/Base64/Lazy.hs
 formatted       364db2f92f6b  base64-bytestring-1.2.1.0/Data/ByteString/Base64/URL.hs
 formatted       6b27943d7f75  base64-bytestring-1.2.1.0/Data/ByteString/Base64/URL/Lazy.hs
@@ -2823,7 +2823,7 @@ formatted       478d864482bc  idris-1.3.4/src/Idris/Chaser.hs
 formatted       dae55afc42ad  idris-1.3.4/src/Idris/CmdOptions.hs
 formatted       7784bcecf773  idris-1.3.4/src/Idris/Colours.hs
 formatted       b4b4c6a0994f  idris-1.3.4/src/Idris/Completion.hs
-formatted       99bc32a5f4a5  idris-1.3.4/src/Idris/Core/Binary.hs
+formatted       c86ea2328b94  idris-1.3.4/src/Idris/Core/Binary.hs
 formatted       d4a0b3ba9e5f  idris-1.3.4/src/Idris/Core/CaseTree.hs
 formatted       aeac2cdcac45  idris-1.3.4/src/Idris/Core/Constraints.hs
 formatted       9f2889f4ce25  idris-1.3.4/src/Idris/Core/DeepSeq.hs
@@ -2864,7 +2864,7 @@ formatted       69b99c57bf0f  idris-1.3.4/src/Idris/Erasure.hs
 formatted       c067dabec9e8  idris-1.3.4/src/Idris/ErrReverse.hs
 formatted       c30f3af9cd43  idris-1.3.4/src/Idris/Error.hs
 formatted       6cfcc39eb697  idris-1.3.4/src/Idris/Help.hs
-formatted       afbbe813eb1b  idris-1.3.4/src/Idris/IBC.hs
+formatted       820c154dd739  idris-1.3.4/src/Idris/IBC.hs
 formatted       2e40824ff78d  idris-1.3.4/src/Idris/IdeMode.hs
 formatted       70ea9149ba53  idris-1.3.4/src/Idris/IdrisDoc.hs
 formatted       a4b3d2cbf796  idris-1.3.4/src/Idris/Imports.hs
@@ -4692,7 +4692,7 @@ formatted       36d8c5de7722  text-2.1.4/src/Data/Text/Internal/Encoding/Fusion/
 formatted       a655b7c09ab2  text-2.1.4/src/Data/Text/Internal/Encoding/Utf16.hs
 formatted       b6c4b1310dcf  text-2.1.4/src/Data/Text/Internal/Encoding/Utf32.hs
 formatted       8aebfee762df  text-2.1.4/src/Data/Text/Internal/Encoding/Utf8.hs
-formatted       a3a1ebc8569e  text-2.1.4/src/Data/Text/Internal/Fusion.hs
+formatted       ba07ecca589f  text-2.1.4/src/Data/Text/Internal/Fusion.hs
 formatted       302377c53f7b  text-2.1.4/src/Data/Text/Internal/Fusion/CaseMapping.hs
 formatted       dedd0b131ebd  text-2.1.4/src/Data/Text/Internal/Fusion/Common.hs
 formatted       409276a926ad  text-2.1.4/src/Data/Text/Internal/Fusion/Size.hs
@@ -4701,7 +4701,7 @@ formatted       d5101c543192  text-2.1.4/src/Data/Text/Internal/IO.hs
 formatted       0071b5e15da7  text-2.1.4/src/Data/Text/Internal/IsAscii.hs
 formatted       b46b9354c55e  text-2.1.4/src/Data/Text/Internal/Lazy.hs
 formatted       a47c5b96657e  text-2.1.4/src/Data/Text/Internal/Lazy/Encoding/Fusion.hs
-formatted       6be4f0fdb82e  text-2.1.4/src/Data/Text/Internal/Lazy/Fusion.hs
+formatted       c834893886e7  text-2.1.4/src/Data/Text/Internal/Lazy/Fusion.hs
 formatted       39e989abbc32  text-2.1.4/src/Data/Text/Internal/Lazy/Search.hs
 formatted       8b020a0332fd  text-2.1.4/src/Data/Text/Internal/Measure.hs
 formatted       1a0fb1bc4732  text-2.1.4/src/Data/Text/Internal/PrimCompat.hs

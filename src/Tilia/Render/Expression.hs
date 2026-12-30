@@ -258,12 +258,11 @@ exprBody ctx site here = \case
         <> hsExprIn ctx (bodySite site) e
   HsPragE _ prag x -> case prag of
     HsPragSCC _ n ->
-      let pragma = txt "{-# SCC " <> writtenString n <> txt " #-}"
-       in ref pragma
-            <> indent
-              (if siteInBlock site then 1 else 0)
-              (ptr pragma)
-              (break <> hsExprIn ctx (bodySite site) x)
+      txt "{-# SCC "
+          <> writtenString n
+          <> txt " #-}"
+        >+> break
+          <> hsExprIn ctx (bodySite site) x
   HsEmbTy tok HsWC{hswc_body} ->
     keywordAt (spanOf tok) "type" <> space <> hsType ctx hswc_body
   HsHole holeKind -> case holeKind of
