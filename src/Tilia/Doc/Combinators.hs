@@ -204,8 +204,8 @@ brokenWhen b d = if b then broken d else d
 frangible :: Doc -> Doc
 frangible = DGroup Frangible
 
--- | Lay every 'Frangible' group of a document out flat, as it was written,
--- wherever it would run past the column limit.
+-- | Lay every 'Frangible' group of a document out flat, even where it runs
+-- past the column limit.
 infrangible :: Doc -> Doc
 infrangible = \case
   DGroup Frangible d -> DGroup Flat (infrangible d)
