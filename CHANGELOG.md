@@ -37,6 +37,10 @@
 * A conditional nested two deep in a conditional that comes out in two,
   as one going on past the bindings of a `let` does, is no longer written
   again as an empty copy of itself in the second. [PR 695].
+* Where a conditional varies what brackets written outside it hold, the
+  copy in each branch is broken past the column limit rather than held on
+  one line, so formatting such a module twice no longer changes it.
+  [PR 698].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
@@ -48,6 +52,7 @@
 [PR 693]: https://github.com/mrkkrp/tilia/pull/693
 [PR 695]: https://github.com/mrkkrp/tilia/pull/695
 [PR 696]: https://github.com/mrkkrp/tilia/pull/696
+[PR 698]: https://github.com/mrkkrp/tilia/pull/698
 
 ## Tilia 0.3.2.0
 

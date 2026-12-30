@@ -29,6 +29,7 @@ import Data.List
     uncons,
     unsnoc,
   )
+import Data.List qualified
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe
   ( catMaybes,
@@ -145,9 +146,14 @@ merge written conditionals guards varied settledOthers = go Broken
               | l /= Broken,
                 not (beginsWithChoice merged),
                 not (any printsLeftAlone xs) ->
-                  choice layout $ case fmap regionOf xs of
-                    r : rs | all (== r) rs -> xs
-                    _ -> fmap Doc.infrangible xs
+                  choice layout $
+                    if or
+                      [ intersects a b
+                      | a : bs <- Data.List.tails (mapMaybe extentOf xs),
+                        b <- bs
+                      ]
+                      then xs
+                      else fmap Doc.infrangible xs
             (WGroup _, merged)
               | ls@(l : more) <- [l | (WGroup l, _) <- wds],
                 any (/= l) more ->
@@ -1376,6 +1382,15 @@ weigh layout = go
 -- | Where the regions a document holds were written.
 writtenAt :: Doc -> Set Span
 writtenAt = foldRegions (\s _ -> Set.insert s)
+
+-- | The smallest span covering the outermost regions and brackets a
+-- document records.
+extentOf :: Doc -> Maybe Span
+extentOf = \case
+  DLocated s _ -> Just s
+  DFence s _ -> Just s
+  DBracket _ s _ -> s
+  d -> foldChildren extentOf d
 
 -- | Is this a region with nothing in it?
 emptyRegion :: Doc -> Bool
