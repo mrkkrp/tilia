@@ -20,6 +20,9 @@
 * With `leading-arrows`, the right-hand side of a type family equation
   broken after its `forall` goes a step in from the left-hand side rather
   than a column. [PR 687].
+* The `forall` of a type or data family instance that breaks after it
+  stays on the line of `type instance`, `data instance` or `type` rather
+  than going on a line of its own. [PR 687].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680

@@ -266,11 +266,14 @@ standaloneDerivDecl
 -- | A type family instance.
 tyFamInstDecl :: Ctx -> FamilyStyle -> TyFamInstDecl GhcPs -> Doc
 tyFamInstDecl ctx style TyFamInstDecl{..} =
-  txt keyword >+> break <> tyFamInstEqn ctx tfid_eqn
+  txt keyword >+> separator <> tyFamInstEqn ctx tfid_eqn
   where
     keyword = case style of
       Associated -> "type"
       Free -> "type instance"
+    separator = case feqn_bndrs tfid_eqn of
+      HsOuterImplicit _ -> break
+      HsOuterExplicit{} -> space
 
 -- | A data family instance.
 dataFamInstDecl :: Ctx -> FamilyStyle -> DataFamInstDecl GhcPs -> Doc
@@ -284,17 +287,22 @@ dataFamInstDecl ctx style (DataFamInstDecl eqn@FamEqn{..}) =
     (typeArgument ctx)
     feqn_fixity
     (eqnParens eqn)
-    outerBinders
+    beforeHead
     feqn_rhs
   where
     -- @data instance forall k (a :: k). D a = …@ binds its variables ahead
     -- of the head, exactly as a type family instance does.
-    outerBinders =
-      outerBndrs
-        ctx
-        break
-        (eqnHeadSpan eqn)
-        feqn_bndrs
+    beforeHead = case feqn_bndrs of
+      HsOuterImplicit _ -> break
+      HsOuterExplicit _ bndrs ->
+        space
+          <> quantifier
+            ctx
+            (Is #stepped)
+            break
+            Invisible
+            (eqnHeadSpan eqn)
+            bndrs
 
 -- | A @data family@ or @type family@ declaration.
 famDecl ::
