@@ -2,8 +2,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Interfaces, read straight out of interface files for the three latest
--- versions of GHC and off @ghc --show-iface@ for the rest, and the fixities
--- of the primitive operations, whose module has no interface file.
+-- versions of GHC and off @ghc --show-iface@ for the rest, and the exports
+-- and fixities of the primitive operations, whose module has no interface
+-- file.
 module Tilia.Fixity.Interface
   ( -- * Interfaces
     Interface (..),
@@ -19,7 +20,7 @@ module Tilia.Fixity.Interface
     shownInterface,
 
     -- * Primitive operations
-    primopFixities,
+    primopExports,
   )
 where
 
@@ -34,6 +35,8 @@ import Data.Char (isUpper, ord)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe, mapMaybe)
+import Data.Set (Set)
+import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
@@ -257,12 +260,16 @@ keyed table =
     | tag' : index' : space : written <- T.words <$> T.lines table,
       Just (tag, _) <- [T.uncons tag'],
       Right (index, _) <- [T.decimal index'],
-      let namespace = if space == "t" then InTypes else InTerms,
+      let namespace = tabled space,
       named <- case written of
         [n] -> [BuiltInSyntax namespace (OpName n)]
         [m, n] -> [InterfaceName m namespace (OpName n)]
         _ -> []
     ]
+
+-- | The namespace a table writes as @t@ or @v@.
+tabled :: Text -> Namespace
+tabled space = if space == "t" then InTypes else InTerms
 
 -- | A unit, which must be a real one: instantiated units come of Backpack.
 unit :: Get ()
@@ -578,13 +585,20 @@ moduleOf = go []
 ----------------------------------------------------------------------------
 -- Primitive operations
 
--- | The fixities of the primitive operations, by the name each series gives
--- the module GHC keeps them in, which has no interface file to read them
--- from.
-primopFixities :: Map Text Fixities
-primopFixities =
+-- | The names the module of primitive operations exports and the fixities
+-- declared there, by the name each series gives that module, which has no
+-- interface file to read them from.
+primopExports :: Map Text (Set (Namespace, OpName), Fixities)
+primopExports =
   Map.fromListWith
-    Map.union
-    [ (m, Map.fromList [((InTerms, OpName op), f) | (op, f) <- declared])
-    | (m, declared) <- [Ghc910.primops, Ghc912.primops, Ghc914.primops]
+    (<>)
+    [ ( m,
+        ( Set.fromList
+            [ (tabled space, OpName n)
+            | [space, n] <- T.words <$> T.lines names
+            ],
+          Map.fromList [((InTerms, OpName op), f) | (op, f) <- declared]
+        )
+      )
+    | (m, names, declared) <- [Ghc910.primops, Ghc912.primops, Ghc914.primops]
     ]

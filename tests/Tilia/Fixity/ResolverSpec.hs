@@ -1521,6 +1521,17 @@ withPlan plan = do
         Map.lookup (InTerms, OpName "seq") fixities
           `shouldBe` Just (Fixity RightAssoc 0)
 
+    it "settles the primitive operations a module hands on by name"
+      $ withFakeProject
+        [ ( "src/Prim.hs",
+            "{-# LANGUAGE MagicHash #-}\nmodule Prim (Int#, (+#), timesWord64#) where\nimport GHC.Prim\n"
+          )
+        ]
+      $ \rs ->
+        fixitiesOf rs "Prim"
+          `shouldReturn` Just
+            (Map.singleton (InTerms, OpName "+#") (Fixity LeftAssoc 6))
+
     it "answers for a module a package exposes but another one holds" $
       needs resolve "GHC.Num.Integer" (\_ -> pure ())
 
