@@ -75,7 +75,6 @@ import Tilia.Comments
   )
 import Tilia.Cpp
   ( answeredLeaves,
-    answeredLinearLeaves,
     correspondingBranches,
     countLeaves,
     describeCppError,
@@ -141,10 +140,7 @@ programDifference defaults astCheck extensions path before readTree after
     whatParsed = either (const Nothing) Just
     underCpp = case astCheck of
       NoAstCheck -> Nothing
-      EachCppBranch -> case correspondingBranches before after of
-        Left _ ->
-          Just "the input or output could not be split into configurations"
-        Right pairs -> firstJust [compareBranch b a | (b, a) <- pairs]
+      EachCppBranch -> eachBranch
       EachCppConfiguration limit ->
         case (countLeaves before, countLeaves after) of
           (Left why, _) -> unsplit "input" why
@@ -158,14 +154,16 @@ programDifference defaults astCheck extensions path before readTree after
                       <> " to "
                       <> tshow came
                   )
-            | otherwise -> case (enumerate before, enumerate after) of
-                (Left why, _) -> unsplit "input" why
-                (_, Left why) -> unsplit "output" why
-                (Right b, Right a) -> alongside b a
-            where
-              enumerate
-                | went <= toInteger limit = answeredLeaves
-                | otherwise = answeredLinearLeaves
+            | went > toInteger limit -> eachBranch
+            | otherwise ->
+                case (answeredLeaves before, answeredLeaves after) of
+                  (Left why, _) -> unsplit "input" why
+                  (_, Left why) -> unsplit "output" why
+                  (Right b, Right a) -> alongside b a
+    eachBranch = case correspondingBranches before after of
+      Left _ ->
+        Just "the input or output could not be split into configurations"
+      Right pairs -> firstJust [compareBranch b a | (b, a) <- pairs]
     unsplit side why =
       Just ("the " <> side <> "'s configurations: " <> describeCppError why)
     alongside went came =

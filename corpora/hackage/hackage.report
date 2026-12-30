@@ -15,127 +15,127 @@ partly-checked (41)
 ==========================================================================
 
 Agda-2.8.0/src/full/Agda/Main.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 QuickCheck-2.18.0.0/src/Test/QuickCheck.hs
-    512 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    512 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 QuickCheck-2.18.0.0/src/Test/QuickCheck/Arbitrary.hs
-    55296 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    55296 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 QuickCheck-2.18.0.0/src/Test/QuickCheck/Exception.hs
-    96 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    96 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 QuickCheck-2.18.0.0/src/Test/QuickCheck/Function.hs
-    4096 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    4096 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 async-2.2.6/Control/Concurrent/Async/Internal.hs
-    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    1024 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 cryptonite-0.30/Crypto/Number/Compat.hs
-    180 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    180 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 dlist-1.0/Data/DList/Internal.hs
-    512 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    512 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 fsnotify-0.4.4.0/test/FSNotify/Test/Util.hs
-    384 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    384 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 hashable-1.5.1.0/src/Data/Hashable/Class.hs
-    4608 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    4608 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 hspec-core-2.11.17/vendor/async-2.2.5/Control/Concurrent/Async.hs
-    256 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    256 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 intero-0.1.40/src/GhciInfo.hs
-    72 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    72 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 intero-0.1.40/src/Main.hs
-    1536 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    1536 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 lens-5.3.6/src/Control/Lens/Wrapped.hs
-    538968064 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    538968064 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 lens-5.3.6/src/Language/Haskell/TH/Lens.hs
-    6291456 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    6291456 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 microlens-0.5.0.0/src/Lens/Micro.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 microlens-0.5.0.0/src/Lens/Micro/Internal.hs
-    96 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    96 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 optics-0.4.2.1/tests/Optics/Tests/Utils.hs
-    2048 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    2048 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 semigroupoids-6.0.2/src/Data/Functor/Bind/Class.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 singletons-3.0.4/src/Data/Singletons.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 stm-2.5.3.1/Control/Monad/STM.hs
-    72 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    72 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 text-2.1.4/src/Data/Text.hs
-    192 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    192 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 th-abstraction-0.7.2.0/test/Main.hs
-    4096 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    4096 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Applicative/Backwards.hs
-    3072 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    3072 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Applicative/Lift.hs
-    96 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    96 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/Accum.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/Except.hs
-    1536 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    1536 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/Identity.hs
-    12288 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    12288 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/Maybe.hs
-    1536 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    1536 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/RWS/Lazy.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/RWS/Strict.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/Reader.hs
-    24576 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    24576 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/State/Lazy.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/State/Strict.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/Writer/Lazy.hs
-    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    1024 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Control/Monad/Trans/Writer/Strict.hs
-    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    1024 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Data/Functor/Constant.hs
-    12288 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    12288 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/Data/Functor/Reverse.hs
-    6144 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    6144 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/legacy/pre709/Data/Functor/Identity.hs
-    256 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    256 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 transformers-0.6.3.0/legacy/pre711/Data/Functor/Product.hs
-    128 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    128 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 unliftio-0.2.25.1/src/UnliftIO/Directory.hs
-    1024 configurations is more than the 64 this checks, so only the ones varying a single conditional were compared
+    1024 configurations is more than the 64 this checks, so only one for each branch of each conditional was compared
 
 ==========================================================================
 declined (15)

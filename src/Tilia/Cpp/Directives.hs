@@ -26,10 +26,8 @@ module Tilia.Cpp.Directives
     ruledOutBranch,
     unconditionalErrors,
     Assignment,
-    split,
     countLeaves,
     answeredLeaves,
-    answeredLinearLeaves,
 
     -- * Conditionals
     readConditionals,
@@ -45,6 +43,7 @@ module Tilia.Cpp.Directives
 where
 
 import Data.Choice (Choice, fromBool, isTrue)
+import Data.Containers.ListUtils (nubOrd)
 import Data.List (isSuffixOf)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -266,15 +265,13 @@ coveringLeaves readable source = do
   forest <- readConditionals source
   let groups = allGroups forest
       broad =
-        [ (a, leaf)
-        | k <- [0 .. maximum (1 : fmap gsCount groups) - 1],
-          let a =
-                Map.fromList
-                  [(gsGuards gs, min k (gsCount gs - 1)) | gs <- groups],
-          possible forest a,
-          let leaf = configurationOf forest a source,
-          null (unconditionalErrors leaf)
-        ]
+        answeredLeavesOf
+          forest
+          [ Map.fromList
+              [(gsGuards gs, min k (gsCount gs - 1)) | gs <- groups]
+          | k <- [0 .. maximum (1 : fmap gsCount groups) - 1]
+          ]
+          source
       taken = Set.fromList (concatMap (reachedBy forest . fst) broad)
       rest =
         [ a
@@ -298,18 +295,45 @@ leavesOf ::
   -- | The module.
   Text ->
   [Text]
-leavesOf readable forest assignments source =
-  [ readable leaf
-  | leaf <-
-      distinct
-        [ configurationOf forest a source
-        | a <- assignments,
-          possible forest (completed forest a)
-        ],
+leavesOf readable forest assignments =
+  fmap readable
+    . Set.toList
+    . Set.fromList
+    . fmap snd
+    . answeredLeavesOf forest assignments
+
+-- | The configurations of a module that the assignments select and the
+-- preprocessor could produce, and the answers that reach each, leaving out
+-- those that end in @#error@.
+answeredLeavesOf ::
+  -- | The module's conditionals.
+  [GroupSpec] ->
+  -- | The assignments.
+  [Assignment] ->
+  -- | The module.
+  Text ->
+  [(Assignment, Text)]
+answeredLeavesOf forest assignments source =
+  [ (answers, leaf)
+  | answers <- nubOrd (fmap (completed forest) assignments),
+    possible forest answers,
+    let leaf = configurationOf forest answers source,
     null (unconditionalErrors leaf)
   ]
+
+-- | Every assignment that answers just the conditionals the configuration
+-- it selects reaches.
+allAssignments :: [GroupSpec] -> [Assignment]
+allAssignments = go Map.empty
   where
-    distinct = Map.elems . Map.fromList . fmap (\t -> (t, t))
+    go asked = \case
+      [] -> [asked]
+      gs : rest ->
+        concat
+          [ go (Map.insert (gsGuards gs) i asked) (nestedIn gs i <> rest)
+          | i <-
+              maybe [0 .. gsCount gs - 1] pure (Map.lookup (gsGuards gs) asked)
+          ]
 
 -- | The empty assignment, and then one for every branch of every
 -- conditional, which reaches the conditional and takes the branch.
@@ -485,14 +509,6 @@ unconditionalErrors source =
 -- | Which branch every question was answered with to reach a configuration.
 type Assignment = Map [Guard] Int
 
--- | Split a module on its first outermost conditional, and on every other
--- one written behind the same directives, wherever in the module it sits.
-split :: Text -> Maybe Split
-split source = do
-  forest <- scanConditionals source
-  gs <- listToMaybe forest
-  pure (splitOn gs forest source)
-
 -- | How many configurations a module has, without building any of them,
 -- and so counting those no definition of the macros gives.
 countLeaves :: Text -> Either CppError Integer
@@ -535,63 +551,12 @@ guardsToTie = 4096
 -- | Every configuration some definition of the macros gives, as cpp hands
 -- it to GHC, and the answers that reach it.
 answeredLeaves :: Text -> Either CppError [(Assignment, Text)]
-answeredLeaves =
-  fmap (filter (isJust . implied . Map.toList . fst)) . go Map.empty
-  where
-    go answers source = case split source of
-      Nothing -> answeredLeaf answers source
-      Just c ->
-        concat
-          <$> traverse
-            (\(i, t) -> go (Map.insert (splitGuards c) i answers) t)
-            (zip [0 ..] (splitTexts c))
-
--- | Configurations enough for each branch of each conditional to be taken
--- in one of them, as cpp hands them to GHC, and the answers that reach
--- each: the first branch of a conditional is followed through, and every
--- other one with each conditional still to answer taking its first branch.
-answeredLinearLeaves :: Text -> Either CppError [(Assignment, Text)]
-answeredLinearLeaves =
-  fmap (filter (isJust . implied . Map.toList . fst)) . go Map.empty
-  where
-    go answers source = case split source of
-      Nothing -> answeredLeaf answers source
-      Just c -> case zip [0 ..] (splitTexts c) of
-        [] -> Right []
-        (i, first) : rest ->
-          (<>)
-            <$> go (Map.insert (splitGuards c) i answers) first
-            <*> (concat <$> traverse (held answers (splitGuards c)) rest)
-      where
-        held before gs (i, t) = answeredBaseline (Map.insert gs i before) t
-
--- | The configuration in which every question still to be asked takes its
--- first branch, and the answers that give it, unless it aborts with
--- @#error@.
-answeredBaseline ::
-  -- | The answers given so far.
-  Assignment ->
-  -- | What they leave of the module.
-  Text ->
-  Either CppError [(Assignment, Text)]
-answeredBaseline answers source = case split source of
-  Nothing -> answeredLeaf answers source
-  Just c -> case splitTexts c of
-    [] -> Right [(answers, source)]
-    t : _ -> answeredBaseline (Map.insert (splitGuards c) 0 answers) t
-
--- | A module with every conditional answered, as cpp hands it to GHC, and
--- the answers that reach it, unless it aborts with @#error@.
-answeredLeaf ::
-  -- | The answers that reach it.
-  Assignment ->
-  -- | The module, with every conditional answered.
-  Text ->
-  Either CppError [(Assignment, Text)]
-answeredLeaf answers source
-  | null (unconditionalErrors source) =
-      [(answers, cppExpansion source)] <$ readConditionals source
-  | otherwise = Right []
+answeredLeaves source = do
+  forest <- readConditionals source
+  pure
+    ( fmap cppExpansion
+        <$> answeredLeavesOf forest (allAssignments forest) source
+    )
 
 ----------------------------------------------------------------------------
 -- Conditionals

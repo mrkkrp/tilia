@@ -19,7 +19,6 @@ module Tilia.Cpp
     correspondingBranches,
     countLeaves,
     answeredLeaves,
-    answeredLinearLeaves,
   )
 where
 

@@ -86,10 +86,24 @@ data AstCheck
   = -- | Not at all.
     NoAstCheck
   | -- | In one configuration for each branch of each conditional, as a run
-    -- does.
+    -- does. This is a weaker and cheaper check. Each branch is taken in
+    -- some configuration, though not each combination of branches. A
+    -- configuration one side has and the other lacks shows only as a
+    -- difference between the trees, and a configuration of the input that
+    -- does not parse is passed over, as it may be meant for another
+    -- platform.
     EachCppBranch
-  | -- | In every configuration, up to as many as given, and past that in
-    -- the ones varying a single conditional, once both sides have as many.
+  | -- | In every configuration, up to as many as given, and past that as
+    -- 'EachCppBranch' does, once both sides have as many. This is a
+    -- stricter and more expensive check that is reserved for the corpus
+    -- tests. The number of configurations of the two sides is compared
+    -- first. Up to the limit, the configurations of each side are
+    -- enumerated on their own, every combination of branches, and matched
+    -- by the answers that reach them, so a configuration one side has and
+    -- the other lacks is reported as such, and the check does not rely on
+    -- how 'EachCppBranch' pairs them. A configuration of the input that
+    -- does not parse is reported rather than passed over, past the limit
+    -- too.
     EachCppConfiguration Int
   deriving (Eq, Show)
 

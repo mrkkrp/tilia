@@ -654,8 +654,8 @@ checkPure coloration package source expected checked unchecked =
             ( count went
                 <> " configurations is more than the "
                 <> count (toInteger configurationsToCheck)
-                <> " this checks, so only the ones varying a single"
-                <> " conditional were compared"
+                <> " this checks, so only one for each branch of each"
+                <> " conditional was compared"
             )
       | otherwise -> told formatted Formatted ""
     (Left e@NotEquivalent{}, Just (Right printed, _)) ->
