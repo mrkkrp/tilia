@@ -187,7 +187,7 @@ shrinkDoc = filter (not . dangles) . smaller
 smaller :: Doc -> [Doc]
 smaller = \case
   DEmpty -> []
-  DText c t -> DText c <$> filter (not . T.null) (T.inits t)
+  DText c t -> DText c <$> filter (not . T.null) (T.inits (T.dropEnd 1 t))
   DSpace -> [DEmpty]
   DBreak -> [DEmpty, DSpace]
   DBreak' -> [DEmpty]
