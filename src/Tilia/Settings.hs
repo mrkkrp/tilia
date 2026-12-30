@@ -19,14 +19,22 @@ module Tilia.Settings
 where
 
 import Control.Monad (foldM)
-import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
+import Data.Bifunctor (first)
+import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
-import Data.Text.Read qualified as T
 import System.Directory (doesFileExist)
 import System.FilePath ((</>))
+import Toml.Semantics
+  ( SemanticError (..),
+    SemanticErrorKind (..),
+    Table' (..),
+    Value' (..),
+    semantics,
+  )
+import Toml.Syntax (Located (..), Position (..), parseRawToml)
 
 import Tilia.Utils (byteOrderMark, readBytes, tshow)
 
@@ -134,69 +142,45 @@ readSettings root = do
   where
     decoded = snd . byteOrderMark . T.decodeUtf8Lenient
 
--- | Read the settings a file holds: TOML, but only lines of @key = value@
--- where a value is @true@, @false@ or a whole number.
+-- | Read the settings a file of TOML holds.
 parseSettings :: Text -> Either SettingsProblem Settings
-parseSettings written =
-  fst <$> foldM line (blank, Map.empty) (zip [1 ..] (T.lines written))
+parseSettings written = do
+  exprs <- first syntaxError (parseRawToml written)
+  MkTable table <- first semanticError (semantics exprs)
+  foldM
+    set
+    defaultSettings{settingsName = "read"}
+    (sortOn (posIndex . fst . snd) (Map.toList table))
   where
-    blank = defaultSettings{settingsName = "read"}
-    line known (n, l) = entry (n, l) >>= maybe (Right known) (set known)
-    entry (n, l) = case T.strip (T.takeWhile (/= '#') l) of
-      "" -> Right Nothing
-      t
-        | (key, rest) <- T.breakOn "=" t,
-          Just v <- T.stripPrefix "=" rest,
-          bare (T.strip key) ->
-            Just . (n,T.strip key,) <$> value n (T.strip v)
-        | otherwise -> malformed n "expected a line of key = value"
-    bare key = not (T.null key) && T.all keyChar key
-    keyChar c =
-      isAsciiLower c || isAsciiUpper c || isDigit c || c == '-' || c == '_'
-    value n = \case
-      "true" -> Right (Flag True)
-      "false" -> Right (Flag False)
-      v
-        | Right (i, "") <- T.signed T.decimal v,
-          not (leadingZero v) ->
-            Right (Number i)
-        | otherwise -> malformed n "a value is true, false or a whole number"
-    leadingZero v = case T.unpack (T.dropWhile (`elem` ['+', '-']) v) of
-      '0' : _ : _ -> True
-      _ -> False
-    set (settings, seen) (n, key, v) = case Map.lookup key seen of
-      Just earlier ->
-        malformed n (key <> " is already set on line " <> tshow earlier)
-      Nothing -> (,Map.insert key n seen) <$> setting settings n key v
-    setting settings n key v = case (key, v) of
-      ("column-limit", Number i)
+    syntaxError (Located p why) = SettingsMalformed (posLine p) (T.pack why)
+    semanticError (SemanticError p key kind) =
+      SettingsMalformed (posLine p) $
+        key <> case kind of
+          AlreadyAssigned -> " is already set"
+          ClosedTable -> " is already a table"
+          ImplicitlyTable -> " is already a table"
+    set settings (key, (p, v)) = case (key, v) of
+      ("column-limit", Integer' _ i)
         | 0 < i && i <= toInteger (maxBound :: Int) ->
             Right settings{settingsColumnLimit = fromInteger i}
       ("column-limit", _) ->
-        malformed n "column-limit is a whole number greater than 0"
-      ("indentation", Number 2) ->
+        malformed p "column-limit is a whole number greater than 0"
+      ("indentation", Integer' _ 2) ->
         Right settings{settingsIndentation = TwoColumns}
-      ("indentation", Number 4) ->
+      ("indentation", Integer' _ 4) ->
         Right settings{settingsIndentation = FourColumns}
-      ("indentation", _) -> malformed n "indentation is 2 or 4"
-      ("leading-commas", Flag b) ->
+      ("indentation", _) -> malformed p "indentation is 2 or 4"
+      ("leading-commas", Bool' _ b) ->
         Right
           settings
             { settingsCommaStyle = if b then LeadingCommas else TrailingCommas
             }
-      ("leading-commas", _) -> malformed n "leading-commas is true or false"
-      ("leading-arrows", Flag b) ->
+      ("leading-commas", _) -> malformed p "leading-commas is true or false"
+      ("leading-arrows", Bool' _ b) ->
         Right
           settings
             { settingsArrowStyle = if b then LeadingArrows else TrailingArrows
             }
-      ("leading-arrows", _) -> malformed n "leading-arrows is true or false"
-      _ -> malformed n ("there is no setting " <> key)
-    malformed n = Left . SettingsMalformed n
-
--- | A value a setting can take.
-data Value
-  = -- | @true@ or @false@.
-    Flag Bool
-  | -- | A whole number.
-    Number Integer
+      ("leading-arrows", _) -> malformed p "leading-arrows is true or false"
+      _ -> malformed p ("there is no setting " <> key)
+    malformed p = Left . SettingsMalformed (posLine p)
