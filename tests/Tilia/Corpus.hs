@@ -52,13 +52,13 @@ import System.Environment (lookupEnv)
 import System.FilePath (splitDirectories, takeDirectory, (</>))
 
 import Tilia.Cabal.Fetch (tarballUrl)
-import Tilia.Cabal.Package (newPackageReader, sourceExtensions)
-import Tilia.Cabal.Project (Project (..), findProject)
-import Tilia.Cabal.Target
-  ( describeProjectProblem,
-    packageFilesOf,
-    projectModules,
+import Tilia.Cabal.Package
+  ( describePackageProblem,
+    newPackageReader,
+    sourceExtensions,
   )
+import Tilia.Cabal.Project (Project (..), findProject)
+import Tilia.Cabal.Target (projectModules)
 import Tilia.Pragma (Defaults)
 import Tilia.TestUtils (haskellFilesIn)
 import Tilia.Utils (withFallback, writeByRename)
@@ -921,9 +921,8 @@ ownModulesReaderFor corpus
               Just modules -> pure modules
               Nothing -> do
                 modules <-
-                  either (fail . T.unpack . describeProjectProblem) pure
-                    =<< either (pure . Left) projectModules
-                    =<< packageFilesOf root
+                  either (fail . T.unpack . describePackageProblem) pure
+                    =<< projectModules root
                 atomicModifyIORef' known $
                   (,()) . Map.insert (projectPath root) modules
                 pure modules

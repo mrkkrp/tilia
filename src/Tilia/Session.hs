@@ -15,18 +15,15 @@ where
 import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
-import Data.Bifunctor (first)
 import Data.Choice (Choice, isTrue)
 import Data.IORef (IORef, newIORef, readIORef)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Version (Version, versionBranch)
 import GHC.Driver.Session (OnOff (..))
 import GHC.LanguageExtensions.Type (Extension)
-import System.FilePath ((</>))
 
 import Tilia.Cabal.Fetch (fetchUninstalled)
 import Tilia.Cabal.Package (PackageReader, newPackageReader)
@@ -37,9 +34,8 @@ import Tilia.Cabal.Plan
     plannedCompiler,
     plannedFlags,
   )
-import Tilia.Cabal.Project (Project (..), findProject)
+import Tilia.Cabal.Project (Project (..))
 import Tilia.Cabal.Solve (solvePlan)
-import Tilia.Cabal.Target (packageFilesOf, projectModules)
 import Tilia.Cache (openCache)
 import Tilia.Cpp.Macros (Macros, versionMacros)
 import Tilia.Fixity.Debug (FixityNotes)
@@ -50,20 +46,15 @@ import Tilia.Fixity.Resolver
     newResolverFrom,
     newResolverVia,
   )
-import Tilia.Format.Error (FormatError (..), projectOrFormatError)
+import Tilia.Format.Error (FormatError)
 import Tilia.Pragma (defaultsOf)
-import Tilia.Settings (Settings (..), readSettings, settingsFile)
+import Tilia.Syntagma (Syntagma (..), readSyntagma)
 import Tilia.Terminal.Progress (ProgressCallbacks)
 
 -- | What a run works out once and then uses for every file.
 data Session = Session
-  { -- | The project.
-    sessionProject :: Project,
-    -- | The modules the project's own packages declare, each with the names
-    -- of those that declare it.
-    sessionOwnModules :: Map Text (Set Text),
-    -- | What the project sets in its @tilia.toml@.
-    sessionSettings :: Settings,
+  { -- | What the run read about the project.
+    sessionSyntagma :: Syntagma,
     -- | What can be asked about the modules a file imports.
     sessionResolver :: Resolver,
     -- | What the plan settles about the questions a file's conditionals
@@ -114,8 +105,8 @@ astCheckFor checkAst =
 
 -- | Settle everything that does not depend on the file being formatted.
 newSession ::
-  -- | The project.
-  Project ->
+  -- | What the run read about the project.
+  Syntagma ->
   -- | Whether to read from and write to the cache.
   Choice "useCache" ->
   -- | Whether to download sources that are missing.
@@ -131,24 +122,28 @@ newSession ::
   ProgressCallbacks ->
   IO (Either FormatError Session)
 newSession
-  project
+  syntagma
   caching
   downloading
   checkAst
   checkIdempotence
   debugFixity
   progress = runExceptT $ do
-    (settings, packages, ownModules) <- fromProject project
+    let project = syntagmaProject syntagma
     installed <- liftIO (getInstalledPackages =<< openCache caching)
     repo <- liftIO (hackageRepository (projectConfigFiles project))
     plan <-
       liftIO
-        (solvePlan caching downloading installed repo project packages progress)
+        (solvePlan caching downloading installed repo project progress)
     when (isTrue downloading) $
       liftIO (fetchUninstalled repo plan progress)
     packageReader <-
       liftIO
-        (newPackageReader (plannedCompiler plan) (plannedFlags plan) packages)
+        ( newPackageReader
+            (plannedCompiler plan)
+            (plannedFlags plan)
+            (projectPackages project)
+        )
     resolver <-
       liftIO
         ( newResolverVia
@@ -165,9 +160,7 @@ newSession
         else pure Nothing
     pure
       Session
-        { sessionProject = project,
-          sessionOwnModules = ownModules,
-          sessionSettings = settings,
+        { sessionSyntagma = syntagma,
           sessionResolver = resolver,
           sessionMacros = macrosOf plan,
           sessionPackage = packageReader,
@@ -206,14 +199,11 @@ compiledSession ::
   Choice "checkIdempotence" ->
   IO (Either FormatError Session)
 compiledSession file Compiled{..} checkAst checkIdempotence = runExceptT $ do
-  project <- ExceptT (projectOrFormatError file <$> findProject file)
-  (settings, _, ownModules) <- fromProject project
+  syntagma <- ExceptT (readSyntagma file)
   resolver <- liftIO (newResolverFrom compiledInterface)
   pure
     Session
-      { sessionProject = project,
-        sessionOwnModules = ownModules,
-        sessionSettings = settings,
+      { sessionSyntagma = syntagma,
         sessionResolver = resolver,
         sessionMacros =
           versionMacros
@@ -236,18 +226,3 @@ fixityNotesOf :: Session -> IO (Map FilePath FixityNotes)
 fixityNotesOf session = case sessionFixityNotes session of
   Nothing -> pure Map.empty
   Just ref -> readIORef ref
-
--- | What a session takes from the project itself: its settings, the
--- @.cabal@ files of its packages and the modules they declare.
-fromProject ::
-  Project ->
-  ExceptT FormatError IO (Settings, [FilePath], Map Text (Set Text))
-fromProject project = do
-  settings <-
-    ExceptT
-      (first (InvalidSettings (root </> settingsFile)) <$> readSettings root)
-  packages <- ExceptT (first (NoOwnModules root) <$> packageFilesOf project)
-  ownModules <- ExceptT (first (NoOwnModules root) <$> projectModules packages)
-  pure (settings, packages, ownModules)
-  where
-    root = projectPath project

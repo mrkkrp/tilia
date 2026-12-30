@@ -1,7 +1,8 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Finding the project a file belongs to.
+-- | Finding the project a file belongs to: its configuration and its
+-- packages.
 module Tilia.Cabal.ProjectSpec (spec) where
 
 import Data.Text (Text)
@@ -40,9 +41,10 @@ spec = do
 
   describe "marker precedence" $ do
     it "prefers cabal.project to a bare .cabal file" $
-      withFiles [("cabal.project", ""), ("thing.cabal", "")] $ \dir -> do
-        root <- findWellFormed dir
-        (projectMarker <$> root) `shouldBe` Just ProjectFile
+      withFiles [("cabal.project", "packages: .\n"), ("thing.cabal", "")] $
+        \dir -> do
+          root <- findWellFormed dir
+          (projectMarker <$> root) `shouldBe` Just ProjectFile
 
     it "accepts a bare .cabal file when there is no project" $
       withFiles [("thing.cabal", "")] $ \dir -> do
@@ -62,7 +64,8 @@ spec = do
 
     it "climbs past a package to the project that contains it"
       $ withFiles
-        [ ("cabal.project", ""),
+        [ ("cabal.project", "packages: .\n"),
+          ("thing.cabal", ""),
           ("packages/inner/placeholder", "")
         ]
       $ \dir -> do
@@ -71,7 +74,7 @@ spec = do
 
     it "climbs past a package that has its own .cabal"
       $ withFiles
-        [ ("cabal.project", ""),
+        [ ("cabal.project", "packages: packages/inner\n"),
           ("packages/inner/inner.cabal", "")
         ]
       $ \dir -> do
@@ -82,7 +85,7 @@ spec = do
     it "takes the nearest project of the ones above"
       $ withFiles
         [ ("cabal.project", ""),
-          ("packages/inner/cabal.project", ""),
+          ("packages/inner/cabal.project", "packages: .\n"),
           ("packages/inner/inner.cabal", "")
         ]
       $ \dir -> do
@@ -100,7 +103,7 @@ spec = do
 
     it "climbs to a project past a package that is not the one asked about"
       $ withFiles
-        [ ("cabal.project", ""),
+        [ ("cabal.project", "packages: .\n"),
           ("outer.cabal", ""),
           ("packages/inner/inner.cabal", "")
         ]
@@ -108,12 +111,16 @@ spec = do
         root <- findWellFormed (dir </> "packages" </> "inner")
         (projectMarker <$> root) `shouldBe` Just ProjectFile
 
-  describe "a file that does not exist yet" $
-    it "belongs to the project of the directory it would be in" $
-      withFiles [("cabal.project", ""), ("src/A.hs", "module A where\n")] $
-        \dir -> do
-          root <- findWellFormed (dir </> "src" </> "New.hs")
-          (projectPath <$> root) `shouldBe` Just dir
+  describe "a file that does not exist yet"
+    $ it "belongs to the project of the directory it would be in"
+    $ withFiles
+      [ ("cabal.project", "packages: .\n"),
+        ("a.cabal", ""),
+        ("src/A.hs", "module A where\n")
+      ]
+    $ \dir -> do
+      root <- findWellFormed (dir </> "src" </> "New.hs")
+      (projectPath <$> root) `shouldBe` Just dir
 
   describe "the configuration files of a project"
     $ it "pass over an import that cannot be read, absent or a URL"
@@ -124,7 +131,9 @@ spec = do
           \import: https://example.com/remote.config\n\
           \import: more.config\n"
         ),
-        ("more.config", "packages: two\n")
+        ("more.config", "packages: two\n"),
+        ("one/one.cabal", ""),
+        ("two/two.cabal", "")
       ]
     $ \dir -> do
       Just project <- findWellFormed dir
@@ -136,7 +145,7 @@ spec = do
       withFiles [("cabal.project", "packages: {\n")] $ \dir -> do
         root <- canonicalizePath dir
         findProject dir >>= \case
-          Just (Left (MalformedProject path file _)) ->
+          Just (Left (MalformedProject path (ProjectDoesNotParse file _))) ->
             (path, file) `shouldBe` (root, root </> "cabal.project")
           found -> expectationFailure ("found " <> show found)
 
@@ -154,6 +163,12 @@ spec = do
       $ \dir ->
         failure dir
           >>= (`shouldSatisfy` T.isInfixOf "more.config does not parse:")
+
+  describe "a cabal.project naming nothing that exists" $
+    it "is said to name no packages" $
+      withFiles [("cabal.project", "packages: nowhere\n")] $ \dir ->
+        failure dir
+          >>= (`shouldSatisfy` T.isInfixOf "names no packages that exist")
 
   describe "no project" $
     it "gives up rather than guessing" $

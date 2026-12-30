@@ -71,6 +71,7 @@ packageCache = describe "where the package cache is looked for" $ do
       let config = dir </> "config"
       writeUtf8File (dir </> "cabal.project") . T.pack $
         "packages: .\nremote-repo-cache: " <> (dir </> "project") <> "\n"
+      writeUtf8File (dir </> "thing.cabal") ""
       writeUtf8File config . T.pack $
         "remote-repo-cache: " <> (dir </> "user") <> "\n"
       withEnvironment [("CABAL_CONFIG", config)] $

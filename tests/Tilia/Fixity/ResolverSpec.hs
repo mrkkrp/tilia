@@ -557,7 +557,6 @@ solvedFor dir = do
     installed
     repo
     project
-    [dir </> "project.cabal"]
     noProgressReporting
 
 -- | A project whose one dependency is a @source-repository-package@, with

@@ -16,8 +16,12 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import Tilia.Cabal.Package (PackageProblem (..), describePackageProblem)
-import Tilia.Cabal.Project (MalformedProject (..), Project)
-import Tilia.Cabal.Target (ProjectProblem (..), describeProjectProblem)
+import Tilia.Cabal.Project
+  ( MalformedProject (..),
+    Project,
+    ProjectProblem,
+    describeProjectProblem,
+  )
 import Tilia.Cpp (CppError (..), describeCppError)
 import Tilia.Fixity (OpName)
 import Tilia.Fixity.Scope (Unknown, describeUnknown)
@@ -32,7 +36,7 @@ data FormatError
   = -- | No @cabal.project@ or @.cabal@ file above it.
     NoProject FilePath
   | -- | A project whose own modules could not be told, and why.
-    NoOwnModules FilePath ProjectProblem
+    NoOwnModules FilePath (Either ProjectProblem PackageProblem)
   | -- | The project's @tilia.toml@ cannot be used, and why.
     InvalidSettings FilePath SettingsProblem
   | -- | The extensions in force in the file could not be settled, and why.
@@ -74,8 +78,8 @@ data FormatError
     Translated FilePath Text
 
 -- | Turn what 'Tilia.Cabal.Project.findProject' found around a path into
--- the project, or into the error that there is none or that its
--- configuration does not parse makes.
+-- the project, or into the error that there is none or that it cannot be
+-- read makes.
 projectOrFormatError ::
   -- | The path.
   FilePath ->
@@ -84,8 +88,8 @@ projectOrFormatError ::
   Either FormatError Project
 projectOrFormatError path = \case
   Nothing -> Left (NoProject path)
-  Just (Left (MalformedProject root file why)) ->
-    Left (NoOwnModules root (ProjectMalformed file why))
+  Just (Left (MalformedProject root problem)) ->
+    Left (NoOwnModules root (Left problem))
   Just (Right project) -> Right project
 
 -- | Say what went wrong.
@@ -99,7 +103,7 @@ describeFormatError coloration = \case
     "cannot tell which modules the project in "
       <> file root
       <> " declares: "
-      <> describeProjectProblem problem
+      <> either describeProjectProblem describePackageProblem problem
   InvalidSettings path problem ->
     "cannot use " <> file path <> ": " <> describeSettingsProblem problem
   NoPackage path problem ->

@@ -38,10 +38,10 @@ import Tilia.Cabal.Plan
 import Tilia.Cabal.Project
   ( MalformedProject (..),
     Project (..),
+    describeProjectProblem,
     findProject,
   )
 import Tilia.Cabal.Solve (solvePlan)
-import Tilia.Cabal.Target (describeProjectProblem, packageFilesOf)
 import Tilia.Cache (openCache)
 import Tilia.PackageDb
   ( Installed (..),
@@ -72,24 +72,20 @@ prepare =
   findProject "." >>= \case
     Nothing ->
       pure (Left "no cabal.project or .cabal file above this directory")
-    Just (Left (MalformedProject _ file why)) ->
-      pure (Left (T.pack file <> " does not parse: " <> why))
-    Just (Right root) ->
-      packageFilesOf root >>= \case
-        Left problem -> pure (Left (describeProjectProblem problem))
-        Right packages -> do
-          installed <- getInstalledPackages =<< openCache (Do #useCache)
-          repo <- hackageRepository (projectConfigFiles root)
-          plan <-
-            solvePlan
-              (Do #useCache)
-              (Do #download)
-              installed
-              repo
-              root
-              packages
-              noProgressReporting
-          Right plan <$ fetchMissingSources repo plan
+    Just (Left (MalformedProject _ problem)) ->
+      pure (Left (describeProjectProblem problem))
+    Just (Right root) -> do
+      installed <- getInstalledPackages =<< openCache (Do #useCache)
+      repo <- hackageRepository (projectConfigFiles root)
+      plan <-
+        solvePlan
+          (Do #useCache)
+          (Do #download)
+          installed
+          repo
+          root
+          noProgressReporting
+      Right plan <$ fetchMissingSources repo plan
 
 -- | Fetch the source of every planned package the specs read that is not
 -- already here, installed ones included.

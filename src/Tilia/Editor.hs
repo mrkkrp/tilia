@@ -15,21 +15,17 @@ where
 import Data.Choice (Choice)
 import Data.Text (Text)
 
-import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Format (Outcome (..), formatFile)
-import Tilia.Format.Error
-  ( FormatError,
-    describeFormatError,
-    projectOrFormatError,
-  )
-import Tilia.Ignore (isIgnoredInProject)
+import Tilia.Format.Error (FormatError, describeFormatError)
+import Tilia.Ignore (ignores)
 import Tilia.Session
   ( Compiled (..),
     Session,
     compiledSession,
     newSession,
-    sessionProject,
+    sessionSyntagma,
   )
+import Tilia.Syntagma (Syntagma (..), readSyntagma)
 import Tilia.Terminal.Progress (noProgressReporting)
 
 -- | Create a 'Session' for the project a file belongs to.
@@ -55,11 +51,11 @@ editorSession
   checkAst
   checkIdempotence
   debugFixity =
-    projectOrFormatError file <$> findProject file >>= \case
+    readSyntagma file >>= \case
       Left e -> pure (Left e)
-      Right project ->
+      Right syntagma ->
         newSession
-          project
+          syntagma
           caching
           downloading
           checkAst
@@ -79,6 +75,6 @@ formatBuffer ::
   Text ->
   IO Outcome
 formatBuffer session file before =
-  isIgnoredInProject (projectPath (sessionProject session)) file >>= \case
+  ignores (syntagmaIgnored (sessionSyntagma session)) file >>= \case
     True -> pure Unchanged
     False -> formatFile session file before

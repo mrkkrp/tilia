@@ -168,6 +168,7 @@ library
     Tilia.Source.Lines
     Tilia.Span
     Tilia.Span.Ghc
+    Tilia.Syntagma
     Tilia.Terminal
     Tilia.Terminal.Palette
     Tilia.Terminal.Progress

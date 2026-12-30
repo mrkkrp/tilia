@@ -10,13 +10,11 @@ module Tilia.Cabal.Target
     parseTargets,
     Component (..),
     Wanted (..),
-    ProjectProblem (..),
-    describeProjectProblem,
     TargetProblem (..),
     describeTargetProblem,
     componentsOfTarget,
     filesOfTargets,
-    packageFilesOf,
+    projectComponents,
     projectModules,
   )
 where
@@ -24,27 +22,21 @@ where
 import Control.Monad (filterM)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
-import Data.Bifunctor (bimap, first)
-import Data.List (isPrefixOf, isSuffixOf, sort, tails)
+import Data.Bifunctor (first)
+import Data.List (sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import Distribution.CabalSpecVersion (cabalSpecLatest)
-import Distribution.FieldGrammar.Parsec (runFieldParser)
-import Distribution.Fields.Field (Field (..), Name (..))
-import Distribution.Fields.ParseResult (runParseResult)
 import Distribution.PackageDescription (GenericPackageDescription (..))
-import Distribution.Parsec (parsecLeadingOptCommaList, parsecToken)
-import Distribution.Parsec.Position (Position)
 import System.Directory
   ( canonicalizePath,
     doesFileExist,
     listDirectory,
   )
-import System.FilePath (splitDirectories, takeDirectory, takeExtension, (</>))
+import System.FilePath (takeDirectory, takeExtension, (</>))
 
 import Tilia.Cabal.Package
   ( ComponentSection (..),
@@ -60,12 +52,8 @@ import Tilia.Cabal.Package
     setupScripts,
     sourceExtensions,
   )
-import Tilia.Cabal.Project
-  ( Project (..),
-    ProjectMarker (..),
-    cabalFilesIn,
-  )
-import Tilia.Ignore (withoutIgnored)
+import Tilia.Cabal.Project (Project (..))
+import Tilia.Ignore (Ignored, withoutIgnored)
 import Tilia.Utils (pathSegmentsUnder, tshow, withFallback)
 
 -- | What a run was asked to format.
@@ -167,29 +155,10 @@ instance Semigroup Wanted where
 admits :: Wanted -> FilePath -> Bool
 admits Wanted{..} = isDeclaredModule wantedModules wantedEntries
 
--- | Why the packages of a project could not be read.
-data ProjectProblem
-  = -- | A @cabal.project@ naming packages, none of which could be found.
-    NoPackages FilePath
-  | -- | A project configuration file that does not parse, and why.
-    ProjectMalformed FilePath Text
-  | -- | A @.cabal@ file that could not be read or parsed, and why.
-    UnreadablePackage PackageProblem
-  deriving (Eq, Show)
-
--- | Say what went wrong.
-describeProjectProblem :: ProjectProblem -> Text
-describeProjectProblem = \case
-  NoPackages file ->
-    T.pack file <> " names no packages that exist"
-  ProjectMalformed file why ->
-    T.pack file <> " does not parse:" <> foldMap ("\n  " <>) (T.lines why)
-  UnreadablePackage problem -> describePackageProblem problem
-
 -- | Why a run could not work out what to format.
 data TargetProblem
   = -- | The packages of the project could not be read, and why.
-    UnreadableProject ProjectProblem
+    UnreadableProject PackageProblem
   | -- | A target naming no component the project holds.
     NoSuchTarget Text [Text]
   | -- | A file a target names that does not exist.
@@ -201,7 +170,7 @@ data TargetProblem
 -- | Say what went wrong.
 describeTargetProblem :: TargetProblem -> Text
 describeTargetProblem = \case
-  UnreadableProject problem -> describeProjectProblem problem
+  UnreadableProject problem -> describePackageProblem problem
   NoSuchTarget asked available ->
     "no component matches "
       <> asked
@@ -222,29 +191,30 @@ componentsOfTarget project target =
 
 -- | Every file the targets select in the project, sorted and each once: the
 -- files of the components they name and the files they name, less those
--- the project's @.tiliaignore@ files ignore.
+-- the project ignores.
 filesOfTargets ::
   -- | The project.
   Project ->
+  -- | Its components.
+  [Component] ->
+  -- | What is ignored.
+  Ignored ->
   -- | The targets.
   [Target] ->
   IO (Either TargetProblem [FilePath])
-filesOfTargets project targets = runExceptT $ do
-  found <- ExceptT (first UnreadableProject <$> projectComponents project)
+filesOfTargets project found ignored targets = runExceptT $ do
   components <-
     except (concat <$> traverse (`componentsSelectedBy` found) targets)
   named <- traverse (ExceptT . namedFile project) [file | File file <- targets]
-  ofComponents <- lift (filesOfComponents project components)
-  kept <- lift (withoutIgnored (projectPath project) named)
+  ofComponents <- lift (filesOfComponents ignored components)
+  kept <- lift (withoutIgnored ignored named)
   pure (Set.toAscList (Set.fromList (ofComponents <> kept)))
 
 -- | Every component of the project.
-projectComponents :: Project -> IO (Either ProjectProblem [Component])
+projectComponents :: Project -> IO (Either PackageProblem [Component])
 projectComponents project =
-  packageFilesOf project >>= \case
-    Left problem -> pure (Left problem)
-    Right files ->
-      fmap concat . sequence <$> traverse componentsInCabalFile files
+  fmap concat . sequence
+    <$> traverse componentsInCabalFile (projectPackages project)
 
 -- | The components a target asks for among the project's.
 componentsSelectedBy ::
@@ -315,9 +285,14 @@ spellTarget = \case
   File path -> T.pack path
 
 -- | Every Haskell file a set of components holds, each named once, less
--- the ones the project's @.tiliaignore@ files exclude.
-filesOfComponents :: Project -> [Component] -> IO [FilePath]
-filesOfComponents project components = do
+-- the ones the project ignores.
+filesOfComponents ::
+  -- | What is ignored.
+  Ignored ->
+  -- | The components.
+  [Component] ->
+  IO [FilePath]
+filesOfComponents ignored components = do
   directories <-
     Map.fromListWith (<>)
       <$> sequence
@@ -327,7 +302,7 @@ filesOfComponents project components = do
           let d = componentRoot c </> written
         ]
   candidates <- concat <$> traverse present (Map.toList directories)
-  sort <$> withoutIgnored (projectPath project) candidates
+  sort <$> withoutIgnored ignored candidates
   where
     present (directory, wanted) = do
       entries <- withFallback [] (listDirectory directory)
@@ -335,36 +310,16 @@ filesOfComponents project components = do
         (withFallback False . doesFileExist)
         [directory </> entry | entry <- entries, admits wanted entry]
 
--- | The @.cabal@ files the project is made of, or that its configuration
--- files name none.
---
--- Its configuration files name them, possibly through globs, and where the
--- walk upwards found a @.cabal@ file rather than a @cabal.project@, that
--- file is one of them too.
-packageFilesOf :: Project -> IO (Either ProjectProblem [FilePath])
-packageFilesOf project = do
-  found <-
-    traverse
-      (packageToCabalFile (projectPath project))
-      (concatMap (packagesInProjectConfig . snd) (projectConfigFiles project))
-  pure $ case Set.toList (Set.fromList (marked <> concat found)) of
-    [] -> Left (NoPackages (projectPath project </> markerFile))
-    files -> Right files
-  where
-    (marked, markerFile) = case projectMarker project of
-      PackageFile named -> ([projectPath project </> named], named)
-      ProjectFile -> ([], "cabal.project")
-
 -- | The modules the project's own packages declare, whatever the conditions
 -- in their @.cabal@ files, each with the names of those that declare it.
-projectModules :: [FilePath] -> IO (Either ProjectProblem (Map Text (Set Text)))
-projectModules files =
-  fmap (Map.unionsWith (<>)) . sequence <$> traverse declaredIn files
+projectModules :: Project -> IO (Either PackageProblem (Map Text (Set Text)))
+projectModules project =
+  fmap (Map.unionsWith (<>)) . sequence
+    <$> traverse declaredIn (projectPackages project)
 
 -- | The modules a @.cabal@ file declares, each with the name of its package.
-declaredIn :: FilePath -> IO (Either ProjectProblem (Map Text (Set Text)))
-declaredIn file =
-  bimap UnreadablePackage modulesOf <$> readPackageDescription file
+declaredIn :: FilePath -> IO (Either PackageProblem (Map Text (Set Text)))
+declaredIn file = fmap modulesOf <$> readPackageDescription file
   where
     modulesOf described =
       Map.fromList
@@ -372,75 +327,17 @@ declaredIn file =
         | name <- declaredModuleNames described
         ]
 
--- | The entries of a project configuration file's @packages@ and
--- @optional-packages@ fields, read with the parser @cabal@ reads them with,
--- and none from a field it cannot read.
-packagesInProjectConfig :: [Field Position] -> [Text]
-packagesInProjectConfig = concatMap $ \case
-  Field (Name position name) ls
-    | name `elem` ["packages", "optional-packages"] ->
-        either (const []) (fmap T.pack) . snd . runParseResult $
-          runFieldParser
-            position
-            (parsecLeadingOptCommaList parsecToken)
-            cabalSpecLatest
-            ls
-    | otherwise -> []
-  Section _ _ inner -> packagesInProjectConfig inner
-
--- | Turn one entry of a @packages@ field into the @.cabal@ files it names.
-packageToCabalFile :: FilePath -> Text -> IO [FilePath]
-packageToCabalFile root entry = do
-  paths <- packageGlobToCabalFiles root (splitDirectories (T.unpack entry))
-  concat <$> traverse asPackage paths
-  where
-    asPackage path
-      | ".cabal" `isSuffixOf` path = do
-          there <- withFallback False (doesFileExist path)
-          pure [path | there]
-      | otherwise = cabalFilesIn path
-
--- | Resolve a path whose components may contain @*@, or be @**@, which
--- stands for any number of directories.
-packageGlobToCabalFiles :: FilePath -> [String] -> IO [FilePath]
-packageGlobToCabalFiles here = \case
-  [] -> pure [here]
-  ("." : rest) -> packageGlobToCabalFiles here rest
-  components@("**" : rest) ->
-    (<>)
-      <$> packageGlobToCabalFiles here rest
-      <*> entriesMatching (const True) components
-  (component : rest)
-    | '*' `elem` component -> entriesMatching (globMatching component) rest
-    | otherwise -> packageGlobToCabalFiles (here </> component) rest
-  where
-    entriesMatching matching rest = do
-      entries <- withFallback [] (listDirectory here)
-      concat
-        <$> traverse
-          (\e -> packageGlobToCabalFiles (here </> e) rest)
-          (sort (filter matching entries))
-
--- | Does a name match a pattern with @*@ in it?
-globMatching :: String -> String -> Bool
-globMatching pattern name = case break (== '*') pattern of
-  (before, []) -> before == name
-  (before, _ : after) ->
-    before `isPrefixOf` name
-      && any (globMatching after) (tails (drop (length before) name))
-
 -- | Every component one @.cabal@ file declares.
-componentsInCabalFile :: FilePath -> IO (Either ProjectProblem [Component])
+componentsInCabalFile :: FilePath -> IO (Either PackageProblem [Component])
 componentsInCabalFile cabalFile =
-  readPackageDescription cabalFile >>= \case
-    Left problem -> pure (Left (UnreadablePackage problem))
-    Right described -> do
-      let root = takeDirectory cabalFile
-          declared = declaredComponents root described
+  readPackageDescription cabalFile >>= traverse componentsOf
+  where
+    root = takeDirectory cabalFile
+    componentsOf described = do
       setups <-
         filterM (withFallback False . doesFileExist . (root </>)) setupScripts
-      pure . Right $
-        declared
+      pure $
+        declaredComponents root described
           <> [ Component
                  { componentPackage = packageOf described,
                    componentKind = Setup,

@@ -115,15 +115,14 @@ solvePlan ::
   FilePath ->
   -- | The project.
   Project ->
-  -- | Its packages' @.cabal@ files.
-  [FilePath] ->
   -- | Callbacks to report progress.
   ProgressCallbacks ->
   IO BuildPlan
-solvePlan caching downloading installed repo project cabalFiles progress = do
+solvePlan caching downloading installed repo project progress = do
   cache <- openCache caching
   when (isTrue downloading) (fetchIndex repo progress)
   let fields = concatMap snd (projectConfigFiles project)
+      cabalFiles = projectPackages project
   checkouts <- checkoutsIn fields (projectPath project)
   stamp <- planStamp installed repo fields (cabalFiles <> checkouts)
   withCachedPlan cache (projectPath project) stamp parsePlan renderPlan $ do

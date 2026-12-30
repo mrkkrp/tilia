@@ -34,10 +34,9 @@ import System.IO
   )
 
 import Paths_tilia (version)
-import Tilia.Cabal.Project (Project (..), findProject)
+import Tilia.Cabal.Project (Project (..))
 import Tilia.Cabal.Target
-  ( TargetProblem (UnreadableProject),
-    describeTargetProblem,
+  ( describeTargetProblem,
     filesOfTargets,
     parseTargets,
   )
@@ -52,12 +51,11 @@ import Tilia.Format
     writeBack,
   )
 import Tilia.Format.Error
-  ( FormatError (NoOwnModules, Unreadable),
+  ( FormatError (Unreadable),
     describeFormatError,
     formatErrorExitCode,
-    projectOrFormatError,
   )
-import Tilia.Ignore (isIgnoredInProject)
+import Tilia.Ignore (ignores)
 import Tilia.Parser (ghcLibParserVersion)
 import Tilia.Report
   ( Report (..),
@@ -67,6 +65,7 @@ import Tilia.Report
     stdinReport,
   )
 import Tilia.Session (Session, fixityNotesOf, newSession)
+import Tilia.Syntagma (Syntagma (..), readSyntagma)
 import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette (Color (Bad), Palette (..), getPalette)
 import Tilia.Terminal.Progress (noProgressReporting, withProgress)
@@ -102,18 +101,21 @@ formatTargets ::
   IO [(FilePath, Outcome)]
 formatTargets palette opts@Opts{..} written = do
   targets <- either (die usageExitCode palette) pure (parseTargets written)
-  project <- currentProject palette
+  syntagma <-
+    (getCurrentDirectory >>= readSyntagma)
+      >>= either (dieFormatting palette) pure
   files <-
-    filesOfTargets project targets >>= \case
-      Left (UnreadableProject problem) ->
-        dieFormatting palette (NoOwnModules (projectPath project) problem)
-      Left problem -> die usageExitCode palette (describeTargetProblem problem)
-      Right files -> pure files
+    filesOfTargets
+      (syntagmaProject syntagma)
+      (syntagmaComponents syntagma)
+      (syntagmaIgnored syntagma)
+      targets
+      >>= either (die usageExitCode palette . describeTargetProblem) pure
   session <-
     withProgress
       palette
       ( newSession
-          project
+          syntagma
           optUseCache
           optDownload
           optCheckAst
@@ -121,7 +123,7 @@ formatTargets palette opts@Opts{..} written = do
           optDebugFixity
       )
       >>= either (dieFormatting palette) pure
-  setCurrentDirectory (projectPath project)
+  setCurrentDirectory (projectPath (syntagmaProject syntagma))
   formatWith palette opts session $ \s ->
     traverse makeRelativeToCurrentDirectory files >>= formatFiles s
 
@@ -142,15 +144,15 @@ formatStdin palette opts@Opts{..} file = do
     Left why -> pure ("", [(file, Failed (Unreadable file why))])
     Right before -> do
       outcomes <-
-        projectOrFormatError file <$> findProject file >>= \case
+        readSyntagma file >>= \case
           Left e -> pure [(file, Failed e)]
-          Right project -> do
-            excluded <- isIgnoredInProject (projectPath project) file
+          Right syntagma -> do
+            excluded <- ignores (syntagmaIgnored syntagma) file
             if excluded
               then pure [(file, Unchanged)]
               else
                 newSession
-                  project
+                  syntagma
                   optUseCache
                   optDownload
                   optCheckAst
@@ -238,14 +240,6 @@ printReport putOut report = do
 -- newlines as they are.
 putUtf8 :: Text -> IO ()
 putUtf8 = BS.putStr . T.encodeUtf8
-
--- | The project the current directory is in, which is where the run's
--- settings are read from as well.
-currentProject :: Palette -> IO Project
-currentProject palette = do
-  directory <- getCurrentDirectory
-  either (dieFormatting palette) pure . projectOrFormatError directory
-    =<< findProject directory
 
 -- | What @sysexits.h@ has called a usage error since 4.3BSD, and well clear
 -- of the codes 'formatErrorExitCode' returns.
