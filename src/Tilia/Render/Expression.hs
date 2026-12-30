@@ -2005,13 +2005,7 @@ exprHangs ctx = \case
   HsDo _ (DoExpr _) _ -> Hanging
   HsDo _ (MDoExpr _) _ -> Hanging
   HsCase{} -> Hanging
-  HsLam _ lamVariant mg -> case lamVariant of
-    LamCase -> Hanging
-    LamCases -> Hanging
-    LamSingle -> case mg of
-      MG _ (L _ [L _ (Match _ _ (L _ ps@(_ : _)) _)])
-        | maybe False isSingleLine (spansOf ps) -> Hanging
-      _ -> Normal
+  HsLam _ lamVariant mg -> lambdaHangs lamVariant mg
   HsProc _ p _
     | maybe False isSingleLine (spanOf p) -> Hanging
     | otherwise -> Normal
@@ -2021,6 +2015,21 @@ exprHangs ctx = \case
     | doWithinAStep ctx isDoBlock x -> Normal
     | otherwise -> exprHangs ctx (unLoc x)
   _ -> Normal
+
+-- | Does a lambda absorb the line break that introduces it?
+lambdaHangs ::
+  -- | Which of the three spellings.
+  HsLamVariant ->
+  -- | The alternatives.
+  MatchGroup GhcPs body ->
+  Placement
+lambdaHangs lamVariant mg = case lamVariant of
+  LamCase -> Hanging
+  LamCases -> Hanging
+  LamSingle -> case mg of
+    MG _ (L _ [L _ (Match _ _ (L _ ps) _)])
+      | maybe False isSingleLine (spansOf ps) -> Hanging
+    _ -> Normal
 
 -- | Whether a layout block puts a semicolon before a line at the column of
 -- its items.
@@ -2054,7 +2063,7 @@ cmdHangs :: HsCmd GhcPs -> Placement
 cmdHangs = \case
   HsCmdDo{} -> Hanging
   HsCmdCase{} -> Hanging
-  HsCmdLam{} -> Hanging
+  HsCmdLam _ lamVariant mg -> lambdaHangs lamVariant mg
   _ -> Normal
 
 -- | The layout block this command ends with, if it ends with one.
