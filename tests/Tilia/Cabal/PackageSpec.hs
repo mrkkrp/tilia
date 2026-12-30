@@ -141,6 +141,11 @@ spec = do
         (has ImportQualifiedPost <$> asked (root </> "Setup.hs"))
           `shouldReturn` True
 
+    it "takes the compiler's defaults where it is literate" $
+      inPackage aroundTheSetupScript [] $ \root ->
+        (has OverloadedStrings <$> asked (root </> "Setup.lhs"))
+          `shouldReturn` False
+
   describe "the extensions a component puts in force" $ do
     it "are the language edition's" $
       inPackage twoComponents ["src"] $ \root -> do

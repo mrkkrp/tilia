@@ -109,6 +109,28 @@ spec = do
                 <> " hsx2hs, and it does not parse as written"
           _ -> expectationFailure "did not decline it"
 
+  describe "a literate module" $
+    it "fails, naming the line of its prose, where formatting moves it" $
+      formatFile
+        bareSession
+        "A.lhs"
+        ( T.unlines
+            [ "> module A where",
+              "",
+              "> data T",
+              ">   = A",
+              "",
+              "Another constructor.",
+              "",
+              ">   | B"
+            ]
+        )
+        >>= \case
+          Failed e ->
+            describeFormatError Plain e
+              `shouldBe` "formatting A.lhs moved the prose at line 6"
+          _ -> expectationFailure "did not fail it"
+
   describe "putting a file back" $ do
     it "writes one that changed" $
       withSource "module A where\n" $ \path -> do

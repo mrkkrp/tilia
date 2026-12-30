@@ -28,9 +28,13 @@
   one around the scrutinee of a `case` in a `do` block no longer comes out
   unparsable. Under a pragma that begins its line, what it covers is now
   a step in rather than lined up with it. [PR 693].
+* Tilia now formats `.lhs` (literate Haskell) modules in both styles (bird
+  tracks and code blocks). Where formatting would move a run of prose the
+  module fails with exit code 31. [Issue 685].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
+[Issue 685]: https://github.com/mrkkrp/tilia/issues/685
 [PR 687]: https://github.com/mrkkrp/tilia/pull/687
 [PR 688]: https://github.com/mrkkrp/tilia/pull/688
 [PR 689]: https://github.com/mrkkrp/tilia/pull/689

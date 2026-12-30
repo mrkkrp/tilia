@@ -24,7 +24,7 @@ module Tilia.Cabal.Package
     sourceDirsOf,
     isDeclaredModule,
     sourceExtensions,
-    setupScript,
+    setupScripts,
 
     -- * Modules
     declaredModules,
@@ -427,14 +427,15 @@ isDeclaredModule modules entries path =
 
 -- | The extensions a Haskell source file can have.
 sourceExtensions :: [String]
-sourceExtensions = [".hs", ".hs-boot", ".hsig"]
+sourceExtensions = [".hs", ".lhs", ".hs-boot", ".hsig"]
 
--- | The setup script of a package, beside its @.cabal@ file.
+-- | The names the setup script of a package may have, beside its @.cabal@
+-- file.
 --
 -- @cabal@ compiles it with no language or extensions of its own, whatever
 -- the components around it put in force.
-setupScript :: FilePath
-setupScript = "Setup.hs"
+setupScripts :: [FilePath]
+setupScripts = ["Setup.hs", "Setup.lhs"]
 
 ----------------------------------------------------------------------------
 -- Modules
@@ -531,7 +532,9 @@ newPackageReader planned flags project = do
         componentBranchesOf compiler flags described cabalFile >>= \case
           Left problem -> elsewhere file problem
           Right components
-            | equalFilePath file (takeDirectory cabalFile </> setupScript) ->
+            | any
+                (equalFilePath file . (takeDirectory cabalFile </>))
+                setupScripts ->
                 pure (Right (defaultsOf False (editionExtensions Nothing) []))
             | Just c <- claiming file components ->
                 pure (Right (componentExtensions c))

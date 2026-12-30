@@ -134,6 +134,7 @@ library
     Tilia.Format.Error
     Tilia.Ignore
     Tilia.Imports
+    Tilia.Literate
     Tilia.MagicComments
     Tilia.Memo
     Tilia.Newline
@@ -276,6 +277,7 @@ test-suite tests
     Tilia.FormatSpec
     Tilia.Gen
     Tilia.IgnoreSpec
+    Tilia.LiterateSpec
     Tilia.MagicCommentsSpec
     Tilia.MemoSpec
     Tilia.NewlineSpec

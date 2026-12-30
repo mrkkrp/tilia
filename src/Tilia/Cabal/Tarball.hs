@@ -50,6 +50,7 @@ import Tilia.Cabal.Package
     parsePackageDescription,
   )
 import Tilia.Cpp.Directives (withIncluded)
+import Tilia.Literate (isLiterate, literateModule, readLiterate)
 import Tilia.Utils (byteOrderMark, withFallback)
 
 ----------------------------------------------------------------------------
@@ -214,8 +215,8 @@ moduleExtensions = [".hs", ".lhs", ".hsc"]
 writtenForHsc :: FilePath -> Bool
 writtenForHsc = isSuffixOf ".hsc"
 
--- | The Haskell that a module's file holds, which is the code of a literate
--- one, each line where it was written.
+-- | The Haskell that a module's file holds, which is the module a literate
+-- one holds, each line where it was written.
 haskellIn ::
   -- | The file.
   FilePath ->
@@ -223,17 +224,5 @@ haskellIn ::
   Text ->
   Text
 haskellIn path
-  | ".lhs" `isSuffixOf` path = T.unlines . unlit False . T.lines
+  | isLiterate path = literateModule . readLiterate
   | otherwise = id
-  where
-    unlit inCode = \case
-      [] -> []
-      l : ls
-        | inCode, written "\\end{code}" -> "" : unlit False ls
-        | inCode -> l : unlit True ls
-        | written "\\begin{code}" -> "" : unlit True ls
-        | Just code <- T.stripPrefix ">" l -> (" " <> code) : unlit False ls
-        | "#" `T.isPrefixOf` l -> l : unlit False ls
-        | otherwise -> "" : unlit False ls
-        where
-          written = (`T.isPrefixOf` T.stripStart l)
