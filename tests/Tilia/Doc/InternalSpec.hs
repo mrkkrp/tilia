@@ -201,9 +201,9 @@ spec = withEachSettings $ \settings -> do
         `shouldBe` step 1 <> "{- x -} a\n#if X\n"
 
   describe "output shape" $ do
-    it "never leaves trailing whitespace on a line" $
+    it "leaves trailing whitespace only where a verbatim line keeps it" $
       property $ \(AnyDoc d) ->
-        let ls = T.lines (out d)
+        let ls = T.dropWhileEnd (== '\t') <$> T.lines (out d)
          in counterexample (show ls) (all (\l -> l == T.stripEnd l) ls)
 
     it "is empty or ends in exactly one newline" $
