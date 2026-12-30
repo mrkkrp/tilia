@@ -41,6 +41,9 @@
   copy in each branch is broken past the column limit rather than held on
   one line, so formatting such a module twice no longer changes it.
   [PR 698].
+* A lambda command whose patterns take several lines goes on the line
+  after what it follows, as a lambda expression does, rather than staying
+  beside it. [PR 700].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
@@ -53,6 +56,7 @@
 [PR 695]: https://github.com/mrkkrp/tilia/pull/695
 [PR 696]: https://github.com/mrkkrp/tilia/pull/696
 [PR 698]: https://github.com/mrkkrp/tilia/pull/698
+[PR 700]: https://github.com/mrkkrp/tilia/pull/700
 
 ## Tilia 0.3.2.0
 
