@@ -11,13 +11,14 @@ module Tilia.Gen
   )
 where
 
-import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isNothing)
+import Data.List.NonEmpty qualified as NE
+import Data.Maybe (isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Test.QuickCheck
 
 import Tilia.Doc
+import Tilia.Doc.Combinators (separatingSemicolon)
 import Tilia.Span
 
 ----------------------------------------------------------------------------
@@ -81,7 +82,9 @@ instance Arbitrary FlatSafeDoc where
   arbitrary = FlatSafeDoc <$> sized (genDoc False False)
   shrink (FlatSafeDoc d) = FlatSafeDoc <$> shrinkDoc d
 
--- | Build a document.
+-- | Build a document, in which the text before a 'DVerbatimBreak' may end
+-- in a tab where the break keeps whitespace and in a space where it trims
+-- it.
 genDoc ::
   -- | Whether 'DVariant', 'DPrefer' and comments held back may appear.
   Bool ->
@@ -99,14 +102,16 @@ genDoc withVariant withBreaks = go
         half = n `div` 2
         branches =
           [ DCat <$> go half <*> go half,
-            DAligned 0 <$> go (n - 1),
-            ( \s steps a b ->
-                DReferent s a <> DIndented steps (Ptr (s :| [])) b
-            )
-              <$> liftArbitrary genSpan
-              <*> choose (0, 2)
-              <*> go half `suchThat` (/= DEmpty)
-              <*> go half,
+            DAligned <$> choose (0, 2) <*> go (n - 1),
+            DAligned 2 . (separatingSemicolon <>) <$> go (n - 1),
+            do
+              s <- liftArbitrary genSpan
+              others <- resize 2 (listOf (liftArbitrary genSpan))
+              names <- NE.nub . NE.fromList <$> shuffle (s : others)
+              steps <- choose (0, 2)
+              a <- go half `suchThat` (/= DEmpty)
+              b <- go half
+              pure (DReferent s a <> DIndented steps (Ptr names) b),
             DCppMarginNote <$> go (n - 1),
             DLocated <$> genSpan <*> go (n - 1),
             DFence <$> genSpan <*> go (n - 1),
@@ -122,11 +127,10 @@ genDoc withVariant withBreaks = go
             <> [ DGroup <$> elements [Flat, Broken, Frangible] <*> go (n - 1)
                | withBreaks
                ]
-            <> [ DCppChoice []
-                   <$> ( zip ("if A" : repeat "elif B")
-                           <$> resize 2 (listOf1 (go half))
-                       )
-                   <*> go half
+            <> [ do
+                   ds <- resize 2 (listOf1 (go half))
+                   cs <- elements [[], [conditional (length ds)]]
+                   DCppChoice cs (zip ("if A" : repeat "elif B") ds) <$> go half
                | withBreaks
                ]
             <> [ choice <$> go half <*> go half
@@ -146,7 +150,8 @@ genDoc withVariant withBreaks = go
           <> ( if withBreaks
                  then
                    [ pure DNewline,
-                     verbatim,
+                     verbatim TrimWhitespace " ",
+                     verbatim KeepWhitespace "\t",
                      DDeclDelimiter
                        <$> elements [DeclJoined, DeclAdjacent, DeclSeparate],
                      DCppDirective <$> genSpan <*> elements ["define A", "undef A"],
@@ -165,18 +170,27 @@ genDoc withVariant withBreaks = go
                        <*> genSpan
                        <*> oneof
                          [ DText Plain <$> elements ["-- b", "-- | c", "{- d -}"],
-                           verbatim
+                           verbatim TrimWhitespace " "
                          ]
                    ]
                  else []
              )
-    verbatim =
+    verbatim trailing ending =
       ( \a start b ->
-          DText Plain a <> DVerbatimBreak start TrimWhitespace <> DText Plain b
+          DText Plain a <> DVerbatimBreak start trailing <> DText Plain b
       )
-        <$> genText
+        <$> ((<>) <$> genText <*> elements ["", ending])
         <*> elements [AtIndent, AtMargin]
         <*> genText
+
+-- | A conditional as its author wrote it, over so many alternatives.
+conditional :: Int -> Conditional
+conditional n =
+  Conditional
+    []
+    (take n ("ifdef A" : repeat "elif defined(B)"))
+    " /* A */"
+    " /* A */"
 
 -- | Smaller documents, none with a relation naming no referent written
 -- before it.
@@ -269,10 +283,13 @@ docTexts = \case
   DSeparator TrailingSeparator _ t -> docTexts t
   DBracket _ _ d -> docTexts d
   DComment _ _ d -> docTexts d
-  DCppChoice _ bs e ->
-    concat [("#" <> c) : docTexts d | (c, d) <- bs]
-      <> ["#else" | not (printsNothing e)]
-      <> docTexts e
-      <> ["#endif"]
+  DCppChoice cs bs e ->
+    let c = listToMaybe cs
+        guards = maybe (fmap fst bs) conditionalGuards c
+        afterElse = foldMap conditionalElse c
+     in concat [("#" <> g) : docTexts d | (g, d) <- zip guards (fmap snd bs)]
+          <> ["#else" <> afterElse | not (printsNothing e && T.null afterElse)]
+          <> docTexts e
+          <> ["#endif" <> foldMap conditionalEndif c]
   DCppDirective _ t -> ["#" <> t]
   DDeclarationsStart -> []
