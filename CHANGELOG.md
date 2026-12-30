@@ -31,6 +31,9 @@
 * Tilia now formats `.lhs` (literate Haskell) modules in both styles (bird
   tracks and code blocks). Where formatting would move a run of prose the
   module fails with exit code 31. [Issue 685].
+* A bracketed expression written in each branch of a conditional stays
+  whole in each branch, so the conditional is no longer cut in two around
+  its brackets. [PR 696].
 
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
@@ -40,6 +43,7 @@
 [PR 689]: https://github.com/mrkkrp/tilia/pull/689
 [PR 690]: https://github.com/mrkkrp/tilia/pull/690
 [PR 693]: https://github.com/mrkkrp/tilia/pull/693
+[PR 696]: https://github.com/mrkkrp/tilia/pull/696
 
 ## Tilia 0.3.2.0
 

@@ -618,6 +618,12 @@ agreeOn varied layout x0 y0 = case (x, y) of
       && and [g == h && inside p q | ((g, p), (h, q)) <- zip bs cs]
       && inside x' y'
   (DFence s x', DFence t y') -> intersects s t && inside x' y'
+  (DBracket b s x', DBracket c t y') ->
+    b == c
+      && ( s == t
+             || all (untouched varied) s && all (untouched varied) t
+         )
+      && inside x' y'
   _ -> case (unwrap x, unwrap y) of
     (Just (w, x'), Just (v, y')) ->
       samePlacing w v && agree varied (layoutInside layout w) x' y'
