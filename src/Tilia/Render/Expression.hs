@@ -507,7 +507,7 @@ exprChain ctx site x op y =
     ctx
     site
     (ExprBody ctx)
-    isDoBlock
+    (isDoBlock . unLoc)
     (withLetsSpliced (flattenAround splitOpApp x op y))
 
 -- | Take an operator application apart, if that is what this is.
@@ -715,8 +715,8 @@ doWithinAStep ctx isDo e =
     && maybe False (writtenOnOneLine ctx) (spanOf e)
 
 -- | Is this expression a @do@ or @mdo@ block?
-isDoBlock :: LHsExpr GhcPs -> Bool
-isDoBlock e = case unLoc e of
+isDoBlock :: HsExpr GhcPs -> Bool
+isDoBlock = \case
   HsDo _ (DoExpr _) _ -> True
   HsDo _ (MDoExpr _) _ -> True
   _ -> False
@@ -2002,8 +2002,7 @@ exprHangs ::
   HsExpr GhcPs ->
   Placement
 exprHangs ctx = \case
-  HsDo _ (DoExpr _) _ -> Hanging
-  HsDo _ (MDoExpr _) _ -> Hanging
+  e | isDoBlock e -> Hanging
   HsCase{} -> Hanging
   HsLam _ lamVariant mg -> lambdaHangs lamVariant mg
   HsProc _ p _
@@ -2012,7 +2011,7 @@ exprHangs ctx = \case
   HsApp _ _ y -> exprHangs ctx (unLoc y)
   OpApp _ x op y
     | introducesOperand (fixityOf ctx op) -> exprHangs ctx (unLoc y)
-    | doWithinAStep ctx isDoBlock x -> Normal
+    | doWithinAStep ctx (isDoBlock . unLoc) x -> Normal
     | otherwise -> exprHangs ctx (unLoc x)
   _ -> Normal
 
@@ -2047,8 +2046,7 @@ data Semicolons
 -- printed after it on its last line, if it ends with one.
 exprEndingBlock :: HsExpr GhcPs -> Maybe Semicolons
 exprEndingBlock = \case
-  HsDo _ (DoExpr _) _ -> Just Semicolons
-  HsDo _ (MDoExpr _) _ -> Just Semicolons
+  e | isDoBlock e -> Just Semicolons
   HsCase{} -> Just Semicolons
   HsLam _ LamCase _ -> Just Semicolons
   HsLam _ LamCases _ -> Just Semicolons
