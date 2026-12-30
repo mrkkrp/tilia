@@ -55,10 +55,10 @@ benchmarks. For example, in the case of Tilia itself the valid choices are:
 * `test:tests` or `tilia:test:tests`, or just `tests`
 * `bench:bench` or `tilia:bench:bench`, or just `bench`
 
-A target with the extension of a Haskell source file (`.hs`, `.hs-boot`, or
-`.hsig`) names that file, which is formatted with the settings of the
-component it belongs to. A file that belongs to no component causes Tilia
-to fail.
+A target with the extension of a Haskell source file (`.hs`, `.lhs`,
+`.hs-boot`, or `.hsig`) names that file, which is formatted with the
+settings of the component it belongs to. A file that belongs to no
+component causes Tilia to fail.
 
 Tilia respects Cabal projects as defined by `cabal.project` files. It finds
 the project by starting at the working directory and walking upwards for a
@@ -69,8 +69,9 @@ package in the tree that neither `packages` nor `optional-packages` names is
 not part of the project and will not be visited. Within a package, only the
 modules a component declares get formatted: its `exposed-modules`,
 `other-modules`, `signatures`, and `main-is`, in every conditional branch,
-found under its `hs-source-dirs` as `.hs`, `.hs-boot`, or `.hsig` files. A
-`Setup.hs` next to a package's `.cabal` file is formatted too.
+found under its `hs-source-dirs` as `.hs`, `.lhs`, `.hs-boot`, or `.hsig`
+files. A `Setup.hs` or `Setup.lhs` next to a package's `.cabal` file is
+formatted too.
 
 Since 0.3.0.0, Tilia does not run Cabal and does not need it installed. It
 determines your dependencies directly from `.cabal` files, so that it also

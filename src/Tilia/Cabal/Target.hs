@@ -57,7 +57,7 @@ import Tilia.Cabal.Package
     packageComponents,
     packageOf,
     readPackageDescription,
-    setupScript,
+    setupScripts,
     sourceExtensions,
   )
 import Tilia.Cabal.Project
@@ -437,7 +437,8 @@ componentsInCabalFile cabalFile =
     Right described -> do
       let root = takeDirectory cabalFile
           declared = declaredComponents root described
-      hasSetup <- withFallback False (doesFileExist (root </> setupScript))
+      setups <-
+        filterM (withFallback False . doesFileExist . (root </>)) setupScripts
       pure . Right $
         declared
           <> [ Component
@@ -448,9 +449,9 @@ componentsInCabalFile cabalFile =
                    componentSources =
                      Map.singleton
                        "."
-                       (Wanted Set.empty (Set.singleton setupScript))
+                       (Wanted Set.empty (Set.fromList setups))
                  }
-             | hasSetup
+             | not (null setups)
              ]
 
 -- | The directories a branch's declarations may be found in under one

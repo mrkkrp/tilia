@@ -139,8 +139,7 @@ spec = do
             "A parser.\n\n> module Parser where\n>\n#if A\n> f = 1\n#endif\n"
           )
         ]
-        `shouldReturn` Just
-          "\n\n  module Parser where\n \n#if A\n  f = 1\n#endif\n"
+        `shouldReturn` Just "\n\nmodule Parser where\n\n#if A\nf = 1\n#endif\n"
 
     it "is the code of a literate module written in code blocks" $
       textOf
@@ -151,7 +150,8 @@ spec = do
             \> code too\n\\begin{spec}\nf = 1\n\\end{spec}\n"
           )
         ]
-        `shouldReturn` Just "\n\nmodule Parser where\n\n  code too\n\n\n\n"
+        `shouldReturn` Just
+          "\n\nmodule Parser where\n{- TILIA_PROSE 0 -}\n  code too\n"
 
     it "is nothing to read where it is written for hsc2hs" $
       foundIn "." "Parser" [("t-0/Parser.hsc", "#include <stdio.h>\n")]

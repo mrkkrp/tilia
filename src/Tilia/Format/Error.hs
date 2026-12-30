@@ -64,6 +64,9 @@ data FormatError
     NotEquivalent FilePath Text
   | -- | Formatting is not idempotent.
     NotIdempotent FilePath Text
+  | -- | Formatting a literate module moved the prose that begins at this
+    -- line.
+    ProseMoved FilePath Int
   | -- | Formatting the file threw an exception, shown.
     Threw FilePath Text
   | -- | The file does not parse as written, and GHC reads it as translated
@@ -152,6 +155,8 @@ describeFormatError coloration = \case
     "formatting " <> file path <> " changed the program: " <> why
   NotIdempotent path why ->
     "formatting " <> file path <> " is not idempotent: " <> why
+  ProseMoved path n ->
+    "formatting " <> file path <> " moved the prose at line " <> tshow n
   Threw path why ->
     "formatting " <> file path <> " threw an exception: " <> why
   Translated path program ->
@@ -199,6 +204,7 @@ formatErrorExitCode = \case
   NotIdempotent{} -> 28
   Threw{} -> 29
   Translated{} -> 30
+  ProseMoved{} -> 31
 
 -- | Did we decline to format the file, rather than fail to?
 declines :: FormatError -> Bool
@@ -218,6 +224,7 @@ declines = \case
   Unwritable{} -> False
   NotEquivalent{} -> False
   NotIdempotent{} -> False
+  ProseMoved{} -> False
   Threw{} -> False
   Translated{} -> True
 
@@ -240,5 +247,6 @@ formattingFailed = \case
   Unwritable{} -> False
   NotEquivalent{} -> True
   NotIdempotent{} -> True
+  ProseMoved{} -> True
   Threw{} -> True
   Translated{} -> False

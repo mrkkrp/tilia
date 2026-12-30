@@ -62,6 +62,7 @@ spec = do
       parseTarget "src/A.hs" `shouldBe` Right (File "src/A.hs")
       parseTarget "B.hs-boot" `shouldBe` Right (File "B.hs-boot")
       parseTarget "C.hsig" `shouldBe` Right (File "C.hsig")
+      parseTarget "D.lhs" `shouldBe` Right (File "D.lhs")
 
     it "ignores space around it" $
       parseTarget "  lib:tilia  "
@@ -495,6 +496,18 @@ spec = do
           Right files ->
             fmap takeFileName files `shouldBe` ["A.hs", "A.hs-boot", "B.hsig"]
 
+    it "takes a declared module that is literate"
+      $ withProject
+        [ ("only.cabal", packageWith "only" ["src"] ["A"]),
+          ("src/A.lhs", "> module A where\n")
+        ]
+      $ \root ->
+        filesOfTargets root [Everything] >>= \case
+          Left problem ->
+            expectationFailure (T.unpack (describeTargetProblem problem))
+          Right files ->
+            fmap takeFileName files `shouldBe` ["A.lhs"]
+
     it "takes what every conditional branch declares"
       $ withProject
         [ ("only.cabal", conditional),
@@ -642,6 +655,16 @@ spec = do
         filesFor (Called "only") `shouldReturn` Right ["Setup.hs", "A.hs"]
         filesFor (Qualified Nothing Lib "only") `shouldReturn` Right ["A.hs"]
 
+    it "takes a literate setup script"
+      $ withProject
+        [ ("only.cabal", packageWith "only" ["src"] ["A"]),
+          ("Setup.lhs", "> import Distribution.Simple\n> main = defaultMain\n"),
+          ("src/A.hs", "module A where\n")
+        ]
+      $ \root ->
+        fmap (fmap takeFileName) <$> filesOfTargets root [Everything]
+          `shouldReturn` Right ["Setup.lhs", "A.hs"]
+
     it "finds the modules of a foreign library, and names it as a plan does"
       $ withProject
         [ ("only.cabal", withForeignLibrary),
@@ -773,7 +796,7 @@ failed = \case
   Right _ -> False
 
 haskell :: FilePath -> Bool
-haskell path = any (`isSuffixOf` path) [".hs", ".hs-boot", ".hsig"]
+haskell path = any (`isSuffixOf` path) [".hs", ".lhs", ".hs-boot", ".hsig"]
 
 -- | A @.cabal@ file for a package with one library that declares no
 -- modules.

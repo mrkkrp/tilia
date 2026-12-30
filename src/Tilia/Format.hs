@@ -60,6 +60,12 @@ import Tilia.Format.Error
     formatErrorExitCode,
     formattingFailed,
   )
+import Tilia.Literate
+  ( isLiterate,
+    literateModule,
+    readLiterate,
+    writeLiterate,
+  )
 import Tilia.MagicComments (misplacedMagicComment, turnedOffThroughout)
 import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
 import Tilia.Parser (parseModule, pmAstNodes, pmModule)
@@ -94,8 +100,16 @@ formatSource ::
   -- | Result.
   IO (Either FormatError Text)
 formatSource session path source
-  | turnedOffThroughout source = pure (Right source)
-  | otherwise = formatTurnedOn session path source
+  | turnedOffThroughout code = pure (Right source)
+  | otherwise = (>>= fixup) <$> formatTurnedOn session path code
+  where
+    (code, fixup)
+      | isLiterate path =
+          ( literateModule literate,
+            first (ProseMoved path) . writeLiterate literate
+          )
+      | otherwise = (source, Right)
+    literate = readLiterate source
 
 -- | 'formatSource' for a module no @{- TILIA_OFF -}@ turns off throughout.
 formatTurnedOn ::

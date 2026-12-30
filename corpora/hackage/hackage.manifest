@@ -444,15 +444,18 @@ formatted       57e71e771600  Agda-2.8.0/src/setup/Agda/Setup/DataFiles.hs
 formatted       d46654bc58aa  Agda-2.8.0/src/setup/Agda/Setup/EmacsMode.hs
 formatted       8306cd22b948  Agda-2.8.0/src/setup/Agda/Version.hs
 formatted       34621e271e23  Agda-2.8.0/src/setup/Agda/VersionCommit.hs
+formatted       a3e5b1c317e1  HUnit-1.6.2.0/Setup.lhs
 formatted       90cd663d9426  HUnit-1.6.2.0/examples/Example.hs
 formatted       9b1cac4b6c09  HUnit-1.6.2.0/src/Test/HUnit.hs
 declined        -             HUnit-1.6.2.0/src/Test/HUnit/Base.hs
 declined        -             HUnit-1.6.2.0/src/Test/HUnit/Lang.hs
 formatted       f9959d10adae  HUnit-1.6.2.0/src/Test/HUnit/Terminal.hs
 formatted       c4d0e6dbcb94  HUnit-1.6.2.0/src/Test/HUnit/Text.hs
+formatted       d6ee408dda9b  HUnit-1.6.2.0/tests/HUnitTestBase.lhs
 formatted       358e8e211fe4  HUnit-1.6.2.0/tests/HUnitTestExtended.hs
 formatted       c3dea4d390e5  HUnit-1.6.2.0/tests/HUnitTests.hs
 formatted       6f374a392385  HUnit-1.6.2.0/tests/TerminalTest.hs
+formatted       f26f729ac511  QuickCheck-2.18.0.0/Setup.lhs
 formatted       c000d59bb317  QuickCheck-2.18.0.0/examples/Heap.hs
 formatted       5593dd193665  QuickCheck-2.18.0.0/examples/Heap_Program.hs
 formatted       6c9148634a9d  QuickCheck-2.18.0.0/examples/Heap_ProgramAlgebraic.hs
@@ -521,6 +524,7 @@ formatted       37c2e6166a47  ShellCheck-0.11.0/src/ShellCheck/Prelude.hs
 formatted       81387f7989ba  ShellCheck-0.11.0/src/ShellCheck/Regex.hs
 formatted       40d69b17283d  ShellCheck-0.11.0/test/shellcheck.hs
 formatted       f11704872a0d  adjunctions-4.4.4/HLint.hs
+formatted       349d2fc3b7e8  adjunctions-4.4.4/Setup.lhs
 formatted       8e3c1b9c8820  adjunctions-4.4.4/src/Control/Comonad/Representable/Store.hs
 formatted       9d098ecfd028  adjunctions-4.4.4/src/Control/Comonad/Trans/Adjoint.hs
 formatted       c12e2fe286c7  adjunctions-4.4.4/src/Control/Monad/Representable/Reader.hs
@@ -534,6 +538,7 @@ formatted       4ede43422824  adjunctions-4.4.4/src/Data/Functor/Contravariant/R
 formatted       debcbfae5aac  adjunctions-4.4.4/src/Data/Functor/Rep.hs
 formatted       0926430e82f2  adjunctions-4.4.4/tests/GenericsSpec.hs
 formatted       2fbd14b119a4  adjunctions-4.4.4/tests/Spec.hs
+formatted       a3e5b1c317e1  aeson-2.3.1.0/Setup.lhs
 formatted       dc5e65a67162  aeson-2.3.1.0/src/Data/Aeson.hs
 formatted       2a5083b870ef  aeson-2.3.1.0/src/Data/Aeson/Decoding.hs
 formatted       63587457dbf5  aeson-2.3.1.0/src/Data/Aeson/Decoding/ByteString.hs
@@ -641,6 +646,7 @@ formatted       07b66920e7d0  attoparsec-0.14.4/Data/Attoparsec/Text/Internal.hs
 formatted       c298bc047c1e  attoparsec-0.14.4/Data/Attoparsec/Text/Lazy.hs
 formatted       63d322215a87  attoparsec-0.14.4/Data/Attoparsec/Types.hs
 formatted       17eaf0ef79f6  attoparsec-0.14.4/Data/Attoparsec/Zepto.hs
+formatted       a3e5b1c317e1  attoparsec-0.14.4/Setup.lhs
 formatted       7aec514019e4  attoparsec-0.14.4/benchmarks/Aeson.hs
 formatted       268b3dc3576a  attoparsec-0.14.4/benchmarks/Benchmarks.hs
 formatted       c1f15fa8aa6e  attoparsec-0.14.4/benchmarks/Common.hs
@@ -794,6 +800,7 @@ formatted       e865ae48f11b  base64-bytestring-1.2.1.0/Setup.hs
 formatted       10621af97c3c  base64-bytestring-1.2.1.0/benchmarks/BM.hs
 formatted       660c117cece6  base64-bytestring-1.2.1.0/tests/Tests.hs
 formatted       dda486ef140c  base64-bytestring-1.2.1.0/utils/Transcode.hs
+formatted       349d2fc3b7e8  bifunctors-5.6.3/Setup.lhs
 formatted       d4f787b02c16  bifunctors-5.6.3/src/Data/Biapplicative.hs
 formatted       aa7de037a16e  bifunctors-5.6.3/src/Data/Bifunctor/Biap.hs
 formatted       dada1492c6db  bifunctors-5.6.3/src/Data/Bifunctor/Biff.hs
@@ -1547,6 +1554,7 @@ formatted       ddaeeb39fd87  cassava-0.5.5.0/src/Data/Csv/Streaming.hs
 formatted       20f42a736b97  cassava-0.5.5.0/src/Data/Csv/Types.hs
 formatted       9a26799420ab  cassava-0.5.5.0/src/Data/Csv/Util.hs
 formatted       b77b4b345722  cassava-0.5.5.0/tests/UnitTests.hs
+formatted       933be61f9e7c  comonad-5.0.10/Setup.lhs
 formatted       393d5c70ab90  comonad-5.0.10/examples/History.hs
 formatted       ef4b8dc6e1e1  comonad-5.0.10/src/Control/Comonad.hs
 formatted       095bbf7e6cb5  comonad-5.0.10/src/Control/Comonad/Env.hs
@@ -1563,6 +1571,7 @@ formatted       80fda1871e5b  comonad-5.0.10/src/Control/Comonad/Trans/Identity.
 formatted       ac7031eb1086  comonad-5.0.10/src/Control/Comonad/Trans/Store.hs
 formatted       f744270dfa71  comonad-5.0.10/src/Control/Comonad/Trans/Traced.hs
 formatted       34f425eff98b  comonad-5.0.10/src/Data/Functor/Composition.hs
+formatted       d998af7865b7  conduit-1.3.6.1/Setup.lhs
 formatted       fa3ec1902d24  conduit-1.3.6.1/benchmarks/optimize-201408.hs
 formatted       c2ed72cbfad4  conduit-1.3.6.1/benchmarks/unfused.hs
 formatted       27ace983119c  conduit-1.3.6.1/src/Conduit.hs
@@ -1585,6 +1594,7 @@ formatted       ca22ed6413d2  conduit-1.3.6.1/test/Spec.hs
 formatted       bd22ec0b1f84  conduit-1.3.6.1/test/StreamSpec.hs
 formatted       db2295b8113a  conduit-1.3.6.1/test/doctests.hs
 formatted       40f34d40e4cd  conduit-1.3.6.1/test/main.hs
+formatted       349d2fc3b7e8  contravariant-1.5.6/Setup.lhs
 formatted       66a12a076907  contravariant-1.5.6/old-src/Data/Functor/Contravariant.hs
 formatted       19b24e327f14  contravariant-1.5.6/src/Data/Functor/Contravariant/Compose.hs
 formatted       0eba3ede2b97  contravariant-1.5.6/src/Data/Functor/Contravariant/Divisible.hs
@@ -1601,6 +1611,7 @@ formatted       d175ce00886d  criterion-1.6.5.0/Criterion/Monad.hs
 formatted       b601d8e12bff  criterion-1.6.5.0/Criterion/Monad/Internal.hs
 formatted       9d32733aef81  criterion-1.6.5.0/Criterion/Report.hs
 formatted       e8ee8000117d  criterion-1.6.5.0/Criterion/Types.hs
+formatted       a3e5b1c317e1  criterion-1.6.5.0/Setup.lhs
 formatted       74c91db4b5d3  criterion-1.6.5.0/app/Options.hs
 formatted       ee86f426d1ba  criterion-1.6.5.0/app/Report.hs
 formatted       2c78e540a92b  criterion-1.6.5.0/examples/BadReadFile.hs
@@ -1972,6 +1983,7 @@ formatted       689cf521e965  dlist-1.0/Data/DList/DNonEmpty.hs
 formatted       8421a2883be6  dlist-1.0/Data/DList/DNonEmpty/Internal.hs
 partly-checked  0fb095e7f2c0  dlist-1.0/Data/DList/Internal.hs
 formatted       669ee89127ed  dlist-1.0/Data/DList/Unsafe.hs
+formatted       a3e5b1c317e1  dlist-1.0/Setup.lhs
 formatted       e51403ccf3b5  dlist-1.0/tests/DListProperties.hs
 formatted       e2a30db89a3e  dlist-1.0/tests/DNonEmptyProperties.hs
 formatted       988c01fea196  dlist-1.0/tests/ImportUnsafe.hs
@@ -2009,6 +2021,7 @@ formatted       a10147422ed6  esqueleto-3.6.0.3/test/PostgreSQL/MigrateJSON.hs
 formatted       ba472853c9da  esqueleto-3.6.0.3/test/PostgreSQL/Test.hs
 formatted       afd35e1e0f76  esqueleto-3.6.0.3/test/SQLite/Test.hs
 formatted       309fa3598dfd  esqueleto-3.6.0.3/test/Spec.hs
+formatted       349d2fc3b7e8  exceptions-0.10.12/Setup.lhs
 formatted       2ea6ef95e341  exceptions-0.10.12/src/Control/Monad/Catch.hs
 formatted       01a1f0a66687  exceptions-0.10.12/src/Control/Monad/Catch/Pure.hs
 formatted       7b3e5f654c45  exceptions-0.10.12/tests/Control/Monad/Catch/Tests.hs
@@ -2328,8 +2341,13 @@ formatted       917c129864c8  flatparse-0.5.6.1/src/FlatParse/Stateful/Parser.hs
 formatted       769e3e392b29  flatparse-0.5.6.1/src/FlatParse/Stateful/Switch.hs
 formatted       ff663b0548f5  flatparse-0.5.6.1/src/FlatParse/Stateful/Text.hs
 formatted       f25ddbee42c0  flatparse-0.5.6.1/test/Test.hs
+formatted       349d2fc3b7e8  free-5.2/Setup.lhs
+formatted       379b5e3b494e  free-5.2/examples/Cabbage.lhs
+formatted       c45770d1bcd0  free-5.2/examples/MandelbrotIter.lhs
+formatted       cebe6d081505  free-5.2/examples/NewtonCoiter.lhs
 formatted       0a10f98310a1  free-5.2/examples/PerfTH.hs
 formatted       686f32a454e5  free-5.2/examples/RetryTH.hs
+formatted       fef073911035  free-5.2/examples/Teletype.lhs
 formatted       7641743d0c1f  free-5.2/examples/ValidationForm.hs
 formatted       8ec77be6d3cc  free-5.2/src/Control/Alternative/Free.hs
 formatted       42332c240e57  free-5.2/src/Control/Alternative/Free/Final.hs
@@ -2658,6 +2676,7 @@ formatted       cbfa766f7762  hlint-3.10/src/Test/InputOutput.hs
 formatted       535224fe0b9e  hlint-3.10/src/Test/Util.hs
 formatted       16082bec6000  hlint-3.10/src/Timing.hs
 formatted       bed3af400518  hlint-3.10/src/Util.hs
+formatted       a3e5b1c317e1  hspec-core-2.11.17/Setup.lhs
 formatted       7d21c1a73f55  hspec-core-2.11.17/src/GetOpt/Declarative.hs
 formatted       9e1a7cdc031a  hspec-core-2.11.17/src/GetOpt/Declarative/Environment.hs
 formatted       3db9f8bb0dd6  hspec-core-2.11.17/src/GetOpt/Declarative/Interpret.hs
@@ -2918,6 +2937,9 @@ declined        -             intero-0.1.40/src/InteractiveUI.hs
 formatted       05c4ab5e8850  intero-0.1.40/src/Intero/Compat.hs
 partly-checked  f8f4c2815441  intero-0.1.40/src/Main.hs
 formatted       7373b527de49  intero-0.1.40/src/test/Main.hs
+formatted       6da6498e3e88  leksah-0.16.2.2/Setup.lhs
+formatted       387536e9d0ea  leksah-0.16.2.2/SetupLocale.lhs
+formatted       6da6498e3e88  leksah-0.16.2.2/data/leksah-welcome/Setup.lhs
 formatted       4fe73bbfe233  leksah-0.16.2.2/data/leksah-welcome/src/Main.hs
 formatted       1cefb44a49bc  leksah-0.16.2.2/data/leksah-welcome/test/Main.hs
 formatted       34cb8bb8a612  leksah-0.16.2.2/main/Main.hs
@@ -2987,6 +3009,7 @@ formatted       f650c679da72  leksah-0.16.2.2/src/IDE/Utils/GUIUtils.hs
 formatted       d2eece26d9d4  leksah-0.16.2.2/src/IDE/Utils/ServerConnection.hs
 formatted       43471431547d  leksah-0.16.2.2/src/IDE/Workspaces.hs
 formatted       fc528d31210a  leksah-0.16.2.2/src/IDE/Workspaces/Writer.hs
+formatted       933be61f9e7c  lens-5.3.6/Setup.lhs
 formatted       9006ef8f6ea5  lens-5.3.6/benchmarks/alongside.hs
 formatted       09ff1dc2c2bd  lens-5.3.6/benchmarks/folds.hs
 formatted       c7b6f3770a3d  lens-5.3.6/benchmarks/plated.hs
@@ -2995,6 +3018,7 @@ formatted       3dcb375cba1b  lens-5.3.6/benchmarks/unsafe.hs
 formatted       6b5d9407288a  lens-5.3.6/examples/Aeson.hs
 formatted       11109d0beb27  lens-5.3.6/examples/Plates.hs
 formatted       bcf57a9477bc  lens-5.3.6/examples/Pong.hs
+formatted       349d2fc3b7e8  lens-5.3.6/examples/Setup.lhs
 formatted       1e7ca6c2bac4  lens-5.3.6/examples/Turtle.hs
 formatted       e865ae48f11b  lens-5.3.6/lens-properties/Setup.hs
 formatted       895faacb95c8  lens-5.3.6/lens-properties/src/Control/Lens/Properties.hs
@@ -3597,6 +3621,7 @@ formatted       4779939fd067  persistent-2.18.1.0/Database/Persist/TH/Internal.h
 formatted       5d5db2214d47  persistent-2.18.1.0/Database/Persist/Types.hs
 formatted       6b47dfb1b0ea  persistent-2.18.1.0/Database/Persist/Types/Base.hs
 formatted       b8189bc0e07d  persistent-2.18.1.0/Database/Persist/Types/SourceSpan.hs
+formatted       d998af7865b7  persistent-2.18.1.0/Setup.lhs
 formatted       09bd8fed1526  persistent-2.18.1.0/bench/Main.hs
 formatted       a86c4871233b  persistent-2.18.1.0/bench/Models.hs
 formatted       2a61af1c3dc0  persistent-2.18.1.0/test/Database/Persist/ClassSpec.hs
@@ -3718,6 +3743,7 @@ formatted       b8125073dcd1  postgrest-9.0.1/test/spec/Main.hs
 formatted       d246cb4b217f  postgrest-9.0.1/test/spec/QueryCost.hs
 formatted       4d430315b809  postgrest-9.0.1/test/spec/SpecHelper.hs
 formatted       c136e6235ce2  postgrest-9.0.1/test/spec/TestTypes.hs
+formatted       349d2fc3b7e8  profunctors-5.6.3/Setup.lhs
 formatted       6c9b96651097  profunctors-5.6.3/src/Data/Profunctor.hs
 formatted       304600c8ae00  profunctors-5.6.3/src/Data/Profunctor/Adjunction.hs
 formatted       cb8c5f2db6fc  profunctors-5.6.3/src/Data/Profunctor/Cayley.hs
@@ -3955,6 +3981,7 @@ formatted       c035a0eb9904  purescript-0.15.15/tests/TestPsci/EvalTest.hs
 formatted       78f75d7bcade  purescript-0.15.15/tests/TestPsci/TestEnv.hs
 formatted       88778aaf5d79  purescript-0.15.15/tests/TestSourceMaps.hs
 formatted       11933167dcff  purescript-0.15.15/tests/TestUtils.hs
+formatted       a3e5b1c317e1  raaz-0.3.11/Setup.lhs
 formatted       4b41dca5144d  raaz-0.3.11/api/aead/Auth/Implementation.hsig
 formatted       e10930522904  raaz-0.3.11/api/aead/Cipher/Implementation.hsig
 formatted       c14acf446bbb  raaz-0.3.11/api/aead/Interface.hs
@@ -4116,6 +4143,7 @@ formatted       0d269a5f8e94  resourcet-1.3.0/Control/Monad/Trans/Resource.hs
 formatted       73b2248448a2  resourcet-1.3.0/Control/Monad/Trans/Resource/Internal.hs
 formatted       c27f3625c1fa  resourcet-1.3.0/Data/Acquire.hs
 formatted       dd5eeab308cd  resourcet-1.3.0/Data/Acquire/Internal.hs
+formatted       d998af7865b7  resourcet-1.3.0/Setup.lhs
 formatted       3988c20e2ec4  resourcet-1.3.0/UnliftIO/Resource.hs
 formatted       586b394ca57a  resourcet-1.3.0/test/main.hs
 formatted       e865ae48f11b  retry-0.9.3.1/Setup.hs
@@ -4167,6 +4195,7 @@ formatted       ce74ba7e7c36  scotty-0.30/examples/urlshortener.hs
 formatted       2fbd14b119a4  scotty-0.30/test/Spec.hs
 formatted       9c5944f5730c  scotty-0.30/test/Test/Hspec/Wai/Extra.hs
 formatted       6347f6da560d  scotty-0.30/test/Web/ScottySpec.hs
+formatted       349d2fc3b7e8  semigroupoids-6.0.2/Setup.lhs
 formatted       39c2f494f300  semigroupoids-6.0.2/src/Data/Bifunctor/Apply.hs
 formatted       4e9b2d947cfb  semigroupoids-6.0.2/src/Data/Functor/Alt.hs
 formatted       d06424020a83  semigroupoids-6.0.2/src/Data/Functor/Apply.hs
@@ -4410,6 +4439,7 @@ formatted       4413e3203cbd  singletons-3.0.4/src/Data/Singletons/Sigma.hs
 formatted       e83341ad90e6  singletons-3.0.4/tests/ByHand.hs
 formatted       897f1c9e6199  singletons-3.0.4/tests/ByHand2.hs
 formatted       92855df34052  singletons-3.0.4/tests/SingletonsTestSuite.hs
+formatted       a3e5b1c317e1  split-0.2.5/Setup.lhs
 formatted       a7151db2ed5c  split-0.2.5/src/Data/List/Split.hs
 formatted       53271e364a5d  split-0.2.5/src/Data/List/Split/Internals.hs
 formatted       a2f915b99f25  split-0.2.5/test/Properties.hs
@@ -4643,6 +4673,7 @@ formatted       bea3d51b7268  tensorflow-0.2.0.1/src/TensorFlow/Tensor.hs
 formatted       c163dfd52e68  tensorflow-0.2.0.1/src/TensorFlow/Types.hs
 formatted       9f9ed33ca3fa  tensorflow-0.2.0.1/tests/FFITest.hs
 formatted       8fd3e48bf765  tensorflow-0.2.0.1/tests/VarIntTest.hs
+formatted       a3e5b1c317e1  text-2.1.4/Setup.lhs
 formatted       dc340cc6f925  text-2.1.4/benchmarks/haskell/Benchmarks.hs
 formatted       78d220120bc4  text-2.1.4/benchmarks/haskell/Benchmarks/Builder.hs
 formatted       a346ce2dfd08  text-2.1.4/benchmarks/haskell/Benchmarks/Concat.hs
@@ -5129,6 +5160,7 @@ formatted       b8866c4da6c3  vector-0.13.2.0/tests/Tests/Vector/Unboxed.hs
 formatted       86c8d8e3441a  vector-0.13.2.0/tests/Tests/Vector/UnitTests.hs
 formatted       0ce0bd773816  vector-0.13.2.0/tests/Utilities.hs
 formatted       88ed51490944  vector-0.13.2.0/tests/doctests.hs
+formatted       a3e5b1c317e1  vector-algorithms-0.9.1.0/Setup.lhs
 formatted       da1556ff8197  vector-algorithms-0.9.1.0/bench/simple/Blocks.hs
 formatted       3304324b5052  vector-algorithms-0.9.1.0/bench/simple/Main.hs
 formatted       09b1d7da37cc  vector-algorithms-0.9.1.0/src/Data/Vector/Algorithms.hs
@@ -5148,6 +5180,7 @@ formatted       8f7808ad3dc5  vector-algorithms-0.9.1.0/tests/properties/Tests.h
 formatted       93b49f21391a  vector-algorithms-0.9.1.0/tests/properties/Util.hs
 formatted       9f1f5d267abd  wai-3.2.5/Network/Wai.hs
 formatted       77e84afde090  wai-3.2.5/Network/Wai/Internal.hs
+formatted       d998af7865b7  wai-3.2.5/Setup.lhs
 formatted       23ecfb6dd0d4  wai-3.2.5/test/Network/WaiSpec.hs
 formatted       2fbd14b119a4  wai-3.2.5/test/Spec.hs
 formatted       af81a4a19ee7  warp-3.4.15/Network/Wai/Handler/Warp.hs
@@ -5184,6 +5217,7 @@ formatted       bc4925a06045  warp-3.4.15/Network/Wai/Handler/Warp/ShuttingDown.
 formatted       eebb40462384  warp-3.4.15/Network/Wai/Handler/Warp/Types.hs
 formatted       f1ff20ab87da  warp-3.4.15/Network/Wai/Handler/Warp/Windows.hs
 formatted       66c5989d5fbe  warp-3.4.15/Network/Wai/Handler/Warp/WithApplication.hs
+formatted       d998af7865b7  warp-3.4.15/Setup.lhs
 formatted       6cd4b96ca7e1  warp-3.4.15/bench/Parser.hs
 formatted       e7af589dbe8b  warp-3.4.15/test/BufferSpec.hs
 formatted       ec638c853fb2  warp-3.4.15/test/ConduitSpec.hs
@@ -5206,6 +5240,7 @@ formatted       2fbd14b119a4  warp-3.4.15/test/Spec.hs
 formatted       c3397589f63d  warp-3.4.15/test/WithApplicationSpec.hs
 formatted       c61ebeab72e9  warp-3.4.15/test/doctests.hs
 formatted       1ef4daa95460  xmonad-0.18.1/Main.hs
+formatted       a3e5b1c317e1  xmonad-0.18.1/Setup.lhs
 formatted       72da0bc3c6e8  xmonad-0.18.1/man/xmonad.hs
 formatted       56423b24d408  xmonad-0.18.1/src/XMonad.hs
 formatted       398f5cecf5f3  xmonad-0.18.1/src/XMonad/Config.hs
@@ -5233,6 +5268,7 @@ formatted       58277e7bf9ca  xmonad-0.18.1/tests/Properties/Swap.hs
 formatted       4bfd4736d1c8  xmonad-0.18.1/tests/Properties/View.hs
 formatted       9dc09443d597  xmonad-0.18.1/tests/Properties/Workspace.hs
 formatted       4653601a7ad2  xmonad-0.18.1/tests/Utils.hs
+formatted       d998af7865b7  yesod-core-1.7.0.0/Setup.lhs
 formatted       71949301781c  yesod-core-1.7.0.0/bench/widget.hs
 formatted       283e03e87061  yesod-core-1.7.0.0/src/Yesod/Core.hs
 formatted       bd90ada6318a  yesod-core-1.7.0.0/src/Yesod/Core/Class/Breadcrumbs.hs
