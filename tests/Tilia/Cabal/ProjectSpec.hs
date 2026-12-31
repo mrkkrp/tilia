@@ -51,6 +51,45 @@ spec = do
         root <- findWellFormed dir
         (projectMarker <$> root) `shouldBe` Just (PackageFile "thing.cabal")
 
+    it "settles on a tilia.toml nearer than a cabal.project"
+      $ withFiles
+        [ ("cabal.project", "packages: inner\n"),
+          ("inner/inner.cabal", ""),
+          ("inner/tilia.toml", "")
+        ]
+      $ \dir -> do
+        root <- findWellFormed (dir </> "inner")
+        (projectPath <$> root) `shouldBe` Just (dir </> "inner")
+        (projectMarker <$> root) `shouldBe` Just (PackageFile "inner.cabal")
+
+    it "passes over a tilia.toml above a cabal.project"
+      $ withFiles
+        [ ("tilia.toml", ""),
+          ("proj/cabal.project", "packages: .\n"),
+          ("proj/p.cabal", "")
+        ]
+      $ \dir -> do
+        root <- findWellFormed (dir </> "proj")
+        (projectPath <$> root) `shouldBe` Just (dir </> "proj")
+        (projectMarker <$> root) `shouldBe` Just ProjectFile
+
+    it "takes a cabal.project beside a tilia.toml"
+      $ withFiles
+        [ ("cabal.project", "packages: .\n"),
+          ("tilia.toml", ""),
+          ("p.cabal", "")
+        ]
+      $ \dir -> do
+        root <- findWellFormed dir
+        (projectMarker <$> root) `shouldBe` Just ProjectFile
+
+    it "takes a lone tilia.toml as a project of no packages" $
+      withFiles [("tilia.toml", ""), ("scripts/S.hs", "")] $ \dir -> do
+        root <- findWellFormed (dir </> "scripts")
+        (projectPath <$> root) `shouldBe` Just dir
+        (projectMarker <$> root) `shouldBe` Just TiliaTomlFile
+        (projectPackages <$> root) `shouldBe` Just []
+
     it "passes over a stack.yaml, which cabal does not read" $
       withFiles [("stack.yaml", ""), ("thing.cabal", "")] $ \dir -> do
         root <- findWellFormed dir

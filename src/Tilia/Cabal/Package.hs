@@ -11,6 +11,7 @@ module Tilia.Cabal.Package
     describePackageProblem,
     readPackageDescription,
     parsePackageDescription,
+    describePError,
 
     -- * Components
     Kind (..),
@@ -35,6 +36,7 @@ module Tilia.Cabal.Package
 
     -- * In force
     PackageReader,
+    Adopter (..),
     newPackageReader,
     moduleDefaults,
   )
@@ -129,6 +131,7 @@ import Tilia.Utils (pathSegmentsUnder, readBytes, tshow, withFallback)
 #if MIN_VERSION_Cabal_syntax(3,18,0)
 import Distribution.Parsec (PErrorWithSource (..))
 #else
+import Distribution.Parsec (PError)
 import Distribution.Types.Dependency (Dependency)
 #endif
 
@@ -148,6 +151,9 @@ data PackageProblem
   | -- | A @.cabal@ file naming no component whose @hs-source-dirs@ holds
     -- the module.
     FileUnclaimed FilePath
+  | -- | A file to be read as a script that lacks the header naming what it
+    -- is built with: the file, and the header.
+    ScriptBlockMissing FilePath Text
   deriving (Eq, Show)
 
 -- | Say what went wrong.
@@ -161,6 +167,7 @@ describePackageProblem = \case
       <> foldMap ("\n  " <>) (concatMap T.lines complaints)
   FileUnclaimed file ->
     T.pack file <> " names no component whose hs-source-dirs holds it"
+  ScriptBlockMissing file header -> T.pack file <> " has no " <> header
 
 -- | Read and parse a @.cabal@ file, or say why it cannot be, parsing it
 -- again only once it has been modified, as an editor may start a session
@@ -203,13 +210,29 @@ parsePackageDescription ::
 parsePackageDescription cabalFile bytes =
   case snd (runParseResult (parseGenericPackageDescription bytes)) of
     Left (_, complaints) ->
-      Left (PackageMalformed cabalFile (fmap said (NE.toList complaints)))
+      Left
+        ( PackageMalformed
+            cabalFile
+            (fmap (describePError cabalFile) (NE.toList complaints))
+        )
     Right description -> Right description
-  where
+
+-- | Say what the parser found wrong in a file, and where.
+describePError ::
+  -- | The file.
+  FilePath ->
 #if MIN_VERSION_Cabal_syntax(3,18,0)
-    said = T.pack . showPError cabalFile . perror
+  -- | What the parser says.
+  PErrorWithSource src ->
 #else
-    said = T.pack . showPError cabalFile
+  -- | What the parser says.
+  PError ->
+#endif
+  Text
+#if MIN_VERSION_Cabal_syntax(3,18,0)
+describePError file = T.pack . showPError file . perror
+#else
+describePError file = T.pack . showPError file
 #endif
 
 ----------------------------------------------------------------------------
@@ -498,6 +521,17 @@ packageSourceDirs described = nub (named <> ["."])
 -- module's path, or why that cannot be settled.
 type PackageReader = FilePath -> IO (Either PackageProblem Defaults)
 
+-- | Where to take the build settings for a file that no component declares.
+data Adopter a
+  = -- | From a specified component in the current project.
+    AdoptingComponent FilePath Kind Text
+  | -- | Build settings of its own, such as a cabal script's block names.
+    CustomBuildInfo a
+  | -- | What the compiler puts in force by default, as for a program
+    -- @runghc@ runs.
+    CompilerDefaults
+  deriving (Functor, Foldable, Traversable)
+
 -- | A 'PackageReader' that remembers what it has already worked out.
 newPackageReader ::
   -- | The compiler's version, where the build plan names it, which spares
@@ -509,8 +543,10 @@ newPackageReader ::
   -- where the nearest @.cabal@ file above it does not claim it or cannot be
   -- read.
   [FilePath] ->
+  -- | What takes a file that no component declares instead.
+  (FilePath -> Maybe (Adopter BuildInfo)) ->
   IO PackageReader
-newPackageReader planned flags project = do
+newPackageReader planned flags project adopted = do
   covering <- newIORef Map.empty
   described <- newIORef Map.empty
   known <- newMVar (Just <$> planned)
@@ -519,31 +555,55 @@ newPackageReader planned flags project = do
         Nothing -> do
           version <- compilerVersion
           pure (Just version, version)
+      branchesIn = componentBranchesOf compiler flags described
       elsewhere file problem = do
-        found <- traverse (componentBranchesOf compiler flags described) project
+        found <- traverse branchesIn project
         pure $ case claiming file (concat (rights found)) of
-          Just c -> Right (componentExtensions c)
+          Just (_, c) -> Right (componentExtensions c)
           Nothing -> Left problem
+      adopt = \case
+        AdoptingComponent cabalFile kind name ->
+          ( >>=
+              \bs -> case [c | c <- bs, componentOf c == (kind, name)] of
+                c : _ -> Right (componentExtensions c)
+                [] -> Left (FileUnclaimed cabalFile)
+          )
+            <$> branchesIn cabalFile
+        CustomBuildInfo settings -> pure (Right (blockDefaults settings))
+        CompilerDefaults -> pure (Right compilerDefaults)
+      compilerDefaults = defaultsOf False (editionExtensions Nothing) []
+      unlessAdopted file fallback = maybe fallback adopt (adopted file)
   pure $ \path -> withFallback (Left NoPackageFile) $ do
     file <- canonicalizePath path
     findCabalFile covering (takeDirectory file) >>= \case
-      Nothing -> elsewhere file NoPackageFile
+      Nothing -> unlessAdopted file (elsewhere file NoPackageFile)
       Just cabalFile ->
-        componentBranchesOf compiler flags described cabalFile >>= \case
-          Left problem -> elsewhere file problem
+        branchesIn cabalFile >>= \case
+          Left problem -> unlessAdopted file (elsewhere file problem)
           Right components
             | any
                 (equalFilePath file . (takeDirectory cabalFile </>))
                 setupScripts ->
-                pure (Right (defaultsOf False (editionExtensions Nothing) []))
-            | Just c <- claiming file components ->
+                pure (Right compilerDefaults)
+            | Just (True, c) <- claiming file components ->
                 pure (Right (componentExtensions c))
-            | otherwise -> elsewhere file (FileUnclaimed cabalFile)
+            | otherwise -> unlessAdopted file $
+                case claiming file components of
+                  Just (_, c) -> pure (Right (componentExtensions c))
+                  Nothing -> elsewhere file (FileUnclaimed cabalFile)
+
+-- | What a script's own build settings put in force, in the edition GHC
+-- defaults to where they name none.
+blockDefaults :: BuildInfo -> Defaults
+blockDefaults bi =
+  (inForce Nothing [bi]){defaultsMacros = mempty{macroDefined = definedBy bi}}
 
 -- | One branch of a component, with everything in force in it already
 -- worked out.
 data ComponentBranch = ComponentBranch
-  { -- | Its source directories, absolute and canonical.
+  { -- | The kind and the name of its component.
+    componentOf :: (Kind, Text),
+    -- | Its source directories, absolute and canonical.
     componentDirs :: [FilePath],
     -- | The modules this branch names, each as a path without an
     -- extension relative to whichever of its source directories holds it.
@@ -555,13 +615,14 @@ data ComponentBranch = ComponentBranch
     componentExtensions :: Defaults
   }
 
--- | Which branch holds the file, of those whose directories cover it.
-claiming :: FilePath -> [ComponentBranch] -> Maybe ComponentBranch
+-- | Which branch holds the file, of those whose directories cover it, and
+-- whether it declares the file.
+claiming :: FilePath -> [ComponentBranch] -> Maybe (Bool, ComponentBranch)
 claiming file components =
   case sortOn
     (Down . fst)
     [((named c, nearness c), c) | c <- components, covered c] of
-    ((_, c) : _) -> Just c
+    (((isNamed, _), c) : _) -> Just (isNamed, c)
     [] -> Nothing
   where
     covered = not . null . covering
@@ -642,11 +703,13 @@ componentBranchesOf compiler flags ref cabalFile = do
               description
           Right
             <$> traverse
-              ( componentBranch
-                  (takeDirectory cabalFile)
-                  ( foldMap
-                      (definedBy . sectionInfo . ownSection)
-                      (packageBranches description)
+              ( uncurry
+                  ( componentBranch
+                      (takeDirectory cabalFile)
+                      ( foldMap
+                          (definedBy . sectionInfo . ownSection)
+                          (packageBranches description)
+                      )
                   )
               )
               (sectionsInForce valueOf description)
@@ -665,18 +728,21 @@ componentBranch ::
   FilePath ->
   -- | The macros the package's @cpp-options@ define in any branch.
   Set Text ->
+  -- | The kind and the name of its component.
+  (Kind, Text) ->
   -- | The branch.
   ComponentSection ->
   IO ComponentBranch
-componentBranch root anywhere ComponentSection{..} = do
+componentBranch root anywhere component ComponentSection{..} = do
   dirs <- traverse (canonicalIfPresent . (root </>)) (sourceDirsOf sectionInfo)
   pure
     ComponentBranch
-      { componentDirs = concat dirs,
+      { componentOf = component,
+        componentDirs = concat dirs,
         componentModules = Set.fromList (fmap (uncurry (</>)) sectionModules),
         componentEntries = Set.fromList (fmap (uncurry (</>)) sectionEntries),
         componentExtensions =
-          (inForce [sectionInfo])
+          (inForce (Just GHC.Haskell98) [sectionInfo])
             { defaultsMacros =
                 mempty
                   { macroDefined = here,
@@ -692,21 +758,23 @@ componentBranch root anywhere ComponentSection{..} = do
           True -> pure <$> canonicalizePath d
           False -> pure []
 
--- | What is in force in each branch of every component, in the order they
--- are declared.
+-- | What is in force in each branch of every component, with the kind and
+-- the name of its component, in the order they are declared.
 sectionsInForce ::
   -- | The value the build gives each variable a condition asks about.
   (ConfVar -> Either ConfVar Bool) ->
   -- | The package.
   GenericPackageDescription ->
-  [ComponentSection]
+  [((Kind, Text), ComponentSection)]
 sectionsInForce valueOf described =
-  ( \BranchSections{..} ->
+  [ ( (kind, name),
       inheritedSection
         <> ownSection
         <> ComponentSection (sectionInfo (builtSection valueOf)) [] []
-  )
-    <$> packageBranches described
+    )
+  | (kind, name, branches) <- packageComponents described,
+    BranchSections{..} <- branches
+  ]
 
 -- | What the components of a package that list a module put in force, or
 -- every component where none lists it, all together: every edition they
@@ -735,13 +803,21 @@ moduleDefaults described = \modName ->
         ]
     whole = inForceIn (concat components)
     inForceIn branches =
-      inForce [sectionInfo (ownSection branch) | branch <- branches]
+      inForce
+        (Just GHC.Haskell98)
+        [sectionInfo (ownSection branch) | branch <- branches]
 
--- | What components put in force together, before any module's pragmas:
--- every edition they name, or Haskell98 where they name none, and every
--- extension they turn on or off, in order.
-inForce :: [BuildInfo] -> Defaults
-inForce infos =
+-- | What build settings put in force together, before any module's
+-- pragmas: every edition they name, or the one given where they name none,
+-- and every extension they turn on or off, in order.
+inForce ::
+  -- | The edition where they name none, the compiler's default one where
+  -- this names none either.
+  Maybe GHC.Language ->
+  -- | The build settings.
+  [BuildInfo] ->
+  Defaults
+inForce fallback infos =
   defaultsOf
     (namesSafeMode used)
     baseline
@@ -749,7 +825,7 @@ inForce infos =
   where
     used = concatMap usedExtensions infos
     baseline = case mapMaybe (ghcLanguage <=< defaultLanguage) infos of
-      [] -> editionExtensions (Just GHC.Haskell98)
+      [] -> editionExtensions fallback
       editions -> foldMap (editionExtensions . Just) editions
 
 -- | The macros the @-D@ options among a component's @cpp-options@ define.

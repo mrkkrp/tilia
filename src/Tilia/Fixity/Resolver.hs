@@ -151,7 +151,11 @@ data Whereabouts
 newTestResolver :: BuildPlan -> IO Resolver
 newTestResolver plan = do
   packageReader <-
-    newPackageReader (plannedCompiler plan) (plannedFlags plan) []
+    newPackageReader
+      (plannedCompiler plan)
+      (plannedFlags plan)
+      []
+      (const Nothing)
   installed <- getInstalledPackages =<< openCache (Do #useCache)
   repo <-
     hackageRepository . foldMap (foldMap projectConfigFiles)

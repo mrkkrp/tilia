@@ -213,7 +213,11 @@ fixityBenchmarks dir toResolve held = do
       interfaces <- interfacesOf decoded
       let reading kept modules = do
             packageReader <-
-              newPackageReader (plannedCompiler plan) (plannedFlags plan) []
+              newPackageReader
+                (plannedCompiler plan)
+                (plannedFlags plan)
+                []
+                (const Nothing)
             resolver <-
               newResolverWith [FromSource] kept [] tarballs packageReader plan
             pure $ do

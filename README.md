@@ -9,8 +9,9 @@
 
 * [Getting started](#getting-started)
 * [Settings](#settings)
-* [Magic comments](#magic-comments)
 * [Excluding files](#excluding-files)
+* [Formatting files outside project components](#formatting-files-outside-project-components)
+* [Magic comments](#magic-comments)
 * [Editor integration](#editor-integration)
 * [Comparison with other formatters](#comparison-with-other-formatters)
 * [Suggested setup per use-case](#suggested-setup-per-use-case)
@@ -62,16 +63,18 @@ component causes Tilia to fail.
 
 Tilia respects Cabal projects as defined by `cabal.project` files. It finds
 the project by starting at the working directory and walking upwards for a
-`cabal.project` or a `.cabal` file. A `cabal.project` anywhere above wins
-over a `.cabal` file that is nearer, so a package inside a multi-package
-repository resolves to the repository. It is worth pointing out that a
-package in the tree that neither `packages` nor `optional-packages` names is
-not part of the project and will not be visited. Within a package, only the
-modules a component declares get formatted: its `exposed-modules`,
-`other-modules`, `signatures`, and `main-is`, in every conditional branch,
-found under its `hs-source-dirs` as `.hs`, `.lhs`, `.hs-boot`, or `.hsig`
-files. A `Setup.hs` or `Setup.lhs` next to a package's `.cabal` file is
-formatted too.
+`tilia.toml`, a `cabal.project`, or a `.cabal` file. The nearest
+`tilia.toml` or `cabal.project` settles it, and either wins over a `.cabal`
+file that is nearer, so a package inside a multi-package repository resolves
+to the repository. A directory with a `tilia.toml` and no Cabal files is a
+project with no packages. It is worth pointing out that a package in the
+tree that neither `packages` nor `optional-packages` names is not part of
+the project and will not be visited. Within a package, only the modules a
+component declares get formatted: its `exposed-modules`, `other-modules`,
+`signatures`, and `main-is`, in every conditional branch, found under its
+`hs-source-dirs` as `.hs`, `.lhs`, `.hs-boot`, or `.hsig` files. A
+`Setup.hs` or `Setup.lhs` next to a package's `.cabal` file is formatted
+too.
 
 Since 0.3.0.0, Tilia does not run Cabal and does not need it installed. It
 determines your dependencies directly from `.cabal` files, so that it also
@@ -97,9 +100,7 @@ Finally, here are some other flags that may be of interest:
 ## Settings
 
 A project can change how Tilia formats it in a `tilia.toml` file in its
-root: the directory holding its `cabal.project`, or its `.cabal` file where
-it has no `cabal.project`. Here is an example that tweaks every available
-setting:
+root. Here is an example that tweaks every available setting:
 
 ```toml
 # Use indentation step 4.
@@ -118,6 +119,62 @@ leading-arrows = true
 | `column-limit`   | a whole number above 0 | 80      |
 | `leading-commas` | `true` or `false`      | `false` |
 | `leading-arrows` | `true` or `false`      | `false` |
+
+## Excluding files
+
+You can tell Tilia to skip certain files and/or directories by listing them
+in a `.tiliaignore` file, which Tilia reads the way Git reads `.gitignore`:
+
+```gitignore
+# Fixtures compiled by a separate driver
+tests/shouldwork/
+tests/shouldfail/
+
+# Generated modules wherever they are, except one
+*Generated.hs
+!/src/Keep/Generated.hs
+```
+
+A `.tiliaignore` can be in the project root or in any directory below it,
+and its patterns are relative to that directory. Everything `.gitignore`
+offers works the same: the globs `*`, `?`, `[…]`, and `**`, a `/` at the
+start or in the middle to anchor a pattern to its directory, a `/` at the
+end to match directories only, `!` to re-include what an earlier pattern
+excluded, `#` for comments, and `\` to escape any of these. As with Git, a
+pattern in a deeper file wins over one above it, and a file whose directory
+is excluded cannot be re-included.
+
+## Formatting files outside project components
+
+Tilia formats the modules a project's components declare. Other Haskell
+files, such as a template that modules `#include`, examples, or scripts, can
+be listed in an `[extra-formattable-files]` table of `tilia.toml`, each
+pattern with where its files take their language, extensions, and
+dependencies from:
+
+```toml
+[extra-formattable-files]
+# Included by the modules of the test suite.
+"test/Shared/Template.hs" = "test:spec"
+# Built against the library.
+"examples/*.hs" = "lib:demo"
+# Cabal scripts, read as their {- cabal: … -} blocks say.
+"scripts/*.hs" = "cabal-script"
+# Stack scripts, read as their -- stack headers say.
+"tools/*.hs" = "stack-script"
+# Programs run with runghc, read with GHC's defaults.
+"script/Gen*.hs" = "runghc-script"
+```
+
+The patterns are written as in a `.tiliaignore`, relative to the project
+root. A value is `cabal-script`, `stack-script`, `runghc-script`, or a
+component, written as it would be on the command line, which has to name
+exactly one of the project's components. A listed file is formatted with
+what its component puts in force whenever that component, its package, or
+`all` is selected. A script is selected by its filename or as part of `all`.
+Where several patterns select a file, the last one wins. `.tiliaignore`
+still has the last word on exclusion. Directories whose names begin with a
+dot and `dist-newstyle` are not searched.
 
 ## Magic comments
 
@@ -144,30 +201,6 @@ patterns =
     ]
 {- TILIA_ON -}
 ```
-
-## Excluding files
-
-You can tell Tilia to skip certain files and/or directories by listing them
-in a `.tiliaignore` file, which Tilia reads the way Git reads `.gitignore`:
-
-```gitignore
-# Fixtures compiled by a separate driver
-tests/shouldwork/
-tests/shouldfail/
-
-# Generated modules wherever they are, except one
-*Generated.hs
-!/src/Keep/Generated.hs
-```
-
-A `.tiliaignore` can be in the project root or in any directory below it,
-and its patterns are relative to that directory. Everything `.gitignore`
-offers works the same: the globs `*`, `?`, `[…]`, and `**`, a `/` at the
-start or in the middle to anchor a pattern to its directory, a `/` at the
-end to match directories only, `!` to re-include what an earlier pattern
-excluded, `#` for comments, and `\` to escape any of these. As with Git, a
-pattern in a deeper file wins over one above it, and a file whose directory
-is excluded cannot be re-included.
 
 ## Editor integration
 

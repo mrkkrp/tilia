@@ -49,6 +49,7 @@ import System.FilePath
     (</>),
   )
 
+import Tilia.Toml (tiliaTomlFile)
 import Tilia.Utils (tshow, withFallback)
 
 -- | A project, what marked it out, its configuration and its packages.
@@ -69,8 +70,11 @@ data Project = Project
 data ProjectMarker
   = -- | A @cabal.project@, which names the packages.
     ProjectFile
-  | -- | A @.cabal@ file, by its name: a package with no project around it.
+  | -- | A @.cabal@ file, by its name: a package with no project around it
+    -- or with a @tilia.toml@ beside it.
     PackageFile FilePath
+  | -- | A @tilia.toml@ with no Cabal file beside it: a project of no packages.
+    TiliaTomlFile
   deriving (Eq, Show)
 
 -- | A project that could not be read correctly: its directory, and why.
@@ -93,8 +97,9 @@ describeProjectProblem = \case
   ProjectDoesNotParse file why ->
     T.pack file <> " does not parse:" <> foldMap ("\n  " <>) (T.lines why)
 
--- | Walk upwards from a file or directory looking for a project, and read
--- its configuration and find its packages.
+-- | Walk upwards from a file or directory to the nearest directory holding
+-- a @tilia.toml@ or a @cabal.project@, or else a @.cabal@ file, and read
+-- the project there: its configuration and its packages.
 findProject :: FilePath -> IO (Maybe (Either MalformedProject Project))
 findProject start = do
   found <- withFallback Nothing $ do
@@ -118,10 +123,12 @@ findProject start = do
     markersIn directory = withFallback ([], []) $ do
       entries <- listDirectory directory
       packages <- cabalFilesAmong directory entries
-      pure
-        ( [(directory, ProjectFile) | "cabal.project" `elem` entries],
-          [(directory, PackageFile (takeFileName p)) | p <- take 1 packages]
-        )
+      let package = [PackageFile (takeFileName p) | p <- take 1 packages]
+          settled
+            | "cabal.project" `elem` entries = [ProjectFile]
+            | tiliaTomlFile `elem` entries = take 1 (package <> [TiliaTomlFile])
+            | otherwise = []
+      pure ((directory,) <$> settled, (directory,) <$> package)
 
 -- | Where a walk upwards from a path starts: the path itself if it names a
 -- directory, else the directory holding it.
@@ -179,7 +186,7 @@ readConfigFiles directory =
 --
 -- Its configuration files name them, possibly through globs, and where the
 -- walk upwards found a @.cabal@ file rather than a @cabal.project@, that
--- file is one of them too.
+-- file is one of them too. A project a lone @tilia.toml@ marks out has none.
 packageFilesOf ::
   -- | The project's directory.
   FilePath ->
@@ -194,12 +201,13 @@ packageFilesOf root marker configs = do
       (packageToCabalFile root)
       (concatMap (packagesInProjectConfig . snd) configs)
   pure $ case Set.toList (Set.fromList (marked <> concat found)) of
-    [] -> Left (NoPackages (root </> markerFile))
+    [] | Just markerFile <- packagesWanted -> Left (NoPackages markerFile)
     files -> Right files
   where
-    (marked, markerFile) = case marker of
-      PackageFile named -> ([root </> named], named)
-      ProjectFile -> ([], "cabal.project")
+    (marked, packagesWanted) = case marker of
+      PackageFile named -> ([root </> named], Just (root </> named))
+      ProjectFile -> ([], Just (root </> "cabal.project"))
+      TiliaTomlFile -> ([], Nothing)
 
 -- | The entries of a project configuration file's @packages@ and
 -- @optional-packages@ fields, read with the parser @cabal@ reads them with,

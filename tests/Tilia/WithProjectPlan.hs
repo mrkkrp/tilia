@@ -84,6 +84,7 @@ prepare =
           installed
           repo
           root
+          []
           noProgressReporting
       Right plan <$ fetchMissingSources repo plan
 

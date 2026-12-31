@@ -10,33 +10,18 @@ module Tilia.Settings
     ArrowStyle (..),
     defaultSettings,
     alternativeSettings,
-    settingsFile,
-    readSettings,
-    parseSettings,
-    SettingsProblem (..),
-    describeSettingsProblem,
+    settingsIn,
   )
 where
 
 import Control.Monad (foldM)
-import Data.Bifunctor (first)
 import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
-import Data.Text qualified as T
-import Data.Text.Encoding qualified as T
-import System.Directory (doesFileExist)
-import System.FilePath ((</>))
-import Toml.Semantics
-  ( SemanticError (..),
-    SemanticErrorKind (..),
-    Table' (..),
-    Value' (..),
-    semantics,
-  )
-import Toml.Syntax (Located (..), Position (..), parseRawToml)
+import Toml.Semantics (Table' (..), Value' (..))
+import Toml.Syntax (Position (..))
 
-import Tilia.Utils (byteOrderMark, readBytes, tshow)
+import Tilia.Toml (TiliaTomlProblem (..))
 
 -- | What a project can set.
 data Settings = Settings
@@ -110,55 +95,23 @@ alternativeSettings =
       settingsArrowStyle = LeadingArrows
     }
 
--- | The file a project's settings are in, relative to its root.
-settingsFile :: FilePath
-settingsFile = "tilia.toml"
-
--- | Why a project's settings cannot be used.
-data SettingsProblem
-  = -- | The file cannot be read, and why.
-    SettingsUnreadable Text
-  | -- | A line of it, by its number, says something it cannot, and why.
-    SettingsMalformed Int Text
-  deriving (Eq, Show)
-
--- | Say what is wrong with a project's settings.
-describeSettingsProblem :: SettingsProblem -> Text
-describeSettingsProblem = \case
-  SettingsUnreadable why -> why
-  SettingsMalformed n why -> "line " <> tshow n <> ": " <> why
-
--- | Read the settings of a project, or the defaults where it has no
--- 'settingsFile'.
-readSettings :: FilePath -> IO (Either SettingsProblem Settings)
-readSettings root = do
-  let path = root </> settingsFile
-  settingsFileExists <- doesFileExist path
-  if settingsFileExists
-    then
-      either (Left . SettingsUnreadable) (parseSettings . decoded)
-        <$> readBytes path
-    else pure (Right defaultSettings)
+-- | The settings what a project's @tilia.toml@ holds sets, its tables left
+-- to what reads them, or the defaults where it has none.
+settingsIn :: Maybe (Table' Position) -> Either TiliaTomlProblem Settings
+settingsIn = \case
+  Nothing -> Right defaultSettings
+  Just (MkTable table) ->
+    foldM
+      set
+      defaultSettings{settingsName = "read"}
+      [ entry
+      | entry@(_, (_, v)) <- sortOn (posIndex . fst . snd) (Map.toList table),
+        not (isTable v)
+      ]
   where
-    decoded = snd . byteOrderMark . T.decodeUtf8Lenient
-
--- | Read the settings a file of TOML holds.
-parseSettings :: Text -> Either SettingsProblem Settings
-parseSettings written = do
-  exprs <- first syntaxError (parseRawToml written)
-  MkTable table <- first semanticError (semantics exprs)
-  foldM
-    set
-    defaultSettings{settingsName = "read"}
-    (sortOn (posIndex . fst . snd) (Map.toList table))
-  where
-    syntaxError (Located p why) = SettingsMalformed (posLine p) (T.pack why)
-    semanticError (SemanticError p key kind) =
-      SettingsMalformed (posLine p) $
-        key <> case kind of
-          AlreadyAssigned -> " is already set"
-          ClosedTable -> " is already a table"
-          ImplicitlyTable -> " is already a table"
+    isTable = \case
+      Table'{} -> True
+      _ -> False
     set settings (key, (p, v)) = case (key, v) of
       ("column-limit", Integer' _ i)
         | 0 < i && i <= toInteger (maxBound :: Int) ->
@@ -183,4 +136,4 @@ parseSettings written = do
             }
       ("leading-arrows", _) -> malformed p "leading-arrows is true or false"
       _ -> malformed p ("there is no setting " <> key)
-    malformed p = Left . SettingsMalformed (posLine p)
+    malformed p = Left . TiliaTomlMalformed (posLine p)

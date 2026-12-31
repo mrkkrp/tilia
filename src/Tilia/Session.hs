@@ -22,11 +22,16 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Version (Version, versionBranch)
+import Distribution.PackageDescription (BuildInfo (..))
 import GHC.Driver.Session (OnOff (..))
 import GHC.LanguageExtensions.Type (Extension)
 
 import Tilia.Cabal.Fetch (fetchUninstalled)
-import Tilia.Cabal.Package (PackageReader, newPackageReader)
+import Tilia.Cabal.Package
+  ( Adopter (..),
+    PackageReader,
+    newPackageReader,
+  )
 import Tilia.Cabal.PackageCache (hackageRepository)
 import Tilia.Cabal.Plan
   ( getInstalledPackages,
@@ -130,11 +135,23 @@ newSession
   debugFixity
   progress = runExceptT $ do
     let project = syntagmaProject syntagma
+        adopted = syntagmaExtraFiles syntagma
     installed <- liftIO (getInstalledPackages =<< openCache caching)
     repo <- liftIO (hackageRepository (projectConfigFiles project))
     plan <-
       liftIO
-        (solvePlan caching downloading installed repo project progress)
+        ( solvePlan
+            caching
+            downloading
+            installed
+            repo
+            project
+            [ d
+            | CustomBuildInfo bi <- Map.elems adopted,
+              d <- targetBuildDepends bi
+            ]
+            progress
+        )
     when (isTrue downloading) $
       liftIO (fetchUninstalled repo plan progress)
     packageReader <-
@@ -143,6 +160,7 @@ newSession
             (plannedCompiler plan)
             (plannedFlags plan)
             (projectPackages project)
+            (`Map.lookup` adopted)
         )
     resolver <-
       liftIO

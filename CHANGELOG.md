@@ -56,7 +56,16 @@
   it looks at its targets, so an invalid `tilia.toml` is reported ahead of
   a target the project does not hold, and by `for-editor` even for a file
   that `.tiliaignore` excludes. [PR 705].
+* Tilia now formats the files that no component declares as found in a
+  `[extra-formattable-files]` table in `tilia.toml`. [Issue 635].
+* The nearest directory above the working directory or a file that holds a
+  `tilia.toml` is now taken as the project's root, as one that holds a
+  `cabal.project` is, so a package with a `tilia.toml` of its own is
+  formatted on its own, and a directory with a `tilia.toml` and no Cabal
+  files is a project with no packages. [PR 697].
 
+[Issue 635]: https://github.com/mrkkrp/tilia/issues/635
+[Issue 636]: https://github.com/mrkkrp/tilia/issues/636
 [PR 676]: https://github.com/mrkkrp/tilia/pull/676
 [PR 680]: https://github.com/mrkkrp/tilia/pull/680
 [Issue 685]: https://github.com/mrkkrp/tilia/issues/685
@@ -67,6 +76,7 @@
 [PR 693]: https://github.com/mrkkrp/tilia/pull/693
 [PR 695]: https://github.com/mrkkrp/tilia/pull/695
 [PR 696]: https://github.com/mrkkrp/tilia/pull/696
+[PR 697]: https://github.com/mrkkrp/tilia/pull/697
 [PR 698]: https://github.com/mrkkrp/tilia/pull/698
 [PR 699]: https://github.com/mrkkrp/tilia/pull/699
 [PR 700]: https://github.com/mrkkrp/tilia/pull/700

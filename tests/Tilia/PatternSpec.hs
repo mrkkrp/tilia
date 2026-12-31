@@ -1,3 +1,5 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 -- | Patterns written the way the lines of @.gitignore@ files are.
 module Tilia.PatternSpec (spec) where
 
@@ -10,7 +12,7 @@ import Tilia.Pattern
 import Tilia.TestUtils (butNot)
 
 spec :: Spec
-spec =
+spec = do
   describe "a pattern" $ do
     it "is not read from a blank line or a comment" $ do
       noPattern ""
@@ -73,6 +75,30 @@ spec =
     it "loses the spaces it ends in but not the ones it begins with" $ do
       "foo  " `matching` ["foo"] `butNot` []
       " foo" `matching` [" foo"] `butNot` ["foo"]
+
+  describe "a pattern written on its own" $ do
+    it "selects what it matches, and every file in a directory it matches" $ do
+      fmap (`selects` ["src", "A.hs"]) (readPattern "A.hs") `shouldBe` Just True
+      fmap (`selects` ["gen", "x", "G.hs"]) (readPattern "gen/")
+        `shouldBe` Just True
+      fmap (`selects` ["src", "B.hs"]) (readPattern "/A.hs")
+        `shouldBe` Just False
+
+    it "is not one where it re-includes or says nothing" $
+      fmap (fmap (const ()) . readPattern) ["!A.hs", "# A.hs", ""]
+        `shouldBe` [Nothing, Nothing, Nothing]
+
+    it "selects nothing outside the directory its leading names spell" $ do
+      fmap patternBase (readPattern "test/Shared/*.hs")
+        `shouldBe` Just ["test", "Shared"]
+      fmap patternBase (readPattern "test/Shared/T.hs")
+        `shouldBe` Just ["test", "Shared"]
+      fmap patternBase (readPattern "test/Shared/")
+        `shouldBe` Just ["test", "Shared"]
+      fmap patternBase (readPattern "src/**/X.hs") `shouldBe` Just ["src"]
+      fmap patternBase (readPattern "src/**") `shouldBe` Just ["src"]
+      fmap patternBase (readPattern "/A.hs") `shouldBe` Just []
+      fmap patternBase (readPattern "A.hs") `shouldBe` Just []
 
 -- | Check which paths the pattern on a line matches, a path that ends in
 -- @/@ standing for a directory.

@@ -85,6 +85,7 @@ library
     Tilia.Cabal.PackageCache
     Tilia.Cabal.Plan
     Tilia.Cabal.Project
+    Tilia.Cabal.Script
     Tilia.Cabal.Solve
     Tilia.Cabal.Tarball
     Tilia.Cabal.Target
@@ -115,6 +116,7 @@ library
     Tilia.Doc.Internal.Print.Point
     Tilia.Editor
     Tilia.Equivalence
+    Tilia.ExtraFiles
     Tilia.Fixity
     Tilia.Fixity.Cache
     Tilia.Fixity.Cache.Format
@@ -168,10 +170,12 @@ library
     Tilia.Source.Lines
     Tilia.Span
     Tilia.Span.Ghc
+    Tilia.Stack.Script
     Tilia.Syntagma
     Tilia.Terminal
     Tilia.Terminal.Palette
     Tilia.Terminal.Progress
+    Tilia.Toml
     Tilia.Utils
 
   hs-source-dirs: src
@@ -246,6 +250,7 @@ test-suite tests
     Tilia.Cabal.PackageCacheSpec
     Tilia.Cabal.PackageSpec
     Tilia.Cabal.ProjectSpec
+    Tilia.Cabal.ScriptSpec
     Tilia.Cabal.SolveSpec
     Tilia.Cabal.TarballSpec
     Tilia.Cabal.TargetSpec
@@ -268,6 +273,7 @@ test-suite tests
     Tilia.DocSpec
     Tilia.EditorSpec
     Tilia.EquivalenceSpec
+    Tilia.ExtraFilesSpec
     Tilia.Fixity.CacheSpec
     Tilia.Fixity.DebugSpec
     Tilia.Fixity.DependenciesSpec
@@ -296,9 +302,12 @@ test-suite tests
     Tilia.SettingsSpec
     Tilia.Source.LinesSpec
     Tilia.SpanSpec
+    Tilia.Stack.ScriptSpec
+    Tilia.SyntagmaSpec
     Tilia.Terminal.ProgressSpec
     Tilia.TerminalSpec
     Tilia.TestUtils
+    Tilia.TomlSpec
     Tilia.UtilsSpec
     Tilia.WithProjectPlan
 

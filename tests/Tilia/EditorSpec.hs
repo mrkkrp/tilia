@@ -177,10 +177,48 @@ spec = describe "formatting what an editor holds" $ do
         buffer ("src" </> "Ops.hs") breakable
           `shouldReturn` CameTo brokenAtTwenty
 
+    it "formats a file it lists that no package of the project holds"
+      $ withProjectHolding
+        [ ("tilia.toml", "[extra-formattable-files]\n\"Scratch.hs\" = \"lib:fake\"\n"),
+          ("Scratch.hs", "module Scratch where\nx=1\n")
+        ]
+      $ \buffer ->
+        buffer "Scratch.hs" "module Scratch where\nx=1\n"
+          `shouldReturn` CameTo "module Scratch where\n\nx = 1\n"
+
     it "fails where it cannot be used" $
       withProjectHolding [("tilia.toml", "column-limit = 0\n")] $ \buffer ->
         buffer ("src" </> "Ops.hs") "module Ops where\nx=1\n"
           `shouldReturn` CameFailed 5
+
+  describe "a cabal script" $ do
+    it "takes what its block puts in force where the project lists it"
+      $ withProjectHolding
+        [ ("tilia.toml", "[extra-formattable-files]\n\"scripts/\" = \"cabal-script\"\n"),
+          ("scripts" </> "S.hs", lambdaScript)
+        ]
+      $ \buffer ->
+        buffer ("scripts" </> "S.hs") lambdaScript
+          `shouldReturn` CameTo lambdaScriptFormatted
+
+    it "is formatted where a lone tilia.toml lists it" $
+      withSystemTempDirectory "tilia-editor" $ \dir -> do
+        writeUtf8File
+          (dir </> "tilia.toml")
+          "[extra-formattable-files]\n\"S.hs\" = \"cabal-script\"\n"
+        writeUtf8File (dir </> "S.hs") lambdaScript
+        editorSession
+          (dir </> "S.hs")
+          (Don't #useCache)
+          (Don't #download)
+          (Don't #checkAst)
+          (Don't #checkIdempotence)
+          (Don't #debugFixity)
+          >>= \case
+            Left e -> expectationFailure (show (failure e))
+            Right session ->
+              came <$> formatBuffer session (dir </> "S.hs") lambdaScript
+                `shouldReturn` CameTo lambdaScriptFormatted
 
   describe "given what compiling the project establishes" $ do
     it "puts the imports of the project's own modules after the rest" $
@@ -225,6 +263,30 @@ spec = describe "formatting what an editor holds" $ do
       withCompiled $ \buffer ->
         buffer ("src" </> "Generated.hs") "module Generated where\nx=1\n"
           `shouldReturn` CameOut
+
+-- | A cabal script whose block turns on @LambdaCase@, which it uses.
+lambdaScript :: Text
+lambdaScript =
+  T.unlines
+    [ "{- cabal:",
+      "build-depends: base",
+      "default-extensions: LambdaCase",
+      "-}",
+      "f = \\case",
+      "    _ -> 1"
+    ]
+
+-- | 'lambdaScript', formatted.
+lambdaScriptFormatted :: Text
+lambdaScriptFormatted =
+  T.unlines
+    [ "{- cabal:",
+      "build-depends: base",
+      "default-extensions: LambdaCase",
+      "-}",
+      "f = \\case",
+      "  _ -> 1"
+    ]
 
 -- | A module importing one of the project's own modules among others, with
 -- a comment between them.

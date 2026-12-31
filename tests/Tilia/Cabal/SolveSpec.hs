@@ -13,7 +13,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Distribution.Fields (Field, readFields)
-import Distribution.Parsec (Position)
+import Distribution.Parsec (Position, simpleParsec)
 import Distribution.Types.Flag (mkFlagAssignment, mkFlagName)
 import System.Directory (createDirectoryIfMissing, listDirectory)
 import System.FilePath (takeDirectory, takeFileName, (</>))
@@ -71,6 +71,10 @@ solving = describe "a plan solved without cabal" $ do
     forM_ ["none", "bar", "bar:foo"] $ \lifted ->
       versionsWithin ("allow-newer: " <> lifted) [] (depending ["foo < 1.5"])
         `shouldReturn` [("foo", "1.0")]
+
+  it "takes what a cabal script depends on, as allow-newer lifts it" $ do
+    scripted "" ["foo < 1.5"] `shouldReturn` [("foo", "1.0")]
+    scripted "allow-newer: all" ["foo < 1.5"] `shouldReturn` [("foo", "2.0")]
 
   it "takes a release past a dependency's bounds allow-newer lifts" $ do
     versionsIn [] (depending ["corge"])
@@ -359,6 +363,7 @@ solvedIn dir = do
       installed
       repo
       project
+      []
       noProgressReporting
   pure [(ppName p, ppVersion p) | p <- bpPackages plan, ppName p /= "project"]
 
@@ -379,11 +384,29 @@ solved configuration checkouts installed own =
     fields <- configured configuration
     packages <- traverse (uncurry described) own
     checkedOut <- traverse (uncurry described) checkouts
-    solvePlanWith installed index fields packages checkedOut
+    solvePlanWith installed index fields packages checkedOut []
   where
     described dir text =
       either (fail . show) (pure . (dir,)) $
         parsePackageDescription (dir <> ".cabal") (T.encodeUtf8 text)
+
+-- | The packages and versions a plan takes for what a project's cabal
+-- scripts depend on, against the index of 'releases'.
+scripted ::
+  -- | The project's configuration.
+  Text ->
+  -- | What the scripts depend on.
+  [Text] ->
+  IO [(Text, Text)]
+scripted configuration written =
+  withIndex releases $ \repo -> do
+    index <- readPackageIndex repo
+    fields <- configured configuration
+    dependencies <-
+      maybe (fail "A dependency does not parse") pure $
+        traverse (simpleParsec . T.unpack) written
+    plan <- solvePlanWith [] index fields [] [] dependencies
+    pure [(ppName p, ppVersion p) | p <- bpPackages plan]
 
 -- | The fields of a project's configuration.
 configured :: Text -> IO [Field Position]
