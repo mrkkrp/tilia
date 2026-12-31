@@ -37,7 +37,6 @@ import Paths_tilia (version)
 import Tilia.Cabal.Project (Project (..))
 import Tilia.Cabal.Target
   ( describeTargetProblem,
-    filesOfTargets,
     parseTargets,
   )
 import Tilia.Fixity.Debug (renderFixityNotes)
@@ -65,7 +64,7 @@ import Tilia.Report
     stdinReport,
   )
 import Tilia.Session (Session, fixityNotesOf, newSession)
-import Tilia.Syntagma (Syntagma (..), readSyntagma)
+import Tilia.Syntagma (Syntagma (..), filesSelectedBy, readSyntagma)
 import Tilia.Terminal (outputWidth)
 import Tilia.Terminal.Palette (Color (Bad), Palette (..), getPalette)
 import Tilia.Terminal.Progress (noProgressReporting, withProgress)
@@ -105,11 +104,7 @@ formatTargets palette opts@Opts{..} written = do
     (getCurrentDirectory >>= readSyntagma)
       >>= either (dieFormatting palette) pure
   files <-
-    filesOfTargets
-      (syntagmaProject syntagma)
-      (syntagmaComponents syntagma)
-      (syntagmaIgnored syntagma)
-      targets
+    filesSelectedBy syntagma targets
       >>= either (die usageExitCode palette . describeTargetProblem) pure
   session <-
     withProgress

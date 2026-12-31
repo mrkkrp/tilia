@@ -26,10 +26,11 @@ spec =
         declines
         [ Unreadable "A.hs" "no such file",
           NoPackage "A.hs" NoPackageFile,
+          NoPackage "S.hs" (ScriptBlockMissing "S.hs" "{- cabal: … -} block"),
           NoProject "A.hs",
           NotEquivalent "A.hs" "f = 1 became f = 2",
           NotIdempotent "A.hs" "line 12 differs",
           ProseMoved "A.lhs" 6,
           Threw "A.hs" "boom"
         ]
-        `shouldBe` [False, False, False, False, False, False, False]
+        `shouldBe` [False, False, False, False, False, False, False, False]

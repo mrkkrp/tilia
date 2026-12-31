@@ -12,6 +12,8 @@ module Tilia.Cabal.Target
     Wanted (..),
     TargetProblem (..),
     describeTargetProblem,
+    targetSelectsComponent,
+    spellComponent,
     componentsOfTarget,
     filesOfTargets,
     projectComponents,
@@ -131,10 +133,11 @@ data Component = Component
     componentKind :: Kind,
     -- | Its name, which for the main library is the package's own.
     componentName :: Text,
-    -- | The directory its @.cabal@ file sits in.
-    componentRoot :: FilePath,
-    -- | The directories its declared files may be in, relative to
-    -- 'componentRoot', across all of its conditional branches.
+    -- | Its package's @.cabal@ file.
+    componentCabalFile :: FilePath,
+    -- | The directories its declared files may be in, relative to the
+    -- directory of 'componentCabalFile', across all of its conditional
+    -- branches.
     componentSources :: Map FilePath Wanted
   }
   deriving (Eq, Show)
@@ -299,7 +302,7 @@ filesOfComponents ignored components = do
         [ (,wanted) <$> withFallback d (canonicalizePath d)
         | c <- components,
           (written, wanted) <- Map.toList (componentSources c),
-          let d = componentRoot c </> written
+          let d = takeDirectory (componentCabalFile c) </> written
         ]
   candidates <- concat <$> traverse present (Map.toList directories)
   sort <$> withoutIgnored ignored candidates
@@ -337,12 +340,12 @@ componentsInCabalFile cabalFile =
       setups <-
         filterM (withFallback False . doesFileExist . (root </>)) setupScripts
       pure $
-        declaredComponents root described
+        declaredComponents cabalFile described
           <> [ Component
                  { componentPackage = packageOf described,
                    componentKind = Setup,
                    componentName = "setup",
-                   componentRoot = root,
+                   componentCabalFile = cabalFile,
                    componentSources =
                      Map.singleton
                        "."
@@ -366,8 +369,13 @@ sourcesIn d ComponentSection{..} =
     )
 
 -- | The components of a parsed @.cabal@ file, in the order declared.
-declaredComponents :: FilePath -> GenericPackageDescription -> [Component]
-declaredComponents root described =
+declaredComponents ::
+  -- | The file.
+  FilePath ->
+  -- | What it describes.
+  GenericPackageDescription ->
+  [Component]
+declaredComponents cabalFile described =
   [ made kind name branches
   | (kind, name, branches) <- packageComponents described
   ]
@@ -377,7 +385,7 @@ declaredComponents root described =
         { componentPackage = packageOf described,
           componentKind = kind,
           componentName = name,
-          componentRoot = root,
+          componentCabalFile = cabalFile,
           componentSources =
             Map.unionsWith
               (<>)

@@ -115,24 +115,27 @@ solvePlan ::
   FilePath ->
   -- | The project.
   Project ->
+  -- | What its cabal scripts depend on.
+  [Dependency] ->
   -- | Callbacks to report progress.
   ProgressCallbacks ->
   IO BuildPlan
-solvePlan caching downloading installed repo project progress = do
+solvePlan caching downloading installed repo project scripts progress = do
   cache <- openCache caching
   when (isTrue downloading) (fetchIndex repo progress)
   let fields = concatMap snd (projectConfigFiles project)
       cabalFiles = projectPackages project
   checkouts <- checkoutsIn fields (projectPath project)
-  stamp <- planStamp installed repo fields (cabalFiles <> checkouts)
+  stamp <- planStamp installed repo fields (cabalFiles <> checkouts) scripts
   withCachedPlan cache (projectPath project) stamp parsePlan renderPlan $ do
     index <- readPackageIndex repo
     own <- described cabalFiles
     checkedOut <- described checkouts
-    solvePlanWith installed index fields own checkedOut
+    solvePlanWith installed index fields own checkedOut scripts
 
 -- | A stamp for what a plan is solved from: the packages installed, the
--- index, the project's configuration, and @.cabal@ files.
+-- index, the project's configuration, @.cabal@ files, and what cabal
+-- scripts depend on.
 planStamp ::
   -- | The packages installed.
   [InstalledPackage] ->
@@ -142,8 +145,10 @@ planStamp ::
   [Field Position] ->
   -- | The @.cabal@ files.
   [FilePath] ->
+  -- | What cabal scripts depend on.
+  [Dependency] ->
   IO Text
-planStamp installed repo fields cabalFiles = do
+planStamp installed repo fields cabalFiles scripts = do
   index <- withFallback "none" $ do
     size <- getFileSize archive
     time <- getModificationTime archive
@@ -153,6 +158,7 @@ planStamp installed repo fields cabalFiles = do
     [T.unwords [ipName p, ipVersion p, ipId p] | p <- installed]
       <> [index, tshow fields]
       <> zipWith (\f hash -> T.unwords [T.pack f, hash]) cabalFiles hashes
+      <> fmap (T.pack . prettyShow) scripts
   where
     archive = repo </> indexArchiveFile
 
@@ -214,12 +220,18 @@ solvePlanWith ::
   [(FilePath, GenericPackageDescription)] ->
   -- | The packages @cabal@ has checked out, each with its directory.
   [(FilePath, GenericPackageDescription)] ->
+  -- | What the project's cabal scripts depend on.
+  [Dependency] ->
   IO BuildPlan
-solvePlanWith installed index fields own checkouts = do
+solvePlanWith installed index fields own checkouts scripts = do
   picked <-
     widened
       ownNames
-      (bounded (concatMap (\(_, d) -> lifting d (everyDependency d)) own))
+      ( bounded
+          ( concatMap (\(_, d) -> lifting (packageOf d) (everyDependency d)) own
+              <> lifting scriptPackage scripts
+          )
+      )
   pure
     BuildPlan
       { bpCompiler = maybe "" (("ghc-" <>) . T.pack . prettyShow) compiler,
@@ -300,14 +312,19 @@ solvePlanWith installed index fields own checkouts = do
           ppFlags = flagsOf d
         }
     needsOf d =
-      lifting d . filter ((/= packageOf d) . depName)
+      lifting (packageOf d) . filter ((/= packageOf d) . depName)
         <$> libraryDependencies compiler (flagsOf d) d
     flagsOf d = Map.findWithDefault mempty (packageOf d) flags
     flags = projectFlags fields (fmap (packageOf . snd) (own <> checkouts))
-    lifting d = fmap $ \dep@(Dependency name range libraries) ->
-      if newerAllowed fields (packageOf d) (depName dep)
+    lifting package = fmap $ \dep@(Dependency name range libraries) ->
+      if newerAllowed fields package (depName dep)
         then Dependency name (removeUpperBound range) libraries
         else dep
+
+-- | The name @cabal@ gives the package it makes of a cabal script, which a
+-- project's @allow-newer@ may name.
+scriptPackage :: Text
+scriptPackage = "fake-package"
 
 -- | The latest release of a package in an index that passes a test,
 -- preferring those its maintainers prefer, as a package of the plan with

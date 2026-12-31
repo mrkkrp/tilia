@@ -6,6 +6,9 @@ module Tilia.Pattern
     patNegated,
     parsePattern,
     matches,
+    readPattern,
+    selects,
+    patternBase,
   )
 where
 
@@ -24,6 +27,8 @@ import Data.Char
     isUpper,
   )
 import Data.List (inits, intercalate, isPrefixOf, isSuffixOf, tails)
+import Data.Text (Text)
+import Data.Text qualified as T
 
 -- | A pattern, written as a line of an ignore file is.
 data Pattern = Pattern
@@ -159,6 +164,41 @@ matches p segments isDirectory
   | otherwise = case reverse segments of
       name : _ -> wildmatch (patTokens p) name
       [] -> False
+
+-- | Read a pattern written on its own, unless it re-includes what it
+-- matches.
+readPattern :: Text -> Maybe Pattern
+readPattern written = do
+  p <- parsePattern (T.unpack written)
+  guard (not (patNegated p))
+  pure p
+
+-- | Whether a pattern selects a file, given as segments relative to the
+-- directory the pattern is written for: the file itself, or a directory it
+-- is in.
+selects :: Pattern -> [FilePath] -> Bool
+selects p path =
+  any (\n -> matches p (take n path) True) [1 .. length path - 1]
+    || matches p path False
+
+-- | The directory everything a pattern can select lies under, as segments
+-- relative to the directory the pattern is written for.
+patternBase :: Pattern -> [FilePath]
+patternBase p
+  | not (patAnchored p) = []
+  | otherwise = case rest of
+      InnerDirectories : _ -> parts
+      [Everything] -> parts
+      [] | patDirectoryOnly p -> parts
+      _ -> take (length parts - 1) parts
+  where
+    (literal, rest) = span isLiteral (patTokens p)
+    parts =
+      T.unpack
+        <$> T.splitOn (T.singleton '/') (T.pack [c | Literal c <- literal])
+    isLiteral = \case
+      Literal _ -> True
+      _ -> False
 
 -- | Whether the pieces of a pattern match a path, @/@ and all.
 wildmatch :: [Token] -> String -> Bool

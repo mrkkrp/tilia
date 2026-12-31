@@ -21,7 +21,9 @@ import Distribution.CabalSpecVersion
     showCabalSpecVersion,
   )
 import Distribution.PackageDescription
-  ( GenericPackageDescription,
+  ( BuildInfo,
+    GenericPackageDescription,
+    emptyBuildInfo,
     mkFlagAssignment,
   )
 import GHC.LanguageExtensions.Type (Extension (..))
@@ -31,13 +33,15 @@ import System.Directory
     removeFile,
     setModificationTime,
   )
-import System.FilePath ((</>))
+import System.FilePath (takeFileName, (</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import Tilia.Cabal.Package
-  ( BranchSections (..),
+  ( Adopter (..),
+    BranchSections (..),
     ComponentSection (..),
+    Kind (..),
     PackageProblem (..),
     declaredModuleNames,
     describePackageProblem,
@@ -50,6 +54,7 @@ import Tilia.Cabal.Package
     renamedModules,
   )
 import Tilia.Cabal.Plan (BuildPlan (..), plannedCompiler)
+import Tilia.Cabal.Script (parseCabalScriptBuildInfo)
 import Tilia.Cpp.Macros (Macros (..))
 import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.TestUtils (cabalHeader, withEnvironment, withFiles)
@@ -126,6 +131,85 @@ spec = do
         (has BangPatterns <$> asked (root </> "new" </> "M.hs"))
           `shouldReturn` True
 
+  describe "a file a component adopts" $ do
+    it "takes that component's extensions where none declares it" $
+      inPackage adoptingFixture ["src", "test", "examples"] $ \root -> do
+        ask <- newPackageReader Nothing Map.empty [] (adoptedByLibrary root)
+        (has OverloadedStrings <$> ask (root </> "examples" </> "E.hs"))
+          `shouldReturn` True
+
+    it "takes it over the component whose directories cover it" $
+      inPackage adoptingFixture ["src", "test"] $ \root -> do
+        ask <- newPackageReader Nothing Map.empty [] (adoptedByLibrary root)
+        listed <- ask (root </> "test" </> "E.hs")
+        (has OverloadedStrings listed, has LambdaCase listed)
+          `shouldBe` (True, False)
+
+    it "takes what that component's flags turn on, and no more" $
+      inPackage adoptingWithFlags ["src", "examples"] $ \root -> do
+        ask <- newPackageReader Nothing Map.empty [] (adoptedByLibrary root)
+        listed <- ask (root </> "examples" </> "E.hs")
+        ( has OverloadedStrings listed,
+          has LambdaCase listed,
+          has MultiWayIf listed
+          )
+          `shouldBe` (True, True, False)
+
+    it "takes the edition GHC defaults to where its own settings name none" $
+      inPackage adoptingFixture ["src", "test"] $ \root -> do
+        ask <-
+          newPackageReader
+            Nothing
+            Map.empty
+            []
+            (const (Just (CustomBuildInfo emptyBuildInfo)))
+        script <- ask (root </> "test" </> "S.hs")
+        (has ImportQualifiedPost script, has LambdaCase script)
+          `shouldBe` (True, False)
+
+    it "takes what the compiler puts in force by default, as runghc does" $
+      inPackage adoptingFixture ["src", "test"] $ \root -> do
+        ask <-
+          newPackageReader
+            Nothing
+            Map.empty
+            []
+            (const (Just CompilerDefaults))
+        script <- ask (root </> "test" </> "S.hs")
+        ( has OverloadedStrings script,
+          has LambdaCase script,
+          has ImportQualifiedPost script
+          )
+          `shouldBe` (False, False, True)
+
+    it "keeps the component that declares it" $
+      inPackage adoptingFixture ["src", "test"] $ \root -> do
+        ask <- newPackageReader Nothing Map.empty [] (adoptedByLibrary root)
+        suite <- ask (root </> "test" </> "Main.hs")
+        (has OverloadedStrings suite, has LambdaCase suite)
+          `shouldBe` (False, True)
+
+    it "takes what its own block puts in force, in Haskell2010 by default" $
+      inPackage adoptingFixture ["src", "test"] $ \root -> do
+        Right block <-
+          pure
+            ( parseCabalScriptBuildInfo
+                "S.hs"
+                "{- cabal:\ndefault-extensions: TupleSections\n-}\n"
+            )
+        ask <-
+          newPackageReader
+            Nothing
+            Map.empty
+            []
+            (const (Just (CustomBuildInfo block)))
+        script <- ask (root </> "test" </> "S.hs")
+        ( has TupleSections script,
+          has LambdaCase script,
+          has ImportQualifiedPost script
+          )
+          `shouldBe` (True, False, False)
+
   describe "the setup script" $ do
     it "takes the compiler's defaults, not those of a component around it" $
       inPackage aroundTheSetupScript [] $ \root -> do
@@ -188,6 +272,7 @@ spec = do
             (plannedCompiler (BuildPlan "ghc-8.4.4" []))
             Map.empty
             []
+            (const Nothing)
         library <- ask (root </> "src" </> "M.hs")
         (has StarIsType library, has BangPatterns library)
           `shouldBe` (True, True)
@@ -202,7 +287,12 @@ spec = do
     it "take the flags from the plan where it sets them" $
       inPackage conditionalExtensions ["src"] $ \root -> do
         let flags = mkFlagAssignment [("fast", False), ("strict", True)]
-        ask <- newPackageReader Nothing (Map.singleton "demo" flags) []
+        ask <-
+          newPackageReader
+            Nothing
+            (Map.singleton "demo" flags)
+            []
+            (const Nothing)
         library <- ask (root </> "src" </> "M.hs")
         (has MagicHash library, has Strict library)
           `shouldBe` (False, True)
@@ -235,7 +325,11 @@ spec = do
         ]
       $ \root -> do
         ask <-
-          newPackageReader Nothing Map.empty [root </> "one" </> "one.cabal"]
+          newPackageReader
+            Nothing
+            Map.empty
+            [root </> "one" </> "one.cabal"]
+            (const Nothing)
         (has LambdaCase <$> ask (root </> "common" </> "Common.hs"))
           `shouldReturn` True
 
@@ -251,6 +345,7 @@ spec = do
             Nothing
             Map.empty
             [root </> "one" </> "one.cabal", root </> "two" </> "two.cabal"]
+            (const Nothing)
         (has LambdaCase <$> ask (root </> "two" </> "shared" </> "Common.hs"))
           `shouldReturn` True
 
@@ -261,7 +356,11 @@ spec = do
         ]
       $ \root -> do
         ask <-
-          newPackageReader Nothing Map.empty [root </> "one" </> "one.cabal"]
+          newPackageReader
+            Nothing
+            Map.empty
+            [root </> "one" </> "one.cabal"]
+            (const Nothing)
         ask (root </> "other" </> "Other.hs") `shouldReturn` Left NoPackageFile
 
     it "is claimed so where the .cabal file above it does not parse"
@@ -272,7 +371,11 @@ spec = do
         ]
       $ \root -> do
         ask <-
-          newPackageReader Nothing Map.empty [root </> "one" </> "one.cabal"]
+          newPackageReader
+            Nothing
+            Map.empty
+            [root </> "one" </> "one.cabal"]
+            (const Nothing)
         (has LambdaCase <$> ask (root </> "common" </> "Common.hs"))
           `shouldReturn` True
 
@@ -284,7 +387,11 @@ spec = do
         ]
       $ \root -> do
         ask <-
-          newPackageReader Nothing Map.empty [root </> "one" </> "one.cabal"]
+          newPackageReader
+            Nothing
+            Map.empty
+            [root </> "one" </> "one.cabal"]
+            (const Nothing)
         ask (root </> "other" </> "Other.hs") >>= \case
           Left (PackageMalformed file _) ->
             file `shouldBe` root </> "other" </> "broken.cabal"
@@ -294,21 +401,21 @@ spec = do
   describe "a reader kept between files" $ do
     it "answers as a fresh one would" $
       inPackage twoComponents ["src", "test"] $ \root -> do
-        ask <- newPackageReader Nothing Map.empty []
+        ask <- newPackageReader Nothing Map.empty [] (const Nothing)
         kept <- traverse ask (modules root)
         fresh <- traverse asked (modules root)
         kept `shouldBe` fresh
 
     it "reads a package once, not once per file" $
       inPackage twoComponents ["src"] $ \root -> do
-        ask <- newPackageReader Nothing Map.empty []
+        ask <- newPackageReader Nothing Map.empty [] (const Nothing)
         first <- ask (root </> "src" </> "A.hs")
         removeFile (root </> "demo.cabal")
         ask (root </> "src" </> "B.hs") `shouldReturn` first
 
     it "remembers every directory the walk went through" $
       inPackage twoComponents ["src" </> "deep"] $ \root -> do
-        ask <- newPackageReader Nothing Map.empty []
+        ask <- newPackageReader Nothing Map.empty [] (const Nothing)
         deep <- ask (root </> "src" </> "deep" </> "A.hs")
         removeFile (root </> "demo.cabal")
         ask (root </> "src" </> "B.hs") `shouldReturn` deep
@@ -814,11 +921,67 @@ inPackage contents dirs use =
     mapM_ (createDirectoryIfMissing True . (root </>)) (sort dirs)
     use root
 
+-- | A library and a test suite, each turning on an extension of its own.
+adoptingFixture :: Text
+adoptingFixture =
+  T.unlines
+    [ "cabal-version: 2.4",
+      "name: demo",
+      "version: 0",
+      "",
+      "library",
+      "  exposed-modules: M",
+      "  hs-source-dirs: src",
+      "  default-language: Haskell2010",
+      "  default-extensions: OverloadedStrings",
+      "",
+      "test-suite spec",
+      "  type: exitcode-stdio-1.0",
+      "  main-is: Main.hs",
+      "  hs-source-dirs: test",
+      "  default-language: Haskell2010",
+      "  default-extensions: LambdaCase"
+    ]
+
+-- | A package whose library puts more in force under a flag on by default,
+-- and more still under one off by default.
+adoptingWithFlags :: Text
+adoptingWithFlags =
+  T.unlines
+    [ "cabal-version: 2.4",
+      "name: demo",
+      "version: 0",
+      "",
+      "flag on",
+      "  default: True",
+      "",
+      "flag off",
+      "  default: False",
+      "",
+      "library",
+      "  exposed-modules: M",
+      "  hs-source-dirs: src",
+      "  default-language: Haskell2010",
+      "  default-extensions: OverloadedStrings",
+      "  if flag(on)",
+      "    default-extensions: LambdaCase",
+      "  if flag(off)",
+      "    default-extensions: MultiWayIf"
+    ]
+
+-- | The library of 'adoptingFixture', for every file named @E.hs@ or
+-- @Main.hs@ in the package.
+adoptedByLibrary :: FilePath -> FilePath -> Maybe (Adopter BuildInfo)
+adoptedByLibrary root file
+  | takeFileName file `elem` ["E.hs", "Main.hs"] =
+      Just (AdoptingComponent (root </> "demo.cabal") Lib "demo")
+  | otherwise = Nothing
+
 -- | Ask about one file with a reader of its own, which is what a test that
 -- is not about caching wants.
 asked :: FilePath -> IO (Either PackageProblem Defaults)
 asked path = do
-  ask <- newPackageReader Nothing Map.empty []
+  ask <- newPackageReader Nothing Map.empty [] (const Nothing)
   ask path
 
 -- | One module in each of the two components.

@@ -75,6 +75,7 @@ solveBenchmarks dir = do
               []
               [cabalFile dir]
           )
+          []
           noProgressReporting
       recalling = do
         tool <- prepare
@@ -100,7 +101,7 @@ solveBenchmarks dir = do
       readPackageDescription (cabalFile dir) >>= \case
         Left _ -> fail "The project's description does not parse."
         Right d ->
-          solvePlanWith installed index [] [(dir </> "project", d)] []
+          solvePlanWith installed index [] [(dir </> "project", d)] [] []
     installed =
       [ InstalledPackage n v (n <> "-" <> v) [] [] [] []
       | (n, v) <- ("ghc", "9.10.3") : dependencies

@@ -12,11 +12,14 @@ module Tilia.TestUtils
 
     -- * Files
     withFiles,
+    withProject,
     withBytes,
     haskellFilesIn,
 
     -- * Projects and packages
     withOpsProject,
+    listingProject,
+    listingTable,
     cabalHeader,
     withIndex,
     indexArchive,
@@ -127,6 +130,7 @@ import Tilia.Settings
   )
 import Tilia.Source (Source (..))
 import Tilia.Terminal.Progress (ProgressCallbacks (..), WorkUnit)
+import Tilia.Toml (tiliaTomlFile)
 import Tilia.Utils (tshow, withFallback, writeUtf8File)
 
 ----------------------------------------------------------------------------
@@ -194,6 +198,15 @@ withFiles files act =
       writeUtf8File (root </> path) text
     act root
 
+-- | Lay out a project in a temporary directory and hand it over.
+withProject :: [(FilePath, Text)] -> (Project -> IO a) -> IO a
+withProject files act =
+  withFiles files $ \directory -> do
+    found <- findProject directory
+    case found of
+      Just (Right project) -> act project
+      _ -> fail ("The files hold no project to use: " <> show found)
+
 -- | Run something on a file holding exactly these bytes, in a new temporary
 -- directory of its own.
 withBytes :: BS.ByteString -> (FilePath -> IO a) -> IO a
@@ -215,6 +228,44 @@ haskellFilesIn path = do
 
 ----------------------------------------------------------------------------
 -- Projects and packages
+
+-- | These files beside a package with a library and a test suite, a few
+-- files that no component declares, and some that are no one's to format.
+listingProject :: [(FilePath, Text)] -> [(FilePath, Text)]
+listingProject files =
+  files
+    <> [ ( "demo.cabal",
+           T.unlines
+             [ "cabal-version: 2.4",
+               "name: demo",
+               "version: 0",
+               "library",
+               "  exposed-modules: Demo",
+               "  hs-source-dirs: src",
+               "  default-language: Haskell2010",
+               "test-suite spec",
+               "  type: exitcode-stdio-1.0",
+               "  main-is: Main.hs",
+               "  hs-source-dirs: test",
+               "  default-language: GHC2021"
+             ]
+         ),
+         ("src/Demo.hs", "module Demo where\n"),
+         ("test/Main.hs", "main = pure ()\n"),
+         ("test/Shared/Deep/T.hs", "t = 1\n"),
+         ("examples/A.hs", "{- cabal:\nbuild-depends: base\n-}\na = 1\n"),
+         ("examples/B.lhs", "{- cabal:\nbuild-depends: base\n-}\n> b = 1\n"),
+         ("examples/notes.txt", "Not Haskell.\n"),
+         ("dist-newstyle/build/Paths_demo.hs", "p = 1\n"),
+         (".hidden/H.hs", "h = 1\n")
+       ]
+
+-- | A @tilia.toml@ whose table of files holds these entries.
+listingTable :: [Text] -> (FilePath, Text)
+listingTable entries =
+  ( tiliaTomlFile,
+    T.unlines ("column-limit = 80" : "" : "[extra-formattable-files]" : entries)
+  )
 
 -- | Run something on a project of one package, @fake@, depending on
 -- @base@, whose module @Ops@ declares @infixl 6 <+>@.
@@ -420,7 +471,11 @@ inBothNamespaces declared =
 routedResolver :: [Route] -> BuildPlan -> IO Resolver
 routedResolver routes plan = do
   packageReader <-
-    newPackageReader (plannedCompiler plan) (plannedFlags plan) []
+    newPackageReader
+      (plannedCompiler plan)
+      (plannedFlags plan)
+      []
+      (const Nothing)
   installed <- getInstalledPackages =<< openCache (Do #useCache)
   repo <-
     hackageRepository . foldMap (foldMap projectConfigFiles) =<< findProject "."

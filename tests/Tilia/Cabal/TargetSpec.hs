@@ -22,7 +22,7 @@ import Tilia.Cabal.Project
   )
 import Tilia.Cabal.Target
 import Tilia.Ignore (newIgnored)
-import Tilia.TestUtils (withFiles)
+import Tilia.TestUtils (withFiles, withProject)
 import Tilia.Utils (writeUtf8File)
 
 spec :: Spec
@@ -824,14 +824,6 @@ packageWith name dirs modules =
       "  exposed-modules: " <> T.intercalate ", " modules,
       "  default-language: Haskell2010"
     ]
-
--- | Lay out a project in a temporary directory and hand over its root.
-withProject :: [(FilePath, Text)] -> (Project -> IO a) -> IO a
-withProject files act =
-  withFiles files $ \directory ->
-    findProject directory >>= \case
-      Just (Right project) -> act project
-      found -> fail ("The files hold no project to use: " <> show found)
 
 -- | A package with two executables that share a module.
 twoComponents :: Text

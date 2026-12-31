@@ -3,17 +3,22 @@
 -- | The settings a project writes in its @tilia.toml@.
 module Tilia.SettingsSpec (spec) where
 
+import Control.Monad ((>=>))
 import Data.Text (Text)
-import System.Directory (emptyPermissions, setPermissions)
-import System.FilePath ((</>))
 import Test.Hspec
 
 import Tilia.Settings
 import Tilia.TestUtils (withFiles)
+import Tilia.Toml
+  ( TiliaTomlProblem (..),
+    parseTiliaToml,
+    readTiliaToml,
+    tiliaTomlFile,
+  )
 
 spec :: Spec
 spec = do
-  describe "a settings file" $ do
+  describe "a tilia.toml" $ do
     it "that is empty sets nothing" $
       parseSettings "" `shouldBe` Right nothingSet
 
@@ -63,6 +68,10 @@ spec = do
     it "takes a key in quotes" $
       "\"column-limit\" = 100\n" `limitsAt` 100
 
+    it "leaves its tables to what reads them" $
+      "column-limit = 100\n\n[extra-formattable-files]\n\"a.hs\" = \"lib:a\"\n"
+        `limitsAt` 100
+
     it "sets several settings" $
       parseSettings
         "column-limit = 100\nindentation = 4\nleading-commas = true\n\
@@ -76,7 +85,7 @@ spec = do
               settingsArrowStyle = LeadingArrows
             }
 
-  describe "a settings file is refused where" $ do
+  describe "a tilia.toml is refused where" $ do
     it "the column limit is not a whole number greater than 0" $ do
       let why = "column-limit is a whole number greater than 0"
       "column-limit = 0" `fails` (1, why)
@@ -100,21 +109,9 @@ spec = do
       "column-limit = \"100\""
         `fails` (1, "column-limit is a whole number greater than 0")
 
-    it "a number begins with a zero" $
-      "column-limit = 0100"
-        `fails` (1, "lexical error: leading zero prohibited")
-
-    it "a setting is given twice" $
-      "column-limit = 100\n\ncolumn-limit = 90\n"
-        `fails` (3, "column-limit is already set")
-
     it "a setting is unknown" $ do
       "# A comment.\nwidth = 80\n" `fails` (2, "there is no setting width")
-      "[tilia]\ncolumn-limit = 100\n" `fails` (1, "there is no setting tilia")
-
-    it "it is not TOML" $ do
-      "column-limit" `fails` (1, "parse error: unexpected end-of-input")
-      "column-limit = " `fails` (1, "parse error: unexpected end-of-input")
+      "[[tilia]]\ncolumn-limit = 100\n" `fails` (1, "there is no setting tilia")
 
     it "several lines are wrong, at the first of them" $ do
       "width = 80\ncolumn-limit = 0\n"
@@ -126,38 +123,18 @@ spec = do
       "width = 80\ncolumn-limit = 0100\n"
         `fails` (2, "lexical error: leading zero prohibited")
 
-  describe "saying what is wrong with a settings file" $ do
-    it "names the line that is wrong" $
-      describeSettingsProblem (SettingsMalformed 2 "there is no setting width")
-        `shouldBe` "line 2: there is no setting width"
-
-    it "says why it cannot be read" $
-      describeSettingsProblem (SettingsUnreadable "permission denied")
-        `shouldBe` "permission denied"
-
   describe "reading a project's settings" $ do
-    it "gives the defaults where the project has no settings file" $
+    it "gives the defaults where the project has no tilia.toml" $
       withFiles [] $ \root ->
-        readSettings root
+        projectSettings root
           `shouldReturn` Right defaultSettings
 
-    it "reads the project's settings file" $
-      withFiles [(settingsFile, "column-limit = 100\n")] $ \root ->
-        readSettings root
+    it "reads the project's tilia.toml" $
+      withFiles [(tiliaTomlFile, "column-limit = 100\n")] $ \root ->
+        projectSettings root
           `shouldReturn` Right nothingSet{settingsColumnLimit = 100}
 
-    it "reads a settings file past a byte order mark" $
-      withFiles [(settingsFile, "\xFEFF\&column-limit = 100\n")] $ \root ->
-        readSettings root
-          `shouldReturn` Right nothingSet{settingsColumnLimit = 100}
-
-    it "says why it cannot read a settings file without naming it" $
-      withFiles [(settingsFile, "column-limit = 100\n")] $ \root -> do
-        setPermissions (root </> settingsFile) emptyPermissions
-        readSettings root
-          `shouldReturn` Left (SettingsUnreadable "permission denied")
-
--- | Check that a settings file sets the column limit.
+-- | Check that a tilia.toml sets the column limit.
 limitsAt ::
   -- | The file's text.
   Text ->
@@ -168,7 +145,7 @@ limitsAt written limit =
   parseSettings written
     `shouldBe` Right nothingSet{settingsColumnLimit = limit}
 
--- | Check that a settings file is refused at a line, for a reason.
+-- | Check that a tilia.toml is refused at a line, for a reason.
 fails ::
   -- | The file's text.
   Text ->
@@ -176,8 +153,16 @@ fails ::
   (Int, Text) ->
   Expectation
 fails written (n, why) =
-  parseSettings written `shouldBe` Left (SettingsMalformed n why)
+  parseSettings written `shouldBe` Left (TiliaTomlMalformed n why)
 
--- | What a settings file that sets nothing comes to.
+-- | The settings a tilia.toml sets.
+parseSettings :: Text -> Either TiliaTomlProblem Settings
+parseSettings = parseTiliaToml >=> settingsIn . Just
+
+-- | The settings of the project in a directory.
+projectSettings :: FilePath -> IO (Either TiliaTomlProblem Settings)
+projectSettings root = (>>= settingsIn) <$> readTiliaToml root
+
+-- | What a tilia.toml that sets nothing comes to.
 nothingSet :: Settings
 nothingSet = defaultSettings{settingsName = "read"}

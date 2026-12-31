@@ -27,8 +27,8 @@ import Tilia.Fixity (OpName)
 import Tilia.Fixity.Scope (Unknown, describeUnknown)
 import Tilia.MagicComments (Misplacement (..))
 import Tilia.Parser (ParseError, describeParseError)
-import Tilia.Settings (SettingsProblem, describeSettingsProblem)
 import Tilia.Terminal.Palette (Color (Place), Coloration, paint)
+import Tilia.Toml (TiliaTomlProblem, describeTiliaTomlProblem)
 import Tilia.Utils (tshow)
 
 -- | Why a file could not be formatted.
@@ -38,7 +38,7 @@ data FormatError
   | -- | A project whose own modules could not be told, and why.
     NoOwnModules FilePath (Either ProjectProblem PackageProblem)
   | -- | The project's @tilia.toml@ cannot be used, and why.
-    InvalidSettings FilePath SettingsProblem
+    InvalidTiliaToml FilePath TiliaTomlProblem
   | -- | The extensions in force in the file could not be settled, and why.
     NoPackage FilePath PackageProblem
   | -- | The file is not Haskell we can parse.
@@ -104,8 +104,8 @@ describeFormatError coloration = \case
       <> file root
       <> " declares: "
       <> either describeProjectProblem describePackageProblem problem
-  InvalidSettings path problem ->
-    "cannot use " <> file path <> ": " <> describeSettingsProblem problem
+  InvalidTiliaToml path problem ->
+    "cannot use " <> file path <> ": " <> describeTiliaTomlProblem problem
   NoPackage path problem ->
     "cannot tell what "
       <> file path
@@ -180,12 +180,13 @@ formatErrorExitCode :: FormatError -> Int
 formatErrorExitCode = \case
   NoProject{} -> 2
   NoOwnModules{} -> 4
-  InvalidSettings{} -> 5
+  InvalidTiliaToml{} -> 5
   NoPackage _ problem -> case problem of
     NoPackageFile -> 6
     PackageUnreadable{} -> 7
     PackageMalformed{} -> 8
     FileUnclaimed{} -> 9
+    ScriptBlockMissing{} -> 32
   NotParsed{} -> 10
   PositionPragmas{} -> 11
   JoinedByCpp{} -> 12
@@ -215,7 +216,7 @@ declines :: FormatError -> Bool
 declines = \case
   NoProject{} -> False
   NoOwnModules{} -> False
-  InvalidSettings{} -> False
+  InvalidTiliaToml{} -> False
   NoPackage{} -> False
   NotParsed{} -> False
   PositionPragmas{} -> True
@@ -238,7 +239,7 @@ formattingFailed :: FormatError -> Bool
 formattingFailed = \case
   NoProject{} -> False
   NoOwnModules{} -> False
-  InvalidSettings{} -> False
+  InvalidTiliaToml{} -> False
   NoPackage{} -> False
   NotParsed{} -> False
   PositionPragmas{} -> False

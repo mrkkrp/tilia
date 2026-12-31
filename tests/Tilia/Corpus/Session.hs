@@ -66,7 +66,8 @@ exampleSession checking settings package ownModules =
             syntagmaComponents = [],
             syntagmaOwnModules = ownModules,
             syntagmaSettings = settings,
-            syntagmaIgnored = nothingIgnored
+            syntagmaIgnored = nothingIgnored,
+            syntagmaExtraFiles = Map.empty
           },
       sessionResolver =
         Resolver $ \_ (_, name) ->

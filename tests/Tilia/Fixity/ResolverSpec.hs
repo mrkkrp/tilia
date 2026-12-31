@@ -557,6 +557,7 @@ solvedFor dir = do
     installed
     repo
     project
+    []
     noProgressReporting
 
 -- | A project whose one dependency is a @source-repository-package@, with
@@ -1239,7 +1240,7 @@ heldByThePlan = describe "a module of a package of the plan" $ do
                   | i <- installed
                   ]
               }
-      packageReader <- newPackageReader Nothing Map.empty []
+      packageReader <- newPackageReader Nothing Map.empty [] (const Nothing)
       cache <-
         openCacheWithPlanToken (Don't #useCache) =<< tokenForBuildPlan plan
       rs <-
