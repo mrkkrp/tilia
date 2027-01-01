@@ -61,8 +61,8 @@ import Tilia.Format.Error
     formattingFailed,
   )
 import Tilia.Literate
-  ( isLiterate,
-    literateModule,
+  ( literateModule,
+    literateStyle,
     readLiterate,
     writeLiterate,
   )
@@ -104,13 +104,13 @@ formatSource session path source
   | turnedOffThroughout code = pure (Right source)
   | otherwise = (>>= fixup) <$> formatTurnedOn session path code
   where
-    (code, fixup)
-      | isLiterate path =
-          ( literateModule literate,
-            first (ProseMoved path) . writeLiterate literate
-          )
-      | otherwise = (source, Right)
-    literate = readLiterate source
+    (code, fixup) = case literateStyle path source of
+      Just style ->
+        let literate = readLiterate style source
+         in ( literateModule literate,
+              first (ProseMoved path) . writeLiterate literate
+            )
+      Nothing -> (source, Right)
 
 -- | 'formatSource' for a module no @{- TILIA_OFF -}@ turns off throughout.
 formatTurnedOn ::

@@ -58,8 +58,8 @@ benchmarks. For example, in the case of Tilia itself the valid choices are:
 
 A target with the extension of a Haskell source file (`.hs`, `.lhs`,
 `.hs-boot`, or `.hsig`) names that file, which is formatted with the
-settings of the component it belongs to. A file that belongs to no
-component causes Tilia to fail.
+settings of the component it belongs to. A file that belongs to no component
+causes Tilia to fail.
 
 Tilia respects Cabal projects as defined by `cabal.project` files. It finds
 the project by starting at the working directory and walking upwards for a
@@ -164,6 +164,8 @@ dependencies from:
 "tools/*.hs" = "stack-script"
 # Programs run with runghc, read with GHC's defaults.
 "script/Gen*.hs" = "runghc-script"
+# Markdown, whose haskell code blocks are formatted.
+"README.md" = "lib:demo"
 ```
 
 The patterns are written as in a `.tiliaignore`, relative to the project
@@ -172,9 +174,12 @@ component, written as it would be on the command line, which has to name
 exactly one of the project's components. A listed file is formatted with
 what its component puts in force whenever that component, its package, or
 `all` is selected. A script is selected by its filename or as part of `all`.
-Where several patterns select a file, the last one wins. `.tiliaignore`
-still has the last word on exclusion. Directories whose names begin with a
-dot and `dist-newstyle` are not searched.
+Where several patterns select a file, the last one wins. A Markdown file is
+listed only by a pattern that explicitly includes a Markdown extension
+(`.md` or `.markdown`), and its code blocks of the class `haskell`, except
+those of the class `ignore`, are formatted together as one module.
+`.tiliaignore` still has the last word on exclusion. Directories whose names
+begin with a dot and `dist-newstyle` are not searched.
 
 ## Magic comments
 

@@ -98,6 +98,17 @@ spec = do
         ]
         `shouldReturn` [("examples/A.hs", "demo"), ("examples/B.lhs", "spec")]
 
+    it "take a Markdown file only where an entry that selects it names Markdown files" $
+      listing
+        [ listingTable ["\"*.md\" = \"test:spec\"", "\"docs/\" = \"lib:demo\""],
+          ("README.md", "# Demo\n"),
+          ("docs/Guide.md", "# Guide\n"),
+          ("docs/Notes.markdown", "# Notes\n")
+        ]
+        `shouldReturn` [ ("README.md", "spec"),
+                         ("docs/Guide.md", "spec")
+                       ]
+
     it "leave out what the project's .tiliaignore files exclude" $
       listing
         [ listingTable ["\"examples/*.hs\" = \"lib:demo\""],

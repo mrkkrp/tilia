@@ -56,6 +56,7 @@ import Tilia.Cabal.Package
   )
 import Tilia.Cabal.Project (Project (..))
 import Tilia.Ignore (Ignored, withoutIgnored)
+import Tilia.Literate (markdownExtensions)
 import Tilia.Utils (pathSegmentsUnder, tshow, withFallback)
 
 -- | What a run was asked to format.
@@ -77,11 +78,12 @@ parseTargets = \case
   [] -> Right [Everything]
   written -> traverse parseTarget written
 
--- | Read a target as it was written on the command line, where one with
--- the extension of a Haskell source file names that file.
+-- | Read a target as it was written on the command line, where one with the
+-- extension of a Haskell source or Markdown file names that file.
 parseTarget :: String -> Either Text Target
 parseTarget written
-  | takeExtension written `elem` sourceExtensions = Right (File written)
+  | takeExtension written `elem` (sourceExtensions <> markdownExtensions) =
+      Right (File written)
   | otherwise = case T.splitOn ":" (T.strip (T.pack written)) of
       [""] -> Left "an empty target"
       ["all"] -> Right Everything

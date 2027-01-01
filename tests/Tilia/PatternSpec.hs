@@ -5,6 +5,7 @@ module Tilia.PatternSpec (spec) where
 
 import Data.List (isSuffixOf)
 import Data.Maybe (isNothing)
+import Data.Text (Text)
 import System.FilePath (splitDirectories)
 import Test.Hspec
 
@@ -14,14 +15,11 @@ import Tilia.TestUtils (butNot)
 spec :: Spec
 spec = do
   describe "a pattern" $ do
-    it "is not read from a blank line or a comment" $ do
+    it "is not read from a blank line, a comment, or a re-inclusion" $ do
       noPattern ""
       noPattern "  "
       noPattern "# *.hs"
-
-    it "with ! at the start is negated and matches what follows" $ do
-      fmap patNegated (parsePattern "!x") `shouldBe` Just True
-      "!x" `matching` ["x"] `butNot` ["!x"]
+      noPattern "!x"
 
     it "without a slash matches a name at any depth" $
       "*.hs" `matching` ["A.hs", "src/A.hs", "src/x/B.hs"] `butNot` ["A.hsc"]
@@ -45,8 +43,9 @@ spec = do
     it "with /**/ matches any number of directories, none included" $
       "a/**/b" `matching` ["a/b", "a/x/b", "a/x/y/b"] `butNot` ["b"]
 
-    it "with /** at the end matches everything inside" $
+    it "with /** at the end matches everything inside" $ do
       "deep/**" `matching` ["deep/1/2/3/f.hs"] `butNot` ["deep"]
+      "/**" `matching` ["a", "b/c.hs"] `butNot` []
 
     it "with a bracket matches the characters it lists, or all others" $ do
       "[ab].hs" `matching` ["a.hs", "b.hs"] `butNot` ["c.hs"]
@@ -76,17 +75,13 @@ spec = do
       "foo  " `matching` ["foo"] `butNot` []
       " foo" `matching` [" foo"] `butNot` ["foo"]
 
-  describe "a pattern written on its own" $ do
+  describe "what a pattern selects" $ do
     it "selects what it matches, and every file in a directory it matches" $ do
       fmap (`selects` ["src", "A.hs"]) (readPattern "A.hs") `shouldBe` Just True
       fmap (`selects` ["gen", "x", "G.hs"]) (readPattern "gen/")
         `shouldBe` Just True
       fmap (`selects` ["src", "B.hs"]) (readPattern "/A.hs")
         `shouldBe` Just False
-
-    it "is not one where it re-includes or says nothing" $
-      fmap (fmap (const ()) . readPattern) ["!A.hs", "# A.hs", ""]
-        `shouldBe` [Nothing, Nothing, Nothing]
 
     it "selects nothing outside the directory its leading names spell" $ do
       fmap patternBase (readPattern "test/Shared/*.hs")
@@ -100,17 +95,26 @@ spec = do
       fmap patternBase (readPattern "/A.hs") `shouldBe` Just []
       fmap patternBase (readPattern "A.hs") `shouldBe` Just []
 
+    it "names the extension of what it matches where its name spells one" $ do
+      fmap patternExtension (readPattern "docs/*.md")
+        `shouldBe` Just (Just ".md")
+      fmap patternExtension (readPattern "**/README.markdown")
+        `shouldBe` Just (Just ".markdown")
+      fmap patternExtension (readPattern "*") `shouldBe` Just Nothing
+      fmap patternExtension (readPattern "*.m?") `shouldBe` Just Nothing
+      fmap patternExtension (readPattern "docs.md/") `shouldBe` Just Nothing
+
 -- | Check which paths the pattern on a line matches, a path that ends in
 -- @/@ standing for a directory.
 matching ::
   -- | The line.
-  String ->
+  Text ->
   -- | The paths it matches.
   [FilePath] ->
   -- | The paths it does not match.
   [FilePath] ->
   Expectation
-matching line matched unmatched = case parsePattern line of
+matching line matched unmatched = case readPattern line of
   Nothing -> expectationFailure (show line <> " holds no pattern")
   Just p ->
     fmap (matchesPath p) (matched <> unmatched)
@@ -120,5 +124,5 @@ matching line matched unmatched = case parsePattern line of
       matches p (splitDirectories path) ("/" `isSuffixOf` path)
 
 -- | Check that a line holds no pattern.
-noPattern :: String -> Expectation
-noPattern line = isNothing (parsePattern line) `shouldBe` True
+noPattern :: Text -> Expectation
+noPattern line = isNothing (readPattern line) `shouldBe` True

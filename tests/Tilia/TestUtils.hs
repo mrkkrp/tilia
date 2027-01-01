@@ -15,6 +15,7 @@ module Tilia.TestUtils
     withProject,
     withBytes,
     haskellFilesIn,
+    filesEndingIn,
 
     -- * Projects and packages
     withOpsProject,
@@ -218,13 +219,23 @@ withBytes contents act =
 
 -- | Every file of Haskell source at or under a path, in order.
 haskellFilesIn :: FilePath -> IO [FilePath]
-haskellFilesIn path = do
+haskellFilesIn = filesEndingIn sourceExtensions
+
+-- | Every file at or under a path whose name ends in one of the extensions,
+-- in order.
+filesEndingIn ::
+  -- | The extensions.
+  [String] ->
+  -- | The path.
+  FilePath ->
+  IO [FilePath]
+filesEndingIn extensions path = do
   isDir <- doesDirectoryExist path
   if not isDir
-    then pure [path | any (`isSuffixOf` path) sourceExtensions]
+    then pure [path | any (`isSuffixOf` path) extensions]
     else do
       entries <- sort <$> withFallback [] (listDirectory path)
-      concat <$> traverse (haskellFilesIn . (path </>)) entries
+      concat <$> traverse (filesEndingIn extensions . (path </>)) entries
 
 ----------------------------------------------------------------------------
 -- Projects and packages

@@ -63,6 +63,9 @@
   `cabal.project` is, so a package with a `tilia.toml` of its own is
   formatted on its own, and a directory with a `tilia.toml` and no Cabal
   files is a project with no packages. [PR 697].
+* Tilia now formats the `haskell` code blocks of the Markdown files that a
+  `[extra-formattable-files]` table lists, and `.lhs` modules written in
+  Markdown. [Issue 694].
 
 [Issue 635]: https://github.com/mrkkrp/tilia/issues/635
 [Issue 636]: https://github.com/mrkkrp/tilia/issues/636
@@ -74,6 +77,7 @@
 [PR 689]: https://github.com/mrkkrp/tilia/pull/689
 [PR 690]: https://github.com/mrkkrp/tilia/pull/690
 [PR 693]: https://github.com/mrkkrp/tilia/pull/693
+[Issue 694]: https://github.com/mrkkrp/tilia/issues/694
 [PR 695]: https://github.com/mrkkrp/tilia/pull/695
 [PR 696]: https://github.com/mrkkrp/tilia/pull/696
 [PR 697]: https://github.com/mrkkrp/tilia/pull/697

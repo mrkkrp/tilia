@@ -22,7 +22,7 @@ import Data.Text qualified as T
 import System.Directory (canonicalizePath)
 import System.FilePath (joinPath, (</>))
 
-import Tilia.Pattern (Pattern, matches, parsePattern, patNegated)
+import Tilia.Pattern (Pattern, matches, readPattern)
 import Tilia.Utils
   ( byteOrderMark,
     pathSegmentsUnder,
@@ -30,20 +30,24 @@ import Tilia.Utils
     withFallback,
   )
 
--- | The patterns of one ignore file, in the order they are written.
-newtype IgnoreFile = IgnoreFile [Pattern]
+-- | The patterns of one ignore file, in the order they are written, each
+-- with whether it excludes what it matches rather than re-including it.
+newtype IgnoreFile = IgnoreFile [(Bool, Pattern)]
 
 -- | Read an ignore file, past the byte order mark it may begin with, as Git
 -- does.
 parseIgnoreFile :: Text -> IgnoreFile
 parseIgnoreFile =
   IgnoreFile
-    . mapMaybe (parsePattern . T.unpack . withoutReturn)
+    . mapMaybe (ruleOf . withoutReturn)
     . T.lines
     . snd
     . byteOrderMark
   where
     withoutReturn = T.dropWhileEnd (== '\r')
+    ruleOf line = case T.stripPrefix "!" line of
+      Just rest -> (False,) <$> readPattern rest
+      Nothing -> (True,) <$> readPattern line
 
 -- | Whether a file is ignored.
 isIgnoredByFilesAbove ::
@@ -60,10 +64,10 @@ isIgnoredByFilesAbove files path =
     excluded entry isDirectory =
       last
         ( False
-            : [ not (patNegated p)
+            : [ excludes
               | (directory, rest@(_ : _)) <- zip (inits entry) (tails entry),
                 Just (IgnoreFile ps) <- [Map.lookup directory files],
-                p <- ps,
+                (excludes, p) <- ps,
                 matches p rest isDirectory
               ]
         )

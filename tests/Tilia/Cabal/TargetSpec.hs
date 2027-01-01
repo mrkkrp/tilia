@@ -60,11 +60,13 @@ spec = do
       parseTarget "tilia:lib:tilia"
         `shouldBe` Right (Qualified (Just "tilia") Lib "tilia")
 
-    it "takes a name with a Haskell source extension as a file" $ do
+    it "takes a name with a Haskell source or Markdown extension as a file" $ do
       parseTarget "src/A.hs" `shouldBe` Right (File "src/A.hs")
       parseTarget "B.hs-boot" `shouldBe` Right (File "B.hs-boot")
       parseTarget "C.hsig" `shouldBe` Right (File "C.hsig")
       parseTarget "D.lhs" `shouldBe` Right (File "D.lhs")
+      parseTarget "README.md" `shouldBe` Right (File "README.md")
+      parseTarget "docs/E.markdown" `shouldBe` Right (File "docs/E.markdown")
 
     it "ignores space around it" $
       parseTarget "  lib:tilia  "

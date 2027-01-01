@@ -26,6 +26,7 @@ extra-source-files:
   corpora/vendored/**/*.hs
   corpora/vendored/**/*.hsig
   corpora/vendored/**/*.lhs
+  corpora/vendored/**/*.md
 
 extra-doc-files:
   AGENTS.md

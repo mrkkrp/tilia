@@ -59,8 +59,9 @@ import Tilia.Cabal.Package
   )
 import Tilia.Cabal.Project (Project (..), findProject)
 import Tilia.Cabal.Target (projectModules)
+import Tilia.Literate (markdownExtensions)
 import Tilia.Pragma (Defaults)
-import Tilia.TestUtils (haskellFilesIn)
+import Tilia.TestUtils (filesEndingIn)
 import Tilia.Utils (withFallback, writeByRename)
 
 ----------------------------------------------------------------------------
@@ -842,7 +843,8 @@ unpackTo archive dest = do
     safe part = part /= ".." && not ("/" `isPrefixOf` part)
 
 -- | Every example in these directories of an unpacked corpus, named from
--- its root, in a settled order.
+-- its root, in a settled order, Markdown files counting in a vendored
+-- corpus alone.
 examplesIn ::
   -- | The corpus.
   Corpus ->
@@ -852,7 +854,7 @@ examplesIn ::
   [FilePath] ->
   IO [Example]
 examplesIn corpus root dirs = do
-  found <- sort . concat <$> traverse haskellFilesIn dirs
+  found <- sort . concat <$> traverse (filesEndingIn extensions) dirs
   reader <- packageReaderFor corpus
   own <- ownModulesReaderFor corpus
   let present = Set.fromList found
@@ -866,6 +868,9 @@ examplesIn corpus root dirs = do
         primed <- existing (answerFile (mark <> "'") f)
         example f (Just reference) (primed <|> Just reference)
   where
+    extensions = case corpusSource corpus of
+      Vendored _ -> formattable
+      _ -> sourceExtensions
     nameOf f = fromMaybe f (stripPrefix (root <> "/") f)
     existing f = (\there -> f <$ guard there) <$> doesFileExist f
     answerTo mark present f =
@@ -884,15 +889,20 @@ answerFile ::
   FilePath
 answerFile mark f = stemOf f <> mark <> extensionOf f
 
--- | A file's name less the extension of a Haskell source file it has.
+-- | A file's name less the extension of a Haskell source or Markdown file
+-- it has.
 stemOf :: FilePath -> FilePath
 stemOf f =
-  fromMaybe f (listToMaybe (mapMaybe (`withoutSuffix` f) sourceExtensions))
+  fromMaybe f (listToMaybe (mapMaybe (`withoutSuffix` f) formattable))
 
--- | The extension of a Haskell source file a file has, if any.
+-- | The extension of a Haskell source or Markdown file a file has, if any.
 extensionOf :: FilePath -> String
 extensionOf f =
-  fromMaybe "" (listToMaybe (filter (`isSuffixOf` f) sourceExtensions))
+  fromMaybe "" (listToMaybe (filter (`isSuffixOf` f) formattable))
+
+-- | The extensions of the files a corpus can hold examples in.
+formattable :: [String]
+formattable = sourceExtensions <> markdownExtensions
 
 -- | A name less a suffix, if it ends with that suffix.
 withoutSuffix ::
