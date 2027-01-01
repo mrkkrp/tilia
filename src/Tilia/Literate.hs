@@ -1,11 +1,15 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Literate modules, read into the module GHC's @unlit@ takes out of them,
--- with each run of prose between lines of code held in its place by a
--- comment, and written back around that module once it is printed.
+-- | Support for formatting literate Haskell in all three styles: bird
+-- tracks, code blocks, and markdown.
 module Tilia.Literate
-  ( isLiterate,
+  ( -- * Styles
+    LiterateStyle (..),
+    literateStyle,
+    markdownExtensions,
+
+    -- * Literate modules
     Literate,
     readLiterate,
     literateModule,
@@ -13,26 +17,70 @@ module Tilia.Literate
   )
 where
 
+import Control.Monad (guard)
 import Data.Char (isSpace)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
 import Data.List (isSuffixOf)
-import Data.Maybe (catMaybes, fromMaybe, listToMaybe)
+import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Read qualified as T
+import System.FilePath (takeExtension)
 
 import Tilia.Utils (tshow)
 
--- | Is a file a literate module?
-isLiterate :: FilePath -> Bool
-isLiterate = isSuffixOf ".lhs"
+----------------------------------------------------------------------------
+-- Styles
+
+-- | What takes the code out of a literate module.
+data LiterateStyle
+  = -- | GHC's @unlit@: lines with bird tracks and @\\begin{code}@ blocks.
+    Unlit
+  | -- | @markdown-unlit@: fenced code blocks of the class @haskell@, less
+    -- those of the class @ignore@.
+    MarkdownUnlit
+  deriving (Eq, Show)
+
+-- | What takes the code out of a file, if it is a literate module: a
+-- Markdown file, or a @.lhs@ file whose only code is in fenced blocks, is
+-- read as @markdown-unlit@ reads it, and any other @.lhs@ file as @unlit@
+-- does.
+literateStyle ::
+  -- | The file.
+  FilePath ->
+  -- | What it holds.
+  Text ->
+  Maybe LiterateStyle
+literateStyle path text
+  | takeExtension path `elem` markdownExtensions = Just MarkdownUnlit
+  | ".lhs" `isSuffixOf` path =
+      Just $
+        if not (any isCodeLine (kindsOf Unlit ls))
+          && any (isJust . opens MarkdownUnlit) ls
+          then MarkdownUnlit
+          else Unlit
+  | otherwise = Nothing
+  where
+    ls = T.lines text
+    isCodeLine = \case
+      Code _ -> True
+      _ -> False
+
+-- | The extensions of Markdown files.
+markdownExtensions :: [String]
+markdownExtensions = [".md", ".markdown"]
+
+----------------------------------------------------------------------------
+-- Literate modules
 
 -- | A literate module, as the module it holds and the prose around it.
 data Literate = Literate
-  { -- | The module, on the lines it was written on, each run of prose
+  { -- | What took the module out of it.
+    literateFrom :: LiterateStyle,
+    -- | The module, on the lines it was written on, each run of prose
     -- between lines of code held by a placeholder over the lines it takes.
-    literateModule :: Text,
+    literateText :: Text,
     -- | The run of prose above all code, if any.
     literateAbove :: [Piece],
     -- | The runs of prose between lines of code, by number, each with the
@@ -45,17 +93,6 @@ data Literate = Literate
     literateIndent :: Int
   }
 
--- | How @unlit@ reads a line of a literate module.
-data Kind
-  = -- | Prose, a delimiter of a code block, or a @#!@ line.
-    Prose
-  | -- | Code, its bird track turned into a space.
-    Code Text
-  | -- | A line beginning with @#@, which cpp reads.
-    Directive
-  | -- | A line of nothing but whitespace.
-    Blank
-
 -- | A part of a literate module.
 data Piece
   = -- | A run of prose, with the line it begins on.
@@ -63,21 +100,17 @@ data Piece
   | -- | A line of the module, empty where it is blank.
     Line Text
 
--- | What was last written.
-data Last
-  = -- | Prose.
-    LastProse
-  | -- | Code with a bird track.
-    LastTracked
-  | -- | Anything else.
-    LastOther
-  deriving (Eq)
-
 -- | Read a literate module.
-readLiterate :: Text -> Literate
-readLiterate text =
+readLiterate ::
+  -- | What takes the code out of it.
+  LiterateStyle ->
+  -- | What it holds.
+  Text ->
   Literate
-    { literateModule =
+readLiterate style text =
+  Literate
+    { literateFrom = style,
+      literateText =
         T.unlines (replicate (sum (fmap size above)) "" <> held 0 within),
       literateAbove = [r | r@Run{} <- above],
       literateBetween =
@@ -87,7 +120,7 @@ readLiterate text =
     }
   where
     ls = T.lines text
-    kinds = kindsOf ls
+    kinds = kindsOf style ls
     indent = case [columns c | Code c <- kinds, not (T.all isSpace c)] of
       [] -> 0
       cs -> minimum cs
@@ -103,6 +136,10 @@ readLiterate text =
       Run _ run : ps -> placeholder i (length run) <> held (i + 1) ps
       Line l : ps -> l : held i ps
 
+-- | The module a literate module holds.
+literateModule :: Literate -> Text
+literateModule = literateText
+
 -- | Write a literate module back around the module it holds, as printed,
 -- or say the line of the prose that printing moved.
 writeLiterate ::
@@ -117,33 +154,103 @@ writeLiterate literate printed =
     Nothing ->
       T.unlines
         <$> written
+          (literateFrom literate)
           (literateIndent literate)
           (literateAbove literate <> pieces <> literateBelow literate)
   where
     between = literateBetween literate
     (numbers, pieces) = unzip (holesIn between (T.lines printed))
 
--- | How @unlit@ reads each line of a literate module.
-kindsOf :: [Text] -> [Kind]
-kindsOf = go False
+----------------------------------------------------------------------------
+-- Reading
+
+-- | How a line of a literate module is read.
+data Kind
+  = -- | Prose, a delimiter of a code block, or a @#!@ line.
+    Prose
+  | -- | Code, less the indentation its block takes off, a bird track
+    -- turned into a space.
+    Code Text
+  | -- | A line beginning with @#@, which cpp reads.
+    Directive Text
+  | -- | A line of nothing but whitespace.
+    Blank
+
+-- | How each line of a literate module is read.
+kindsOf ::
+  -- | What takes the code out of it.
+  LiterateStyle ->
+  -- | Its lines.
+  [Text] ->
+  [Kind]
+kindsOf style = go Nothing
   where
-    go inBlock = \case
+    go block = \case
       [] -> []
-      l : ls
-        | inBlock, "\\end{code}" `T.isPrefixOf` l -> Prose : go False ls
-        | "#" `T.isPrefixOf` l,
-          inBlock || not ("#!" `T.isPrefixOf` l) ->
-            Directive : go inBlock ls
-        | T.all isSpace l -> Blank : go inBlock ls
-        | inBlock -> Code l : go True ls
-        | Just code <- T.stripPrefix ">" l -> Code (" " <> code) : go False ls
-        | otherwise -> Prose : go (opensBlock l) ls
+      l : ls -> case block of
+        Just (Block code n closedBy)
+          | closedBy l -> Prose : go Nothing ls
+          | not code -> Prose : go block ls
+          | otherwise -> within (dedented n l) : go block ls
+        Nothing
+          | Unlit <- style,
+            "#" `T.isPrefixOf` l,
+            not ("#!" `T.isPrefixOf` l) ->
+              Directive l : go block ls
+          | T.all isSpace l -> Blank : go block ls
+          | Unlit <- style,
+            Just code <- T.stripPrefix ">" l ->
+              Code (" " <> code) : go Nothing ls
+          | otherwise -> Prose : go (opens style l) ls
+    within l
+      | "#" `T.isPrefixOf` l = Directive l
+      | T.all isSpace l = Blank
+      | otherwise = Code l
+
+-- | A block a literate module opens: whether it holds code, how many
+-- columns of indentation it takes off its lines, and whether a line closes
+-- it.
+data Block = Block Bool Int (Text -> Bool)
+
+-- | The block a line of a literate module opens, if it opens one.
+opens ::
+  -- | What takes the code out of the module.
+  LiterateStyle ->
+  -- | The line.
+  Text ->
+  Maybe Block
+opens style l = case style of
+  Unlit
+    | "\\begin{code}" `T.isPrefixOf` T.stripStart l ->
+        Just (Block True 0 ("\\end{code}" `T.isPrefixOf`))
+    | otherwise -> Nothing
+  MarkdownUnlit -> do
+    let line = T.stripStart l
+    c <- fst <$> T.uncons line
+    guard (c `elem` ['`', '~'])
+    let (fence, info) = T.span (== c) line
+    guard (T.length fence >= 3)
+    let classes = case T.stripPrefix "{" (T.strip info) of
+          Just attributes ->
+            [ name
+            | word <- T.words (T.takeWhile (/= '}') attributes),
+              Just name <- [T.stripPrefix "." word]
+            ]
+          Nothing -> T.words info
+    pure $
+      Block
+        ("haskell" `elem` classes && "ignore" `notElem` classes)
+        (columns l)
+        ( \closing ->
+            let closer = T.strip closing
+             in T.length closer >= T.length fence && T.all (== c) closer
+        )
 
 -- | The pieces of a literate module.
 piecesOf ::
   -- | The indentation every line of code has.
   Int ->
-  -- | The lines, each with its number and how @unlit@ reads it.
+  -- | The lines, each with its number and how it is read.
   [(Int, Text, Kind)] ->
   [Piece]
 piecesOf indent = \case
@@ -154,8 +261,8 @@ piecesOf indent = \case
      in Run n (l : reverse (fmap textOf run))
           : fmap (const (Line "")) blanks
             <> piecesOf indent after
-  (_, _, Code c) : rest -> Line (dedented c) : piecesOf indent rest
-  (_, l, Directive) : rest -> Line l : piecesOf indent rest
+  (_, _, Code c) : rest -> Line (undented c) : piecesOf indent rest
+  (_, _, Directive d) : rest -> Line d : piecesOf indent rest
   (_, _, Blank) : rest -> Line "" : piecesOf indent rest
   where
     kindOf (_, _, k) = k
@@ -167,11 +274,9 @@ piecesOf indent = \case
     isBlank = \case
       Blank -> True
       _ -> False
-    dedented c
+    undented c
       | T.all isSpace c = ""
-      | indent == 0 = c
-      | otherwise =
-          T.replicate (columns c - indent) " " <> T.dropWhile isIndentation c
+      | otherwise = dedented indent c
 
 -- | The comment holding the place of the run of prose with this number,
 -- over as many lines as it takes.
@@ -186,6 +291,15 @@ placeholder i size
   | otherwise = opening : replicate (size - 2) "" <> ["-}"]
   where
     opening = "{- TILIA_PROSE " <> tshow i
+
+-- | Is this piece a line of code?
+isCode :: Piece -> Bool
+isCode = \case
+  Line l -> not (T.null l)
+  Run{} -> False
+
+----------------------------------------------------------------------------
+-- Writing
 
 -- | The pieces of a printed module, each placeholder the run of prose it
 -- holds the place of, with the run's number.
@@ -227,38 +341,57 @@ misplaced n numbers = case dropWhile (uncurry (==)) (zip numbers [0 ..]) of
     | length numbers < n -> Just (length numbers)
     | otherwise -> Nothing
 
+-- | What was last written.
+data Last
+  = -- | Prose.
+    LastProse
+  | -- | Code with a bird track.
+    LastTracked
+  | -- | Anything else.
+    LastOther
+  deriving (Eq)
+
 -- | The lines of a literate module, or the line of the prose last written
 -- before code that cannot be written where it is.
 written ::
+  -- | What took the module out of it.
+  LiterateStyle ->
   -- | The indentation every line of code has.
   Int ->
   -- | The pieces.
   [Piece] ->
   Either Int [Text]
-written indent pieces = go False LastOther firstRun (untouching pieces)
+written style indent pieces =
+  go Nothing LastOther firstRun (untouching pieces)
   where
     firstRun = fromMaybe 1 (listToMaybe [n | Run n _ <- pieces])
-    go inBlock lastWritten lastRun = \case
+    go block lastWritten lastRun = \case
       [] -> Right []
       Run n run : rest ->
         ((["" | lastWritten == LastTracked] <> run) <>)
-          <$> go (foldl' delimited inBlock run) LastProse n rest
+          <$> go (foldl' after block run) LastProse n rest
       Line l : rest
-        | T.null l || "#" `T.isPrefixOf` l ->
-            (l :) <$> go inBlock LastOther lastRun rest
-        | inBlock,
-          indent > 0 || not ("\\end{code}" `T.isPrefixOf` l) ->
-            (T.replicate indent " " <> l :)
-              <$> go inBlock LastOther lastRun rest
-        | not inBlock,
+        | T.null l -> (l :) <$> go block LastOther lastRun rest
+        | "#" `T.isPrefixOf` l ->
+            (margin block <> l :) <$> go block LastOther lastRun rest
+        | Just (Block True _ closedBy) <- block,
+          indented <- margin block <> T.replicate indent " " <> l,
+          not (closedBy indented) ->
+            (indented :) <$> go block LastOther lastRun rest
+        | isNothing block,
+          Unlit <- style,
           indent > 0 ->
             ((["" | lastWritten == LastProse] <> [tracked l]) <>)
-              <$> go inBlock LastTracked lastRun rest
+              <$> go block LastTracked lastRun rest
         | otherwise -> Left lastRun
     tracked l = ">" <> T.replicate (indent - 1) " " <> l
-    delimited inBlock l
-      | inBlock = not ("\\end{code}" `T.isPrefixOf` l)
-      | otherwise = opensBlock l
+    margin = \case
+      Just (Block _ n _) -> T.replicate n " "
+      Nothing -> ""
+    after block l = case block of
+      Just (Block _ _ closedBy) | closedBy l -> Nothing
+      Just _ -> block
+      Nothing -> opens style l
 
 -- | The pieces without the blank lines next to runs of prose.
 untouching :: [Piece] -> [Piece]
@@ -273,21 +406,26 @@ untouching = \case
           _ -> blanks <> untouching after
     | otherwise -> p : untouching rest
 
--- | Does this line open a code block?
-opensBlock :: Text -> Bool
-opensBlock = T.isPrefixOf "\\begin{code}" . T.stripStart
-
--- | Is this piece a line of code?
-isCode :: Piece -> Bool
-isCode = \case
-  Line l -> not (T.null l)
-  Run{} -> False
-
 -- | Is this piece a blank line?
 isBlankLine :: Piece -> Bool
 isBlankLine = \case
   Line l -> T.null l
   Run{} -> False
+
+----------------------------------------------------------------------------
+-- Indentation
+
+-- | A line less up to this many columns of indentation.
+dedented ::
+  -- | How many columns to take off.
+  Int ->
+  -- | The line.
+  Text ->
+  Text
+dedented n l
+  | n == 0 = l
+  | otherwise =
+      T.replicate (max 0 (columns l - n)) " " <> T.dropWhile isIndentation l
 
 -- | How many columns a line is indented by, a tab advancing to the next
 -- multiple of eight.

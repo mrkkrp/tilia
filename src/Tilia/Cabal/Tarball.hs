@@ -50,7 +50,7 @@ import Tilia.Cabal.Package
     parsePackageDescription,
   )
 import Tilia.Cpp.Directives (withIncluded)
-import Tilia.Literate (isLiterate, literateModule, readLiterate)
+import Tilia.Literate (literateModule, literateStyle, readLiterate)
 import Tilia.Utils (byteOrderMark, withFallback)
 
 ----------------------------------------------------------------------------
@@ -223,6 +223,6 @@ haskellIn ::
   -- | What it holds.
   Text ->
   Text
-haskellIn path
-  | isLiterate path = literateModule . readLiterate
-  | otherwise = id
+haskellIn path text = case literateStyle path text of
+  Just style -> literateModule (readLiterate style text)
+  Nothing -> text

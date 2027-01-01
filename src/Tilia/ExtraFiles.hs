@@ -45,7 +45,14 @@ import Tilia.Cabal.Target
   )
 import Tilia.Format.Error (FormatError (..))
 import Tilia.Ignore (Ignored, withoutIgnored)
-import Tilia.Pattern (Pattern, patternBase, readPattern, selects)
+import Tilia.Literate (markdownExtensions)
+import Tilia.Pattern
+  ( Pattern,
+    patternBase,
+    patternExtension,
+    readPattern,
+    selects,
+  )
 import Tilia.Stack.Script (readStackScriptBuildInfo)
 import Tilia.Toml (TiliaTomlProblem (..))
 import Tilia.Utils (pathSegmentsUnder, tshow, withFallback)
@@ -137,8 +144,9 @@ entryOf components (key, (position, value)) = do
       componentKind c /= Setup && targetSelectsComponent target c
 
 -- | Every Haskell source file the entries select under a project's
--- directory, less those the project ignores, with what the last entry
--- whose pattern selects it names, a script's header read.
+-- directory, and every Markdown file a pattern that names Markdown files
+-- selects, less those the project ignores, with what the last entry that
+-- selects it names, a script's header read.
 listedExtraFiles ::
   -- | The project's directory.
   FilePath ->
@@ -151,7 +159,7 @@ listedExtraFiles root ignored entries = do
   found <-
     concat
       <$> traverse
-        (haskellFilesUnder . joinPath . (root :))
+        (formattableFilesUnder . joinPath . (root :))
         (nubOrd (fmap (patternBase . fst) entries))
   files <- withoutIgnored ignored (nubOrd found)
   runExceptT . fmap Map.fromList $
@@ -163,25 +171,36 @@ listedExtraFiles root ignored entries = do
   where
     entryFor file = do
       segments <- pathSegmentsUnder root file
-      listToMaybe [a | (p, a) <- reverse entries, selects p segments]
+      listToMaybe
+        [ a
+        | (p, a) <- reverse entries,
+          selects p segments,
+          takeExtension file `elem` sourceExtensions
+            || patternExtension p == Just (takeExtension file)
+        ]
     ownHeader file script =
       ExceptT $
         first (NoPackage file) <$> case script of
           CabalScript -> readCabalScriptBuildInfo file
           StackScript -> readStackScriptBuildInfo file
 
--- | Every Haskell source file at or under a path, past directories whose
--- names begin with a dot, @dist-newstyle@, and links to directories.
-haskellFilesUnder :: FilePath -> IO [FilePath]
-haskellFilesUnder path =
+-- | Every Haskell source and Markdown file at or under a path, past
+-- directories whose names begin with a dot, @dist-newstyle@, and links to
+-- directories.
+formattableFilesUnder :: FilePath -> IO [FilePath]
+formattableFilesUnder path =
   withFallback False (doesDirectoryExist path) >>= \case
     False -> do
       isFile <- withFallback False (doesFileExist path)
-      pure [path | isFile, takeExtension path `elem` sourceExtensions]
+      pure
+        [ path
+        | isFile,
+          takeExtension path `elem` (sourceExtensions <> markdownExtensions)
+        ]
     True -> do
       entries <- withFallback [] (listDirectory path)
       below <- filterM descended (fmap (path </>) (filter visited entries))
-      concat <$> traverse haskellFilesUnder below
+      concat <$> traverse formattableFilesUnder below
   where
     visited = \case
       '.' : _ -> False
