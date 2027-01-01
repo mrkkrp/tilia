@@ -319,7 +319,7 @@ Nothing has to be built before the check.
 
 ### Haskell.nix
 
-[haskell.nix](https://github.com/input-output-hk/haskell.nix) builds each
+[haskell.nix](https://github.com/ican-group/haskell.nix) builds each
 component with every dependency already installed, so Tilia finds all it
 needs in the interface files, and with `--no-downloads` it fetches nothing,
 which a Nix sandbox would not allow anyway.
