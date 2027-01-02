@@ -25,6 +25,7 @@ extra-source-files:
   corpora/hackage/hackage.report'
   corpora/vendored/**/*.hs
   corpora/vendored/**/*.hsig
+  corpora/vendored/**/*.lhs
 
 extra-doc-files:
   AGENTS.md
