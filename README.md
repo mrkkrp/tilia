@@ -18,8 +18,8 @@
 * [Contribution](#contribution)
 * [License](#license)
 
-Tilia is a formatter for Haskell source code. Its primary design choices
-are:
+Tilia is a formatter for Haskell source code. Its primary design choices and
+goals are:
 
 * Use `ghc-lib-parser` for parsing.
 * Let single vs multiline layout be influenced by the input.
@@ -29,6 +29,7 @@ are:
 * Guarantee inference of operator fixity with absolute precision.
 * Support automatic line wrapping controlled by a column limit setting
   without introducing any idempotence problems.
+* Support literate Haskell in all its forms.
 
 *If you are curious how Tilia works, see this [blog post][blog-post].*
 
@@ -294,6 +295,8 @@ Which currently gives the following comparison for Tilia 0.3.2.0 vs Ormolu
   conditional block stays as it was, the result is broken code. Tilia
   handles CPP as a first-class formattable object and is capable of
   formatting 99% of Hackage.
+* Tilia formats literate Haskell in all styles, including Markdown, whereas
+  Fourmolu does not support that feature.
 * Fourmolu has a very different CLI focused on explicit file names, so that
   its users find themselves running invocations like `fourmolu -i $(git
   ls-files '*.hs' '*.hs-boot')`. Tilia understands both Cabal components and
