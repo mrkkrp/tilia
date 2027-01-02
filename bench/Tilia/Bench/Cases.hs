@@ -32,6 +32,7 @@ import Tilia.Corpus.Session (defaultsFor, exampleSession)
 import Tilia.Cpp (usesCpp)
 import Tilia.Equivalence (programDifference)
 import Tilia.Format (formatSource)
+import Tilia.Literate (haskellIn)
 import Tilia.Parser (parseModule)
 import Tilia.Pragma (Defaults, effectiveExtensions)
 import Tilia.Session (AstCheck (..))
@@ -88,7 +89,7 @@ data Subject = Subject
 
 -- | The corpus modules formatted and checked, by the name the corpus gives
 -- them: middling ones from many packages, a few with conditionals among
--- them.
+-- them and one literate.
 checked :: [FilePath]
 checked =
   [ "haxl-2.5.1.1/Haxl/Core/Monad.hs",
@@ -117,7 +118,8 @@ checked =
     "blaze-html-0.9.2.0/src/Text/Blaze/Html5/Attributes.hs",
     "tls-2.4.3/Network/TLS/Extension.hs",
     "recursion-schemes-5.2.3/src/Data/Functor/Foldable.hs",
-    "megaparsec-9.8.1/Text/Megaparsec/Internal.hs"
+    "megaparsec-9.8.1/Text/Megaparsec/Internal.hs",
+    "HUnit-1.6.2.0/tests/HUnitTestBase.lhs"
   ]
 
 -- | The corpus modules only formatted: the largest ones, whose checks would
@@ -177,7 +179,9 @@ syntheticSubjects =
     synthetic own "synthetic/imports" imported,
     synthetic Map.empty "synthetic/conditionals" conditional,
     synthetic Map.empty "synthetic/nesting" nested,
-    synthetic Map.empty "synthetic/long-line" long
+    synthetic Map.empty "synthetic/long-line" long,
+    synthetic Map.empty "synthetic/code-blocks.lhs" literate,
+    synthetic Map.empty "synthetic/fenced-code-blocks.md" fenced
   ]
   where
     commented =
@@ -243,6 +247,56 @@ syntheticSubjects =
             <> "]"
             <> foldMap (\n -> " {- " <> n <> " -}") (numbers 20)
         ]
+    literate =
+      T.unlines $
+        [ "A module in code blocks.",
+          "",
+          "\\begin{code}",
+          "module Literate where",
+          "\\end{code}"
+        ]
+          <> concat
+            [ [ "",
+                "What f" <> n <> " is, over",
+                "two lines.",
+                "",
+                "\\begin{code}",
+                "f" <> n <> " :: Int",
+                "f" <> n <> " = " <> n,
+                "\\end{code}"
+              ]
+            | n <- numbers 100
+            ]
+    fenced =
+      T.unlines $
+        [ "# A module in Markdown",
+          "",
+          "```haskell",
+          "module Fenced where",
+          "```"
+        ]
+          <> concat
+            [ [ "",
+                "What g" <> n <> " is.",
+                "",
+                "```haskell",
+                "g" <> n <> " :: Int",
+                "g" <> n <> " = " <> n,
+                "```",
+                "",
+                "1. What h" <> n <> " is.",
+                "",
+                "   ~~~ {.haskell}",
+                "   h" <> n <> " :: Int",
+                "   h" <> n <> " = g" <> n,
+                "   ~~~",
+                "",
+                "```haskell ignore",
+                "h" <> n <> " = ...",
+                "```"
+              ]
+            | n <- numbers 50
+            ]
     deeper n e =
       "case x of { " <> n <> " -> (" <> e <> "); _ -> x + " <> n <> " }"
     bind n e = "readThread >>= \\x" <> n <> " -> " <> e
@@ -285,17 +339,19 @@ subjectOf settings package ownModules isChecked name source =
                     EachCppBranch
                     extensions
                     path
-                    source
+                    code
                     tree
+                  . haskellIn path
               )
           else Nothing
     }
   where
     path = T.unpack name
+    code = haskellIn path source
     defaults = defaultsFor package
-    extensions = effectiveExtensions defaults source
-    cpp = usesCpp extensions source
+    extensions = effectiveExtensions defaults code
+    cpp = usesCpp extensions code
     tree
       | isTrue cpp = Nothing
       | otherwise =
-          either (const Nothing) Just (parseModule defaults path source)
+          either (const Nothing) Just (parseModule defaults path code)

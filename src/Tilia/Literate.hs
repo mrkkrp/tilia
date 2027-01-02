@@ -14,6 +14,7 @@ module Tilia.Literate
     readLiterate,
     literateModule,
     writeLiterate,
+    haskellIn,
   )
 where
 
@@ -160,6 +161,18 @@ writeLiterate literate printed =
   where
     between = literateBetween literate
     (numbers, pieces) = unzip (holesIn between (T.lines printed))
+
+-- | The Haskell that a module's file holds, which is the module a literate
+-- one holds, each line where it was written.
+haskellIn ::
+  -- | The file.
+  FilePath ->
+  -- | What it holds.
+  Text ->
+  Text
+haskellIn path text = case literateStyle path text of
+  Just style -> literateModule (readLiterate style text)
+  Nothing -> text
 
 ----------------------------------------------------------------------------
 -- Reading
