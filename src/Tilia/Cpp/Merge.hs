@@ -157,7 +157,9 @@ merge written conditionals guards varied settledOthers = go Broken
             (WGroup _, merged)
               | ls@(l : more) <- [l | (WGroup l, _) <- wds],
                 any (/= l) more ->
-                  wrap w (laidOutAsTheirs ls merged)
+                  if onlyChoice merged
+                    then choice layout xs
+                    else wrap w (laidOutAsTheirs ls merged)
             (_, merged) -> wrap w merged
     alongside layout xs@(x : _) = case x of
       DCppChoice ws bs _
