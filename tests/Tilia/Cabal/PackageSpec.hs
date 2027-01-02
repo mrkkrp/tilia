@@ -56,6 +56,7 @@ import Tilia.Cabal.Package
 import Tilia.Cabal.Plan (BuildPlan (..), plannedCompiler)
 import Tilia.Cabal.Script (parseCabalScriptBuildInfo)
 import Tilia.Cpp.Macros (Macros (..))
+import Tilia.Literate (LiterateStyle (..))
 import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.TestUtils (cabalHeader, withEnvironment, withFiles)
 import Tilia.Utils (writeUtf8File)
@@ -659,6 +660,14 @@ spec = do
         fmap (settled . defaultsMacros) <$> asked (root </> "src" </> "M.hs")
           `shouldReturn` Right (Set.singleton "FAST", Set.singleton "SLOW")
 
+  describe "what reads a component's literate modules" $
+    it "is markdown-unlit where its ghc-options name it with -pgmL" $
+      inPackage literateOfThreeComponents ["src", "test", "tour"] $ \root -> do
+        let literate = fmap (fmap defaultsLiterate) . asked . (root </>)
+        literate ("src" </> "M.lhs") `shouldReturn` Right Unlit
+        literate ("test" </> "README.lhs") `shouldReturn` Right MarkdownUnlit
+        literate ("tour" </> "Tour.lhs") `shouldReturn` Right MarkdownUnlit
+
   describe "the modules a component's mixins give other names"
     $ it "are each named with the package and the module behind them"
     $ renamedIn "library\n  mixins: base (Data.Function as Fn), base\n"
@@ -1046,6 +1055,32 @@ macrosOfTwoComponents =
       "  main-is: S.hs",
       "  hs-source-dirs: test",
       "  cpp-options: -DSLOW"
+    ]
+
+-- | A library with no @-pgmL@, and a suite and an executable whose
+-- @ghc-options@ read their literate modules with @markdown-unlit@, the
+-- second naming it attached to the flag.
+literateOfThreeComponents :: Text
+literateOfThreeComponents =
+  T.unlines
+    [ "cabal-version: 2.4",
+      "name: demo",
+      "version: 0",
+      "",
+      "library",
+      "  exposed-modules: M",
+      "  hs-source-dirs: src",
+      "",
+      "test-suite readme",
+      "  type: exitcode-stdio-1.0",
+      "  main-is: README.lhs",
+      "  hs-source-dirs: test",
+      "  ghc-options: -Wall -pgmL markdown-unlit",
+      "",
+      "executable tour",
+      "  main-is: Tour.lhs",
+      "  hs-source-dirs: tour",
+      "  ghc-options: -pgmLmarkdown-unlit"
     ]
 
 -- | A @.cabal@ file whose library declares one module.

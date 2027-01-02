@@ -70,7 +70,8 @@ import Tilia.MagicComments (misplacedMagicComment, turnedOffThroughout)
 import Tilia.Newline (NewlineStyle (Lf), getNewlineStyle, setNewlineStyle)
 import Tilia.Parser (parseModule, pmAstNodes, pmModule)
 import Tilia.Pragma
-  ( effectiveExtensions,
+  ( Defaults (..),
+    effectiveExtensions,
     movesPositions,
     translator,
     unboxedSumOrTuples,
@@ -100,29 +101,31 @@ formatSource ::
   Text ->
   -- | Result.
   IO (Either FormatError Text)
-formatSource session path source
-  | turnedOffThroughout code = pure (Right source)
-  | otherwise = (>>= fixup) <$> formatTurnedOn session path code
-  where
-    (code, fixup) = case literateStyle path source of
-      Just style ->
-        let literate = readLiterate style source
-         in ( literateModule literate,
-              first (ProseMoved path) . writeLiterate literate
-            )
-      Nothing -> (source, Right)
+formatSource session path source = runExceptT $ do
+  defaults <- ExceptT (first (NoPackage path) <$> sessionPackage session path)
+  let (code, fixup) = case literateStyle (defaultsLiterate defaults) path of
+        Just style ->
+          let literate = readLiterate style source
+           in ( literateModule literate,
+                first (ProseMoved path) . writeLiterate literate
+              )
+        Nothing -> (source, Right)
+  if turnedOffThroughout code
+    then pure source
+    else except . fixup =<< ExceptT (formatTurnedOn session defaults path code)
 
 -- | 'formatSource' for a module no @{- TILIA_OFF -}@ turns off throughout.
 formatTurnedOn ::
   -- | What the run has worked out already.
   Session ->
+  -- | What its component puts in force.
+  Defaults ->
   -- | The file the source came from.
   FilePath ->
   -- | The source.
   Text ->
   IO (Either FormatError Text)
-formatTurnedOn session path source = runExceptT $ do
-  package <- ExceptT (first (NoPackage path) <$> sessionPackage session path)
+formatTurnedOn session defaults path source = runExceptT $ do
   importer <- liftIO (canonicalizePath path)
   let resolver = sessionResolver session
       syntagma = sessionSyntagma session
@@ -130,7 +133,7 @@ formatTurnedOn session path source = runExceptT $ do
       misplaced (n, why) = throwE (MisplacedMagicComment path n why)
       notParsed e = maybe (NotParsed e) (Translated path) (translator source)
       extensionsAndCpp text =
-        let declared = effectiveExtensions package text
+        let declared = effectiveExtensions defaults text
          in (declared, usesCpp declared text)
       renderConfig =
         defaultRenderConfig
@@ -165,7 +168,7 @@ formatTurnedOn session path source = runExceptT $ do
       formatting (extensions, cpp) already text
         | isTrue cpp = do
             render <- case everyBranch
-              package
+              defaults
               path
               (withoutRuledOut (sessionMacros session) text) of
               Nothing -> pure renderConfig
@@ -179,13 +182,13 @@ formatTurnedOn session path source = runExceptT $ do
               except
                 ( first
                     (CppUnsupported path)
-                    (formatWithCpp package render path text)
+                    (formatWithCpp defaults render path text)
                 )
             pure (printed, Nothing)
         | otherwise = do
             parsed <-
               maybe
-                (except (first notParsed (parseModule package path text)))
+                (except (first notParsed (parseModule defaults path text)))
                 pure
                 already
             traverse_ misplaced (misplacedMagicComment text (pure parsed))
@@ -203,11 +206,11 @@ formatTurnedOn session path source = runExceptT $ do
   when (Set.member Cpp extensions) $
     traverse_
       (throwE . JoinedByCpp path)
-      (joinedByCpp package source)
+      (joinedByCpp defaults source)
   (formatted, tree) <- formatting inForce Nothing source
   let (changed, printedTree) =
         programDifference
-          package
+          defaults
           astCheck
           extensions
           path

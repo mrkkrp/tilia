@@ -36,6 +36,8 @@ import Tilia.Format.Error
     describeFormatError,
     formatErrorExitCode,
   )
+import Tilia.Literate (LiterateStyle (..))
+import Tilia.Pragma (Defaults (..), defaultsOf)
 import Tilia.Session (Session)
 import Tilia.Settings (defaultSettings)
 import Tilia.Terminal.Palette (Coloration (..))
@@ -109,7 +111,46 @@ spec = do
                 <> " hsx2hs, and it does not parse as written"
           _ -> expectationFailure "did not decline it"
 
-  describe "a literate module" $
+  describe "a literate module" $ do
+    it "is read as markdown-unlit reads it where its component says so" $
+      written
+        <$> formatFile
+          ( exampleSession
+              (Don't #check)
+              defaultSettings
+              ( Just
+                  (defaultsOf False mempty []){defaultsLiterate = MarkdownUnlit}
+              )
+              mempty
+          )
+          "README.lhs"
+          ( T.unlines
+              [ "# Shelf",
+                "",
+                "> A quote, not code.",
+                "",
+                "```haskell",
+                "module Main (main) where",
+                "main :: IO ()",
+                "main = putStrLn   \"shelf\"",
+                "```"
+              ]
+          )
+        `shouldReturn` Just
+          ( T.unlines
+              [ "# Shelf",
+                "",
+                "> A quote, not code.",
+                "",
+                "```haskell",
+                "module Main (main) where",
+                "",
+                "main :: IO ()",
+                "main = putStrLn \"shelf\"",
+                "```"
+              ]
+          )
+
     it "fails, naming the line of its prose, where formatting moves it" $
       formatFile
         bareSession

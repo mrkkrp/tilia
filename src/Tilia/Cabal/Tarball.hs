@@ -50,7 +50,7 @@ import Tilia.Cabal.Package
     parsePackageDescription,
   )
 import Tilia.Cpp.Directives (withIncluded)
-import Tilia.Literate (haskellIn)
+import Tilia.Literate (LiterateStyle (..), haskellIn)
 import Tilia.Utils (byteOrderMark, withFallback)
 
 ----------------------------------------------------------------------------
@@ -199,7 +199,7 @@ moduleText nextTo path text
   | writtenForHsc path = pure ForHsc
   | otherwise = uncurry Haskell <$> withIncluded nextTo path code
   where
-    code = haskellIn path (snd (byteOrderMark text))
+    code = haskellIn Unlit path (snd (byteOrderMark text))
 
 -- | Where a module's file is under the directory that holds it, without an
 -- extension.
