@@ -22,8 +22,7 @@ import Control.Monad (guard)
 import Data.Char (isSpace)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
-import Data.List (isSuffixOf)
-import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, listToMaybe)
+import Data.Maybe (catMaybes, fromMaybe, isNothing, listToMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Read qualified as T
@@ -43,30 +42,19 @@ data LiterateStyle
     MarkdownUnlit
   deriving (Eq, Show)
 
--- | What takes the code out of a file, if it is a literate module: a
--- Markdown file, or a @.lhs@ file whose only code is in fenced blocks, is
--- read as @markdown-unlit@ reads it, and any other @.lhs@ file as @unlit@
--- does.
+-- | What takes the code out of a file, if it is a literate module:
+-- @markdown-unlit@ for a Markdown file, and for a @.lhs@ file what its
+-- component reads them with.
 literateStyle ::
+  -- | What its component reads @.lhs@ files with.
+  LiterateStyle ->
   -- | The file.
   FilePath ->
-  -- | What it holds.
-  Text ->
   Maybe LiterateStyle
-literateStyle path text
+literateStyle lhs path
   | takeExtension path `elem` markdownExtensions = Just MarkdownUnlit
-  | ".lhs" `isSuffixOf` path =
-      Just $
-        if not (any isCodeLine (kindsOf Unlit ls))
-          && any (isJust . opens MarkdownUnlit) ls
-          then MarkdownUnlit
-          else Unlit
+  | takeExtension path == ".lhs" = Just lhs
   | otherwise = Nothing
-  where
-    ls = T.lines text
-    isCodeLine = \case
-      Code _ -> True
-      _ -> False
 
 -- | The extensions of Markdown files.
 markdownExtensions :: [String]
@@ -165,12 +153,14 @@ writeLiterate literate printed =
 -- | The Haskell that a module's file holds, which is the module a literate
 -- one holds, each line where it was written.
 haskellIn ::
+  -- | What its component reads @.lhs@ files with.
+  LiterateStyle ->
   -- | The file.
   FilePath ->
   -- | What it holds.
   Text ->
   Text
-haskellIn path text = case literateStyle path text of
+haskellIn lhs path text = case literateStyle lhs path of
   Just style -> literateModule (readLiterate style text)
   Nothing -> text
 

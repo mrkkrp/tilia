@@ -3,8 +3,10 @@
 ### New features
 
 * Tilia now formats `.lhs` (literate Haskell) modules in all three styles:
-  bird tracks, code blocks and Markdown. Where formatting would move its
-  prose, a module fails with exit code 31. [Issue 685], [Issue 694].
+  bird tracks, code blocks, and Markdown, the last in components whose
+  `ghc-options` name `markdown-unlit` with `-pgmL` and in all files with
+  markdown extensions (`.md` and `.markdown`). Where formatting would move
+  its prose, a module fails with exit code 31. [Issue 685], [Issue 694].
 * Tilia now formats Haskell files that no component declares, such as cabal,
   stack and runghc scripts, where an `[extra-formattable-files]` table in
   `tilia.toml` lists them. [Issue 635], [Issue 636].

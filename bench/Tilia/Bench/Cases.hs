@@ -34,7 +34,7 @@ import Tilia.Equivalence (programDifference)
 import Tilia.Format (formatSource)
 import Tilia.Literate (haskellIn)
 import Tilia.Parser (parseModule)
-import Tilia.Pragma (Defaults, effectiveExtensions)
+import Tilia.Pragma (Defaults (..), effectiveExtensions)
 import Tilia.Session (AstCheck (..))
 import Tilia.Settings (Settings, alternativeSettings, defaultSettings)
 
@@ -341,13 +341,13 @@ subjectOf settings package ownModules isChecked name source =
                     path
                     code
                     tree
-                  . haskellIn path
+                  . haskellIn (defaultsLiterate defaults) path
               )
           else Nothing
     }
   where
     path = T.unpack name
-    code = haskellIn path source
+    code = haskellIn (defaultsLiterate defaults) path source
     defaults = defaultsFor package
     extensions = effectiveExtensions defaults code
     cpp = usesCpp extensions code

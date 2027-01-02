@@ -50,7 +50,7 @@ import Data.Either (rights)
 import Data.Foldable (for_, toList)
 import Data.Generics.Schemes (listify)
 import Data.IORef
-import Data.List (nub, sortOn, stripPrefix)
+import Data.List (nub, sortOn, stripPrefix, unsnoc)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -83,6 +83,7 @@ import Distribution.PackageDescription
     PackageFlag (..),
     TestSuite (..),
     TestSuiteInterface (..),
+    hcOptions,
     lookupFlagAssignment,
     pkgName,
     unPackageName,
@@ -112,18 +113,21 @@ import System.FilePath
     splitDirectories,
     takeDirectory,
     takeExtension,
+    takeFileName,
     (</>),
   )
 import System.IO.Unsafe (unsafePerformIO)
 
 import Tilia.Cabal.Project (cabalFilesIn)
 import Tilia.Cpp.Macros (Macros (..))
+import Tilia.Literate (LiterateStyle (..))
 import Tilia.Pragma
   ( Defaults (..),
     defaultsOf,
     editionExtensions,
     lookupEdition,
     nameSwitch,
+    programsNamed,
   )
 import Tilia.Process (readProgramOutput)
 import Tilia.Utils (pathSegmentsUnder, readBytes, tshow, withFallback)
@@ -818,15 +822,26 @@ inForce ::
   [BuildInfo] ->
   Defaults
 inForce fallback infos =
-  defaultsOf
-    (namesSafeMode used)
-    baseline
-    (mapMaybe extensionSwitch used)
+  (defaultsOf (namesSafeMode used) baseline (mapMaybe extensionSwitch used))
+    { defaultsLiterate = literateStyleOf infos
+    }
   where
     used = concatMap usedExtensions infos
     baseline = case mapMaybe (ghcLanguage <=< defaultLanguage) infos of
       [] -> editionExtensions fallback
       editions -> foldMap (editionExtensions . Just) editions
+
+-- | What takes the code out of the @.lhs@ files of build settings:
+-- @markdown-unlit@ where the last @-pgmL@ of their @ghc-options@ names it,
+-- GHC's @unlit@ elsewhere.
+literateStyleOf :: [BuildInfo] -> LiterateStyle
+literateStyleOf infos = case unsnoc programs of
+  Just (_, program)
+    | takeFileName (T.unpack program) == "markdown-unlit" -> MarkdownUnlit
+  _ -> Unlit
+  where
+    programs =
+      programsNamed "-pgmL" (T.pack <$> concatMap (hcOptions GHC) infos)
 
 -- | The macros the @-D@ options among a component's @cpp-options@ define.
 definedBy :: BuildInfo -> Set Text

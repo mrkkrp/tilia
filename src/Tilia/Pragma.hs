@@ -21,6 +21,7 @@ module Tilia.Pragma
     nameSwitch,
     lookupExtension,
     lookupEdition,
+    programsNamed,
 
     -- * In force
     Defaults (..),
@@ -53,6 +54,7 @@ import GHC.Parser.Header (toArgs)
 import GHC.Types.SrcLoc (mkRealSrcLoc, unLoc)
 
 import Tilia.Cpp.Macros (Macros)
+import Tilia.Literate (LiterateStyle (..))
 import Tilia.Source.Lines (blockCommentEnd, opensLineComment)
 import Tilia.Utils (tshow)
 
@@ -186,17 +188,25 @@ movesPositions extensions =
 -- translate the module with before it reads it.
 translator :: Text -> Maybe Text
 translator source
-  | "-F" `elem` flags = snd <$> unsnoc (programs flags)
+  | "-F" `elem` flags = snd <$> unsnoc (programsNamed "-pgmF" flags)
   | otherwise = Nothing
   where
     flags = headerFlags source
-    programs = \case
-      "-pgmF" : program : rest -> program : programs rest
-      flag : rest
-        | Just program <- T.stripPrefix "-pgmF" flag ->
-            fromMaybe program (T.stripPrefix "=" program) : programs rest
-        | otherwise -> programs rest
-      [] -> []
+
+-- | The programs a flag such as @-pgmF@ names among GHC's flags, in order.
+programsNamed ::
+  -- | The flag.
+  Text ->
+  -- | GHC's flags.
+  [Text] ->
+  [Text]
+programsNamed name = \case
+  flag : program : rest | flag == name -> program : programsNamed name rest
+  flag : rest
+    | Just program <- T.stripPrefix name flag ->
+        fromMaybe program (T.stripPrefix "=" program) : programsNamed name rest
+    | otherwise -> programsNamed name rest
+  [] -> []
 
 -- | What the given function makes of the pragmas of a module, carrying on
 -- past what is neither a comment nor a pragma as the other given function
@@ -356,7 +366,8 @@ editionsByName =
 -- In force
 
 -- | What a component puts in force before the pragmas of a module: its
--- @default-language@, its @default-extensions@ and its @cpp-options@.
+-- @default-language@, its @default-extensions@, its @cpp-options@, and
+-- what its @ghc-options@ read its literate modules with.
 data Defaults = Defaults
   { -- | What it turns on and off on top of its edition, in order, and on top
     -- of an edition the module names in its place.
@@ -366,7 +377,9 @@ data Defaults = Defaults
     -- | Whether it names a Safe Haskell mode.
     defaultsSafe :: Bool,
     -- | What its @cpp-options@ settle about the macros.
-    defaultsMacros :: Macros
+    defaultsMacros :: Macros,
+    -- | What takes the code out of its @.lhs@ files.
+    defaultsLiterate :: LiterateStyle
   }
   deriving (Eq, Show)
 
@@ -380,7 +393,7 @@ defaultsOf ::
   [GHC.OnOff Extension] ->
   Defaults
 defaultsOf safe edition switches =
-  Defaults switches (foldl' switch edition switches) safe mempty
+  Defaults switches (foldl' switch edition switches) safe mempty Unlit
 
 -- | The extensions an edition of the language puts in force, the
 -- compiler's default one where none is named.
