@@ -50,7 +50,7 @@ import Tilia.Cabal.Package
     parsePackageDescription,
   )
 import Tilia.Cpp.Directives (withIncluded)
-import Tilia.Literate (literateModule, literateStyle, readLiterate)
+import Tilia.Literate (haskellIn)
 import Tilia.Utils (byteOrderMark, withFallback)
 
 ----------------------------------------------------------------------------
@@ -214,15 +214,3 @@ moduleExtensions = [".hs", ".lhs", ".hsc"]
 -- | Is this a module @hsc2hs@ writes rather than one anybody compiles?
 writtenForHsc :: FilePath -> Bool
 writtenForHsc = isSuffixOf ".hsc"
-
--- | The Haskell that a module's file holds, which is the module a literate
--- one holds, each line where it was written.
-haskellIn ::
-  -- | The file.
-  FilePath ->
-  -- | What it holds.
-  Text ->
-  Text
-haskellIn path text = case literateStyle path text of
-  Just style -> literateModule (readLiterate style text)
-  Nothing -> text

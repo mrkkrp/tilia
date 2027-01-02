@@ -18,6 +18,7 @@ processor AMD Ryzen AI 9 HX 370 w/ Radeon 890M
 
 # group      allocated  instructions  benchmark
 check        252412832     517947198  Agda-2.8.0/src/full/Agda/Syntax/Translation/ConcreteToAbstract.hs
+check         26247072      55122880  HUnit-1.6.2.0/tests/HUnitTestBase.lhs
 check        396425304     812966976  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
 check        229244608     402356614  aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
 check        133280240     225442587  blaze-html-0.9.2.0/src/Text/Blaze/Html5/Attributes.hs
@@ -50,6 +51,7 @@ decode        59782016      74899822  ghc-internal-9.1402.0
 decode         4945232       9080192  template-haskell-2.24.0.0
 decode         6326344       6834292  text-2.1.4
 format       453761328     749126589  Agda-2.8.0/src/full/Agda/Syntax/Translation/ConcreteToAbstract.hs
+format        36628456      61161976  HUnit-1.6.2.0/tests/HUnitTestBase.lhs
 format      2080547864    3849919169  QuickCheck-2.18.0.0/src/Test/QuickCheck/Arbitrary.hs
 format       689346128    1122950912  ShellCheck-0.11.0/src/ShellCheck/Analytics.hs
 format       251477032     416269748  aeson-2.3.1.0/src/Data/Aeson/KeyMap.hs
@@ -74,8 +76,10 @@ format       141465792     234343493  purescript-0.15.15/src/Language/PureScript
 format        92941632     151273802  recursion-schemes-5.2.3/src/Data/Functor/Foldable.hs
 format       132846896     223094800  servant-server-0.20.3.0/src/Servant/Server/Internal.hs
 format       136179104     220848710  swagger2-2.9.1/src/Data/Swagger/Internal.hs
+format        12847616      21323279  synthetic/code-blocks.lhs
 format       532048272     854659110  synthetic/comments
 format       114485344     205884952  synthetic/conditionals
+format        13157352      22181174  synthetic/fenced-code-blocks.md
 format        82450944     135329828  synthetic/imports
 format        17108416      39937034  synthetic/long-line
 format        98056464     201916331  synthetic/nesting
