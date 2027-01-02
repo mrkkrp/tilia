@@ -1,71 +1,61 @@
 ## Unreleased
 
+### New features
+
+* Tilia now formats `.lhs` (literate Haskell) modules in all three styles:
+  bird tracks, code blocks and Markdown. Where formatting would move its
+  prose, a module fails with exit code 31. [Issue 685], [Issue 694].
+* Tilia now formats Haskell files that no component declares, such as cabal,
+  stack and runghc scripts, where an `[extra-formattable-files]` table in
+  `tilia.toml` lists them. [Issue 635], [Issue 636].
+
+### Behavior changes
+
+* `for-editor` answers a few milliseconds sooner, as a run reads the
+  project's configuration and the installed packages once. [PR 676].
+* With `leading-arrows`, the dot and the right-hand side of a type family
+  equation broken after its `forall` go a step in rather than a column.
+  [PR 687].
+* The `forall` of a type or data family instance that breaks after it
+  stays on the line of `type instance`, `data instance` or `type`.
+  [PR 687].
+* An expression under an `{-# SCC … #-}` pragma that begins its line goes
+  a step in rather than lining up with it. [PR 693].
+* A lambda command whose patterns take several lines goes on the next
+  line, as a lambda expression does. [PR 700].
+* The `tilia` executable is 2.8 MB (5%) smaller. [PR 701].
+* An invalid `tilia.toml` is reported before the targets are looked at,
+  and by `for-editor` even for a file `.tiliaignore` excludes. [PR 705].
+* The nearest `tilia.toml` above the working directory or a file settles
+  the project root, as a `cabal.project` does; a directory with a
+  `tilia.toml` and no Cabal files is a project with no packages.
+  [PR 697].
+
+### Bug fixes
+
 * Fixities are no longer read from the test suites, benchmarks and
   executables of dependencies. [PR 680].
-* A run reads the project's configuration and the installed packages
-  once, so `for-editor` answers a few milliseconds sooner. [PR 676].
-* Braces written around the guards of a multi-way if are kept, so an
-  operator or a `::` after them no longer joins the last guard. [PR 690].
+* Braces around the guards of a multi-way if are kept, so an operator or a
+  `::` after them no longer joins the last guard. [PR 690].
 * A chain of `let`s with `in` ending each line no longer comes out
   unparsable where its first `let` begins a statement. [PR 688].
-* An or-pattern broken across lines between braces keeps its semicolons,
-  so it no longer comes out as a constructor applied to its items.
-  [PR 689].
-* A type family equation written with an empty `forall.` is indented
-  under it when it breaks, so a closed family with such an equation no
-  longer comes out unparsable. [PR 687].
-* With `leading-arrows`, the dot after the `forall` of a broken type
-  family equation goes a step in from the `forall` rather than a column.
-  [PR 687].
-* With `leading-arrows`, the right-hand side of a type family equation
-  broken after its `forall` goes a step in from the left-hand side rather
-  than a column. [PR 687].
-* The `forall` of a type or data family instance that breaks after it
-  stays on the line of `type instance`, `data instance` or `type` rather
-  than going on a line of its own. [PR 687].
-* A cost centre, `{-# SCC … #-}`, broken after its pragma puts what it
-  covers a step in from the line the pragma is on wherever it stands, so
-  one around the scrutinee of a `case` in a `do` block no longer comes out
-  unparsable. Under a pragma that begins its line, what it covers is now
-  a step in rather than lined up with it. [PR 693].
-* Tilia now formats `.lhs` (literate Haskell) modules in both styles (bird
-  tracks and code blocks). Where formatting would move a run of prose the
-  module fails with exit code 31. [Issue 685].
+* An or-pattern broken between braces keeps its semicolons rather than
+  coming out as a constructor applied to its items. [PR 689].
+* A closed type family with an equation written with an empty `forall.`
+  no longer comes out unparsable. [PR 687].
+* An `{-# SCC … #-}` pragma broken before what it covers, as around the
+  scrutinee of a `case` in a `do` block, no longer comes out unparsable.
+  [PR 693].
 * A bracketed expression written in each branch of a conditional stays
-  whole in each branch, so the conditional is no longer cut in two around
-  its brackets. [PR 696].
-* A conditional nested two deep in a conditional that comes out in two,
-  as one going on past the bindings of a `let` does, is no longer written
-  again as an empty copy of itself in the second. [PR 695].
-* Where a conditional varies what brackets written outside it hold, the
-  copy in each branch is broken past the column limit rather than held on
-  one line, so formatting such a module twice no longer changes it.
-  [PR 698].
-* A lambda command whose patterns take several lines goes on the line
-  after what it follows, as a lambda expression does, rather than staying
-  beside it. [PR 700].
-* `--debug-fixity` counts beside an import only the fixities its import
-  list or hiding list lets in, rather than all its module exports, so
-  `import Data.List (sort)` now shows `Data.List: 0 fixities`. [PR 699].
-* The `tilia` executable is 2.8 MB (5%) smaller, as the names GHC writes
-  into interface files as keys are kept as text. [PR 701].
-* A primitive operation a module hands on by name from `GHC.Prim`, such
-  as `+#`, now gets its fixity, so the modules that use it are no longer
-  declined. [PR 701].
-* A run reads the project's `tilia.toml` and `.tiliaignore` files before
-  it looks at its targets, so an invalid `tilia.toml` is reported ahead of
-  a target the project does not hold, and by `for-editor` even for a file
-  that `.tiliaignore` excludes. [PR 705].
-* Tilia now formats the files that no component declares as found in a
-  `[extra-formattable-files]` table in `tilia.toml`. [Issue 635].
-* The nearest directory above the working directory or a file that holds a
-  `tilia.toml` is now taken as the project's root, as one that holds a
-  `cabal.project` is, so a package with a `tilia.toml` of its own is
-  formatted on its own, and a directory with a `tilia.toml` and no Cabal
-  files is a project with no packages. [PR 697].
-* Tilia now formats the `haskell` code blocks of the Markdown files that a
-  `[extra-formattable-files]` table lists, and `.lhs` modules written in
-  Markdown. [Issue 694].
+  whole rather than cutting the conditional in two. [PR 696].
+* A conditional nested two deep in one that comes out in two is no longer
+  written again as an empty copy of itself. [PR 695].
+* Formatting a module twice no longer changes it where a conditional
+  varies what brackets written outside it hold. [PR 698].
+* `--debug-fixity` counts beside an import only the fixities it lets in,
+  so `import Data.List (sort)` shows `Data.List: 0 fixities`. [PR 699].
+* A module using a primitive operation handed on by name from `GHC.Prim`,
+  such as `+#`, is no longer declined. [PR 701].
 
 [Issue 635]: https://github.com/mrkkrp/tilia/issues/635
 [Issue 636]: https://github.com/mrkkrp/tilia/issues/636
